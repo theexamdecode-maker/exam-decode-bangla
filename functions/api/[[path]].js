@@ -410,7 +410,9 @@ export async function onRequest({ request, env }) {
 
     return json({ error: "API route not found." }, 404);
   } catch (error) {
-    console.error("Authentication API error:", error);
-    return json({ error: "Something went wrong. Please try again later." }, 500);
-  }
+  console.error("Authentication API error:", error);
+  return json({
+    error: String(error?.message || error)
+  }, 500);
+}
 }
