@@ -1,1 +1,107 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Staff Portal | Exam Decode Bangla</title><link rel="stylesheet" href="/assets/styles.css"></head><body class="auth-page"><a class="brand auth-brand" href="/"><span class="brand-mark">ED</span><span><b>EXAM DECODE</b><small>BANGLA</small></span></a><main class="auth-card"><span class="eyebrow">SECURE STAFF ACCESS</span><h1>Admin & Staff Portal</h1><p>Authorised team members only. Your assigned role determines the sections you can manage.</p><form id="staffLoginForm"><label>Staff email<input name="email" type="email" required placeholder="Staff email"></label><label>Password<input name="password" type="password" required placeholder="Password"></label><button class="button full" type="submit">Staff Sign In</button><p class="form-message" id="staffMessage">Staff authentication will be enabled after the first Super Admin is securely provisioned.</p></form><a class="back-link" href="/">← Back to website</a></main><script src="/assets/auth.js"></script></body></html>
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Admin Dashboard | Exam Decode Bangla</title>
+  <link rel="stylesheet" href="/assets/styles.css">
+  <style>
+    body { background:#f5f9fc; }
+    .admin { max-width:1100px; margin:35px auto; padding:20px; }
+    header { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:15px; }
+    h1,h2,h3 { color:#17365d; }
+    .welcome { margin-top:25px; padding:25px; border-radius:12px; background:linear-gradient(120deg,#dff3ff,#fff); }
+    .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:18px; margin-top:25px; }
+    .card { background:white; padding:24px; border-radius:12px; border:1px solid #e5edf5; }
+    .card p { color:#667085; }
+    button { background:#17365d; color:white; border:0; padding:11px 18px; border-radius:7px; cursor:pointer; }
+    #message { padding:20px; }
+  </style>
+</head>
+<body>
+  <main class="admin">
+    <header>
+      <h1>Admin Dashboard</h1>
+      <button id="logoutBtn">Logout</button>
+    </header>
+
+    <div id="message">Checking administrator access...</div>
+
+    <section id="adminContent" hidden>
+      <section class="welcome">
+        <h2 id="adminWelcome">Welcome</h2>
+        <p>Manage Exam Decode Bangla LMS from one place.</p>
+      </section>
+
+      <section class="grid">
+        <article class="card">
+          <h3>Course Management</h3>
+          <p>Create, edit and publish courses.</p>
+        </article>
+        <article class="card">
+          <h3>Student Management</h3>
+          <p>View and manage student accounts.</p>
+        </article>
+        <article class="card">
+          <h3>Enrollments</h3>
+          <p>Review and approve course enrollments.</p>
+        </article>
+        <article class="card">
+          <h3>Payment Requests</h3>
+          <p>Review student payment submissions.</p>
+        </article>
+        <article class="card">
+          <h3>Mock Tests</h3>
+          <p>Create and manage mock tests.</p>
+        </article>
+        <article class="card">
+          <h3>Staff Management</h3>
+          <p>Manage staff accounts and permissions.</p>
+        </article>
+      </section>
+    </section>
+  </main>
+
+  <script>
+    const token = sessionStorage.getItem("edb_token");
+    const message = document.getElementById("message");
+
+    if (!token) {
+      window.location.href = "/login.html";
+    } else {
+      fetch("/api/me", {
+        headers: { "Authorization": "Bearer " + token }
+      })
+      .then(response => {
+        if (!response.ok) throw new Error("Access denied");
+        return response.json();
+      })
+      .then(data => {
+        const role = data.user.role;
+
+        if (!["super_admin", "admin"].includes(role)) {
+          message.textContent = "Access denied. Administrator permission required.";
+          return;
+        }
+
+        document.getElementById("adminWelcome").textContent =
+          "Welcome, " + data.user.name;
+
+        message.hidden = true;
+        document.getElementById("adminContent").hidden = false;
+      })
+      .catch(() => {
+        message.textContent = "Unable to verify your account. Please login again.";
+        sessionStorage.removeItem("edb_token");
+        setTimeout(() => window.location.href = "/login.html", 1500);
+      });
+    }
+
+    document.getElementById("logoutBtn").addEventListener("click", () => {
+      sessionStorage.removeItem("edb_token");
+      window.location.href = "/login.html";
+    });
+  </script>
+</body>
+</html>
