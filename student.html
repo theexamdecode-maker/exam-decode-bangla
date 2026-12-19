@@ -27,7 +27,8 @@
     </header>
 
     <section class="welcome">
-      <h2>Welcome to Exam Decode Bangla</h2>
+     <h2 id="studentWelcome">Welcome to Exam Decode Bangla</h2>
+<p id="studentEmail">Loading your profile...</p>
       <p>Access your courses, study materials, mock tests and results from one place.</p>
     </section>
 
@@ -76,15 +77,39 @@
     </section>
   </main>
 
-  <script>
-    if (!sessionStorage.getItem("edb_token")) {
-      window.location.href = "/login.html";
-    }
+ <script>
+  const token = sessionStorage.getItem("edb_token");
 
-    document.getElementById("logoutBtn").addEventListener("click", () => {
+  if (!token) {
+    window.location.href = "/login.html";
+  } else {
+    fetch("/api/me", {
+      method: "GET",
+      headers: {
+        "Authorization": "Bearer " + token
+      }
+    })
+    .then(response => {
+      if (!response.ok) {
+        throw new Error("Session expired");
+      }
+      return response.json();
+    })
+    .then(data => {
+      document.getElementById("studentWelcome").textContent =
+        "Welcome, " + data.user.name + "!";
+
+      document.getElementById("studentEmail").textContent =
+        data.user.email;
+    })
+    .catch(() => {
       sessionStorage.removeItem("edb_token");
       window.location.href = "/login.html";
     });
-  </script>
-</body>
-</html>
+  }
+
+  document.getElementById("logoutBtn").addEventListener("click", () => {
+    sessionStorage.removeItem("edb_token");
+    window.location.href = "/login.html";
+  });
+</script>
