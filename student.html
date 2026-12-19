@@ -1,0 +1,90 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Student Dashboard | Exam Decode Bangla</title>
+  <link rel="stylesheet" href="/assets/styles.css">
+  <style>
+    .dashboard { max-width: 1100px; margin: 35px auto; padding: 20px; }
+    .dash-header { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:15px; }
+    .dash-header h1 { color:#17365d; margin:0; }
+    .dash-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:18px; margin-top:30px; }
+    .dash-card { background:#fff; padding:25px; border-radius:12px; box-shadow:0 3px 15px #17365d12; border:1px solid #e6edf5; }
+    .dash-card h3 { color:#17365d; margin-top:0; }
+    .dash-card p { color:#667085; }
+    .dash-card a { color:#168bd2; text-decoration:none; font-weight:600; }
+    .logout { background:#17365d; color:white; border:0; padding:11px 20px; border-radius:7px; cursor:pointer; }
+    .welcome { background:linear-gradient(120deg,#e5f5ff,#fff); padding:25px; border-radius:12px; margin-top:25px; }
+  </style>
+</head>
+<body>
+  <main class="dashboard">
+    <header class="dash-header">
+      <h1>Student Dashboard</h1>
+      <button class="logout" id="logoutBtn">Logout</button>
+    </header>
+
+    <section class="welcome">
+      <h2>Welcome to Exam Decode Bangla</h2>
+      <p>Access your courses, study materials, mock tests and results from one place.</p>
+    </section>
+
+    <section class="dash-grid">
+      <article class="dash-card">
+        <h3>My Courses</h3>
+        <p>View your enrolled courses and course progress.</p>
+        <a href="#">View Courses →</a>
+      </article>
+
+      <article class="dash-card">
+        <h3>Video Classes</h3>
+        <p>Access your recorded and available video classes.</p>
+        <a href="#">Watch Classes →</a>
+      </article>
+
+      <article class="dash-card">
+        <h3>Study Materials</h3>
+        <p>Access PDF notes and learning resources.</p>
+        <a href="#">View Materials →</a>
+      </article>
+
+      <article class="dash-card">
+        <h3>Mock Tests</h3>
+        <p>Attempt mock tests and practise for your exams.</p>
+        <a href="#">Start Practice →</a>
+      </article>
+
+      <article class="dash-card">
+        <h3>Exam Results</h3>
+        <p>Check your mock test scores and performance.</p>
+        <a href="#">View Results →</a>
+      </article>
+
+      <article class="dash-card">
+        <h3>Payment History</h3>
+        <p>View your payment records and enrollment status.</p>
+        <a href="#">View Payments →</a>
+      </article>
+
+      <article class="dash-card">
+        <h3>My Profile</h3>
+        <p>View and manage your account information.</p>
+        <a href="#">View Profile →</a>
+      </article>
+    </section>
+  </main>
+
+  <script>
+    if (!sessionStorage.getItem("edb_token")) {
+      window.location.href = "/login.html";
+    }
+
+    document.getElementById("logoutBtn").addEventListener("click", () => {
+      sessionStorage.removeItem("edb_token");
+      window.location.href = "/login.html";
+    });
+  </script>
+</body>
+</html>
