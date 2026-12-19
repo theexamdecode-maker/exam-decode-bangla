@@ -158,5 +158,6 @@ if (staffForm) {
       document.getElementById("staffMessage"),
       "Staff login is not enabled yet."
     );
+    console.log("Exam Decode Auth JS Loaded");
   });
 }
