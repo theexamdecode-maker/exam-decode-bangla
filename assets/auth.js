@@ -20,11 +20,11 @@ function showMessage(element, message, success = false) {
   element.style.color = success ? "#16834a" : "#c0392b";
 }
 
-function showVerificationForm(form, email, messageElement) {
+function showVerificationForm(form, email) {
+  const safeEmail = email.replace(/[&<>"']/g, "");
   form.innerHTML = `
     <h2>Verify Your Email</h2>
-    <p>Enter the 6-digit verification code sent to
-       <strong>${email.replace(/[&<>"']/g, "")}</strong>.</p>
+    <p>Enter the 6-digit code sent to <strong>${safeEmail}</strong>.</p>
     <label>Verification Code
       <input id="otpCode" type="text" inputmode="numeric"
         maxlength="6" pattern="[0-9]{6}" required
@@ -39,26 +39,26 @@ function showVerificationForm(form, email, messageElement) {
     <p class="form-message" id="otpMessage"></p>
   `;
 
-  const otpMessage = form.querySelector("#otpMessage");
+  const message = form.querySelector("#otpMessage");
 
   form.addEventListener("submit", async event => {
     event.preventDefault();
 
-    const code = form.querySelector("#otpCode").value.trim();
     const button = form.querySelector("#verifyOTP");
+    const code = form.querySelector("#otpCode").value.trim();
 
     button.disabled = true;
-    showMessage(otpMessage, "Verifying...");
+    showMessage(message, "Verifying...");
 
     try {
       const result = await post("/verify-email", { email, code });
-      showMessage(otpMessage, result.message, true);
+      showMessage(message, result.message, true);
 
       setTimeout(() => {
         window.location.href = "/login.html";
       }, 1500);
     } catch (error) {
-      showMessage(otpMessage, error.message);
+      showMessage(message, error.message);
       button.disabled = false;
     }
   });
@@ -66,20 +66,20 @@ function showVerificationForm(form, email, messageElement) {
   form.querySelector("#resendOTP").addEventListener("click", async event => {
     const button = event.currentTarget;
     button.disabled = true;
-    showMessage(otpMessage, "Sending new code...");
+    showMessage(message, "Sending new code...");
 
     try {
       const result = await post("/resend-otp", { email });
-      showMessage(otpMessage, result.message, true);
+      showMessage(message, result.message, true);
     } catch (error) {
-      showMessage(otpMessage, error.message);
+      showMessage(message, error.message);
     } finally {
       button.disabled = false;
     }
   });
 }
 
-// Student Registration
+// Registration
 const registerForm = document.getElementById("registerForm");
 
 if (registerForm) {
@@ -97,11 +97,14 @@ if (registerForm) {
       const result = await post("/register", data);
 
       if (result.email) {
-        showVerificationForm(registerForm, result.email, message);
+        showVerificationForm(registerForm, result.email);
 
         if (result.message) {
-          const otpMessage = registerForm.querySelector("#otpMessage");
-          showMessage(otpMessage, result.message, true);
+          showMessage(
+            registerForm.querySelector("#otpMessage"),
+            result.message,
+            true
+          );
         }
       } else {
         showMessage(message, result.message || "Registration submitted.", true);
@@ -132,8 +135,7 @@ if (loginForm) {
 
       if (result.token) {
         sessionStorage.setItem("edb_token", result.token);
-        showMessage(message, "Login successful. Redirecting...", true);
-
+        showMessage(message, "Login successful.", true);
         setTimeout(() => {
           window.location.href = "/student.html";
         }, 1000);
@@ -148,7 +150,7 @@ if (loginForm) {
   });
 }
 
-// Staff Login - not enabled yet
+// Staff Login
 const staffForm = document.getElementById("staffLoginForm");
 
 if (staffForm) {
@@ -158,6 +160,7 @@ if (staffForm) {
       document.getElementById("staffMessage"),
       "Staff login is not enabled yet."
     );
-    console.log("Exam Decode Auth JS Loaded");
   });
 }
+
+console.log("Exam Decode Bangla Auth JS Loaded");
