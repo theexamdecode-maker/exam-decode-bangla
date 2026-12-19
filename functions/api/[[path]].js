@@ -647,7 +647,50 @@ async function handleLogin(request, env) {
     message: "Login successful."
   });
 }
+// =====================================================
+// AUTHENTICATE STUDENT SESSION
+// =====================================================
 
+async function authenticateUser(request, env) {
+  const authorization = request.headers.get("Authorization") || "";
+
+  const token = authorization.replace(/^Bearer\s+/i, "").trim();
+
+  if (!token) {
+    return null;
+  }
+
+  const tokenHash = await sha256(token);
+
+  const user = await env.DB.prepare(`
+    SELECT
+      users.id,
+      users.name,
+      users.email,
+      users.phone,
+      users.role,
+      users.status,
+      users.email_verified
+    FROM sessions
+    JOIN users ON users.id = sessions.user_id
+    WHERE sessions.token_hash = ?
+      AND sessions.expires_at > ?
+    LIMIT 1
+  `).bind(
+    tokenHash,
+    new Date().toISOString()
+  ).first();
+
+  if (
+    !user ||
+    user.status !== "active" ||
+    user.email_verified !== 1
+  ) {
+    return null;
+  }
+
+  return user;
+}
 // =====================================================
 // MAIN REQUEST HANDLER
 // =====================================================
@@ -687,7 +730,27 @@ export async function onRequest({ request, env }) {
         users: row.n
       });
     }
+if (path === "/me" && request.method === "GET") {
+  const user = await authenticateUser(request, env);
 
+  if (!user) {
+    return json({
+      success: false,
+      error: "Unauthorized. Please login again."
+    }, 401);
+  }
+
+  return json({
+    success: true,
+    user: {
+      id: user.id,
+      name: user.name,
+      email: user.email,
+      phone: user.phone,
+      role: user.role
+    }
+  });
+}
     if (request.method !== "POST") {
       return json({
         error: "Method not allowed."
