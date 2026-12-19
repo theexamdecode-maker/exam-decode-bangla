@@ -10,7 +10,13 @@ export async function onRequest({request, env}) {
     "access-control-allow-headers":"content-type,authorization"}});
   if (path==="/health" && request.method==="GET") {
     try { const row=await env.DB.prepare("SELECT COUNT(*) AS n FROM users").first(); return json({success:true,database:"Connected",users:row.n}); }
-    catch(e){ return json({success:false,error:"Database is not configured or schema is missing."},500); }
+    catch(e){
+  return json({
+    success:false,
+    hasDB:!!env.DB,
+    error:String(e?.message || e)
+  },500);
+}
   }
   // Auth routes must be completed with OTP issuance, expiry, attempt limits,
   // secure password hashing, session rotation and login verification checks before production.
