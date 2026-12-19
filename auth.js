@@ -1,1 +1,162 @@
-async function post(path,data){const r=await fetch('/api'+path,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(data)});const j=await r.json().catch(()=>({error:'Unexpected server response'}));if(!r.ok)throw new Error(j.error||'Request failed');return j}const login=document.getElementById('loginForm');if(login)login.addEventListener('submit',async e=>{e.preventDefault();const m=document.getElementById('loginMessage');m.textContent='Connecting…';try{const d=Object.fromEntries(new FormData(login));const r=await post('/login',d);if(r.token){sessionStorage.setItem('edb_token',r.token);m.textContent='Login successful. Student dashboard is the next setup step.'}else m.textContent=r.message||'Please check your details.'}catch(x){m.textContent=x.message}});const reg=document.getElementById('registerForm');if(reg)reg.addEventListener('submit',async e=>{e.preventDefault();const m=document.getElementById('registerMessage');m.textContent='Submitting…';try{const r=await post('/register',Object.fromEntries(new FormData(reg)));m.textContent=r.message||'Registration request submitted.'}catch(x){m.textContent=x.message}});const staff=document.getElementById('staffLoginForm');if(staff)staff.addEventListener('submit',e=>{e.preventDefault();document.getElementById('staffMessage').textContent='Staff login API is not connected yet. Configure the Worker and provision the first Super Admin before opening staff access.'});
+
+async function post(path, data) {
+  const response = await fetch("/api" + path, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(data)
+  });
+
+  const result = await response.json().catch(() => ({
+    error: "Unexpected server response."
+  }));
+
+  if (!response.ok) throw new Error(result.error || "Request failed.");
+  return result;
+}
+
+function showMessage(element, message, success = false) {
+  if (!element) return;
+  element.textContent = message;
+  element.style.color = success ? "#16834a" : "#c0392b";
+}
+
+function showVerificationForm(form, email, messageElement) {
+  form.innerHTML = `
+    <h2>Verify Your Email</h2>
+    <p>Enter the 6-digit verification code sent to
+       <strong>${email.replace(/[&<>"']/g, "")}</strong>.</p>
+    <label>Verification Code
+      <input id="otpCode" type="text" inputmode="numeric"
+        maxlength="6" pattern="[0-9]{6}" required
+        placeholder="Enter 6-digit code">
+    </label>
+    <button class="button full" id="verifyOTP" type="submit">
+      Verify Email
+    </button>
+    <button class="button full" id="resendOTP" type="button">
+      Resend OTP
+    </button>
+    <p class="form-message" id="otpMessage"></p>
+  `;
+
+  const otpMessage = form.querySelector("#otpMessage");
+
+  form.addEventListener("submit", async event => {
+    event.preventDefault();
+
+    const code = form.querySelector("#otpCode").value.trim();
+    const button = form.querySelector("#verifyOTP");
+
+    button.disabled = true;
+    showMessage(otpMessage, "Verifying...");
+
+    try {
+      const result = await post("/verify-email", { email, code });
+      showMessage(otpMessage, result.message, true);
+
+      setTimeout(() => {
+        window.location.href = "/login.html";
+      }, 1500);
+    } catch (error) {
+      showMessage(otpMessage, error.message);
+      button.disabled = false;
+    }
+  });
+
+  form.querySelector("#resendOTP").addEventListener("click", async event => {
+    const button = event.currentTarget;
+    button.disabled = true;
+    showMessage(otpMessage, "Sending new code...");
+
+    try {
+      const result = await post("/resend-otp", { email });
+      showMessage(otpMessage, result.message, true);
+    } catch (error) {
+      showMessage(otpMessage, error.message);
+    } finally {
+      button.disabled = false;
+    }
+  });
+}
+
+// Student Registration
+const registerForm = document.getElementById("registerForm");
+
+if (registerForm) {
+  registerForm.addEventListener("submit", async event => {
+    event.preventDefault();
+
+    const message = document.getElementById("registerMessage");
+    const button = registerForm.querySelector('button[type="submit"]');
+
+    button.disabled = true;
+    showMessage(message, "Creating your account...");
+
+    try {
+      const data = Object.fromEntries(new FormData(registerForm));
+      const result = await post("/register", data);
+
+      if (result.email) {
+        showVerificationForm(registerForm, result.email, message);
+
+        if (result.message) {
+          const otpMessage = registerForm.querySelector("#otpMessage");
+          showMessage(otpMessage, result.message, true);
+        }
+      } else {
+        showMessage(message, result.message || "Registration submitted.", true);
+      }
+    } catch (error) {
+      showMessage(message, error.message);
+      button.disabled = false;
+    }
+  });
+}
+
+// Student Login
+const loginForm = document.getElementById("loginForm");
+
+if (loginForm) {
+  loginForm.addEventListener("submit", async event => {
+    event.preventDefault();
+
+    const message = document.getElementById("loginMessage");
+    const button = loginForm.querySelector('button[type="submit"]');
+
+    button.disabled = true;
+    showMessage(message, "Signing in...");
+
+    try {
+      const data = Object.fromEntries(new FormData(loginForm));
+      const result = await post("/login", data);
+
+      if (result.token) {
+        sessionStorage.setItem("edb_token", result.token);
+        showMessage(message, "Login successful. Redirecting...", true);
+
+        setTimeout(() => {
+          window.location.href = "/student.html";
+        }, 1000);
+      } else {
+        showMessage(message, result.message || "Login failed.");
+        button.disabled = false;
+      }
+    } catch (error) {
+      showMessage(message, error.message);
+      button.disabled = false;
+    }
+  });
+}
+
+// Staff Login - not enabled yet
+const staffForm = document.getElementById("staffLoginForm");
+
+if (staffForm) {
+  staffForm.addEventListener("submit", event => {
+    event.preventDefault();
+    showMessage(
+      document.getElementById("staffMessage"),
+      "Staff login is not enabled yet."
+    );
+  });
+}
