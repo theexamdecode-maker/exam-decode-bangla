@@ -137,7 +137,11 @@ if (loginForm) {
         sessionStorage.setItem("edb_token", result.token);
         showMessage(message, "Login successful.", true);
         setTimeout(() => {
-          window.location.href = "/student.html";
+         if (data.user.role === "super_admin" || data.user.role === "admin") {
+  window.location.href = "/admin.html";
+} else {
+  window.location.href = "/student.html";
+}
         }, 1000);
       } else {
         showMessage(message, result.message || "Login failed.");
