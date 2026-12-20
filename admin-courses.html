@@ -52,12 +52,12 @@ button:disabled{opacity:.6;cursor:not-allowed}
 <label for="courseThumbnail">Thumbnail Image URL</label>
 <input id="courseThumbnail" name="thumbnail_url" type="url" placeholder="https://example.com/image.jpg">
 
-<label for="courseQrUrl">Payment QR – Google Drive Share Link</label>
-<input id="courseQrUrl" name="qr_image_url" type="url" placeholder="https://drive.google.com/file/d/FILE_ID/view?usp=sharing">
-<p class="hint">Upload the QR image to Google Drive. Set General access to “Anyone with the link – Viewer”, then paste its share link here. Required only for paid courses.</p>
+<label for="courseQrFile">Payment QR Image (Paid Courses)</label>
+<input id="courseQrFile" type="file" accept="image/png,image/jpeg,image/webp">
+<p class="hint">Choose a PNG, JPG or WebP image (maximum 5 MB). The image will be uploaded directly to the configured Google Drive folder. Only its access link is saved with the course.</p>
 <div id="qrPreviewWrap" class="qr-preview-wrap">
   <img id="qrPreview" class="qr-preview" alt="Payment QR preview">
-  <p class="qr-badge">QR preview</p>
+  <p class="qr-badge" id="qrPreviewLabel">Payment QR preview</p>
 </div>
 
 <label for="courseStatus">Course Status</label>
@@ -87,40 +87,47 @@ const courseList = document.getElementById("courseList");
 const submitButton = document.getElementById("submitButton");
 const cancelButton = document.getElementById("cancelButton");
 const formHeading = document.getElementById("formHeading");
-const qrInput = document.getElementById("courseQrUrl");
+const qrInput = document.getElementById("courseQrFile");
 const qrPreviewWrap = document.getElementById("qrPreviewWrap");
 const qrPreview = document.getElementById("qrPreview");
 
 let editingCourseId = null;
 
-function getDriveFileId(value) {
-    try {
-        const url = new URL(String(value || "").trim());
-        const host = url.hostname.toLowerCase().replace(/^www\./, "");
-        if (!["drive.google.com", "docs.google.com"].includes(host)) return "";
-        const match = url.pathname.match(/\/file\/d\/([A-Za-z0-9_-]+)/);
-        return (match && match[1]) || url.searchParams.get("id") || "";
-    } catch {
-        return "";
-    }
-}
-
 function updateQrPreview() {
-    const fileId = getDriveFileId(qrInput.value);
-    if (!fileId) {
-        qrPreview.removeAttribute("src");
-        qrPreviewWrap.style.display = "none";
+    const file = qrInput.files && qrInput.files[0];
+    if (!file) return;
+    if (!['image/png','image/jpeg','image/webp'].includes(file.type) || file.size > 5 * 1024 * 1024) {
+        message.textContent = "Choose a PNG, JPG or WebP image up to 5 MB.";
+        message.style.color = "#c0392b";
+        qrInput.value = "";
         return;
     }
-    qrPreview.src = "https://drive.google.com/thumbnail?id=" + encodeURIComponent(fileId) + "&sz=w800";
+    qrPreview.src = URL.createObjectURL(file);
     qrPreviewWrap.style.display = "block";
-    qrPreview.onerror = () => {
-        qrPreviewWrap.style.display = "none";
-        message.textContent = "QR preview could not load. Check that Google Drive access is set to Anyone with the link – Viewer.";
-        message.style.color = "#c0392b";
-    };
+    document.getElementById("qrPreviewLabel").textContent = "Selected QR preview (not uploaded yet)";
 }
-qrInput.addEventListener("input", updateQrPreview);
+qrInput.addEventListener("change", updateQrPreview);
+
+async function uploadCourseQr(courseId, file) {
+    const dataUrl = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ""));
+        reader.onerror = () => reject(new Error("Could not read the selected QR image."));
+        reader.readAsDataURL(file);
+    });
+    const base64 = dataUrl.split(",")[1] || "";
+    const response = await fetch("/api/admin/courses/" + encodeURIComponent(courseId) + "/qr", {
+        method: "POST",
+        headers: {
+            "Content-Type": "application/json",
+            "Authorization": "Bearer " + token
+        },
+        body: JSON.stringify({ fileName: file.name, mimeType: file.type, base64 })
+    });
+    const result = await response.json();
+    if (!response.ok || !result.success) throw new Error(result.error || "QR upload failed.");
+    return result;
+}
 
 async function verifyAdmin() {
     if (!token) {
@@ -152,6 +159,7 @@ function resetCourseForm() {
     formHeading.textContent = "Create New Course";
     submitButton.textContent = "Save Course";
     cancelButton.hidden = true;
+    qrInput.value = "";
     qrPreviewWrap.style.display = "none";
     qrPreview.removeAttribute("src");
     message.textContent = "";
@@ -164,9 +172,19 @@ function startEdit(course) {
     form.elements.description.value = course.description || "";
     form.elements.fee.value = course.fee ?? 0;
     form.elements.thumbnail_url.value = course.thumbnail_url || "";
-    form.elements.qr_image_url.value = course.qr_image_url || "";
+    qrInput.value = "";
     form.elements.status.value = course.status || "draft";
-    updateQrPreview();
+    if (course.qr_image_url) {
+        const match = course.qr_image_url.match(/\/d\/([A-Za-z0-9_-]+)/) || course.qr_image_url.match(/[?&]id=([A-Za-z0-9_-]+)/);
+        if (match) {
+            qrPreview.src = "https://drive.google.com/thumbnail?id=" + encodeURIComponent(match[1]) + "&sz=w800";
+            qrPreviewWrap.style.display = "block";
+            document.getElementById("qrPreviewLabel").textContent = "Current saved QR (choose a new image to replace)";
+        }
+    } else {
+        qrPreviewWrap.style.display = "none";
+        qrPreview.removeAttribute("src");
+    }
 
     formHeading.textContent = "Edit Course";
     submitButton.textContent = "Update Course";
@@ -251,17 +269,10 @@ async function loadCourses() {
 form.addEventListener("submit", async event => {
     event.preventDefault();
     const fee = Number(form.elements.fee.value);
-    const qrLink = form.elements.qr_image_url.value.trim();
-    if (fee > 0 && !qrLink) {
-        message.textContent = "Please add the Google Drive payment QR link for this paid course.";
+    const selectedQr = qrInput.files && qrInput.files[0];
+    if (selectedQr && (!['image/png','image/jpeg','image/webp'].includes(selectedQr.type) || selectedQr.size > 5 * 1024 * 1024)) {
+        message.textContent = "Choose a PNG, JPG or WebP image up to 5 MB.";
         message.style.color = "#c0392b";
-        qrInput.focus();
-        return;
-    }
-    if (qrLink && !getDriveFileId(qrLink)) {
-        message.textContent = "Please enter a valid Google Drive file share link.";
-        message.style.color = "#c0392b";
-        qrInput.focus();
         return;
     }
 
@@ -285,9 +296,16 @@ form.addEventListener("submit", async event => {
         const result = await response.json();
         if (!response.ok) throw new Error(result.error || "Course operation failed.");
 
+        const courseId = isEditing ? editingCourseId : result.course?.id;
+        if (selectedQr && courseId) {
+            message.textContent = "Course saved. Uploading QR to Google Drive...";
+            message.style.color = "#17365d";
+            await uploadCourseQr(courseId, selectedQr);
+        }
+
         const successMessage = isEditing ? "Course updated successfully!" : "Course created successfully!";
         resetCourseForm();
-        message.textContent = successMessage;
+        message.textContent = selectedQr ? successMessage + " Payment QR uploaded." : successMessage;
         message.style.color = "#16834a";
         await loadCourses();
     } catch (error) {
