@@ -1297,6 +1297,57 @@ async function handleStudentCourseContent(request, env, courseId) {
  // MAIN REQUEST HANDLER
  // =====================================================
 
+
+// =====================================================
+// ADMIN: STUDENT DIRECTORY, RESULTS & ACTIVITY SUMMARY
+// Uses existing users, sessions, enrollments, courses,
+// test_attempts, mock_tests and results tables.
+// =====================================================
+async function requireStudentAdmin(request, env) {
+  const user = await authenticateUser(request, env);
+  if (!user) return { error: json({ success: false, error: "Please login again." }, 401) };
+  if (!["super_admin", "admin"].includes(user.role)) {
+    return { error: json({ success: false, error: "Administrator permission required." }, 403) };
+  }
+  return { user };
+}
+
+async function handleAdminStudentList(request, env) {
+  const auth = await requireStudentAdmin(request, env);
+  if (auth.error) return auth.error;
+  const url = new URL(request.url);
+  const search = (url.searchParams.get("q") || "").trim().slice(0, 100);
+  const status = (url.searchParams.get("status") || "").trim();
+  const like = `%${search}%`;
+  const result = await env.DB.prepare(`
+    SELECT u.id, u.name, u.email, u.phone, u.status, u.created_at,
+      (SELECT COUNT(*) FROM enrollments e WHERE e.student_id=u.id AND e.status='active') AS active_courses,
+      (SELECT COUNT(*) FROM test_attempts a WHERE a.student_id=u.id AND a.status='submitted') AS completed_tests,
+      (SELECT MAX(s.created_at) FROM sessions s WHERE s.user_id=u.id) AS last_login
+    FROM users u
+    WHERE u.role='student'
+      AND (? = '' OR u.name LIKE ? OR u.email LIKE ? OR u.phone LIKE ?)
+      AND (? = '' OR u.status = ?)
+    ORDER BY u.created_at DESC
+    LIMIT 200
+  `).bind(search, like, like, like, status, status).all();
+  return json({ success: true, students: result.results || [] });
+}
+
+async function handleAdminStudentDetail(request, env, studentId) {
+  const auth = await requireStudentAdmin(request, env);
+  if (auth.error) return auth.error;
+  const student = await env.DB.prepare(`SELECT id,name,email,phone,status,created_at,email_verified FROM users WHERE id=? AND role='student'`).bind(studentId).first();
+  if (!student) return json({ success:false, error:"Student not found." },404);
+  const [enrollments, results, sessions, attempts] = await Promise.all([
+    env.DB.prepare(`SELECT c.id AS course_id,c.name,e.status,e.access_type,e.approved_at FROM enrollments e JOIN courses c ON c.id=e.course_id WHERE e.student_id=? ORDER BY e.approved_at DESC`).bind(studentId).all(),
+    env.DB.prepare(`SELECT r.id,r.marks_obtained,r.total_marks,r.correct_count,r.wrong_count,r.rank,r.published_at,mt.title, a.started_at,a.submitted_at FROM results r JOIN mock_tests mt ON mt.id=r.test_id JOIN test_attempts a ON a.id=r.attempt_id WHERE r.student_id=? ORDER BY r.published_at DESC LIMIT 100`).bind(studentId).all(),
+    env.DB.prepare(`SELECT created_at,expires_at FROM sessions WHERE user_id=? ORDER BY created_at DESC LIMIT 30`).bind(studentId).all(),
+    env.DB.prepare(`SELECT a.id,a.status,a.started_at,a.submitted_at,mt.title FROM test_attempts a JOIN mock_tests mt ON mt.id=a.test_id WHERE a.student_id=? ORDER BY a.started_at DESC LIMIT 100`).bind(studentId).all()
+  ]);
+  return json({success:true,student,enrollments:enrollments.results||[],results:results.results||[],sessions:sessions.results||[],attempts:attempts.results||[]});
+}
+
 export async function onRequest({ request, env }) {
   const url = new URL(request.url);
   const path = url.pathname.replace(/^\/api/, "");
@@ -1442,6 +1493,15 @@ if (courseUpdateMatch && request.method === "DELETE") {
     const adminLesson = path.match(/^\/admin\/lessons\/([a-f0-9]+)$/i);
     if (adminLesson && request.method === "PUT") return await handleAdminUpdateLesson(request, env, adminLesson[1]);
     if (adminLesson && request.method === "DELETE") return await handleAdminDeleteLesson(request, env, adminLesson[1]);
+
+    // Admin student directory and student detail
+    if (path === "/admin/students" && request.method === "GET") {
+      return await handleAdminStudentList(request, env);
+    }
+    const adminStudentMatch = path.match(/^\/admin\/students\/([a-f0-9]+)$/i);
+    if (adminStudentMatch && request.method === "GET") {
+      return await handleAdminStudentDetail(request, env, adminStudentMatch[1]);
+    }
 
     // Student enrolled course list
     if (path === "/student/courses" && request.method === "GET") {
