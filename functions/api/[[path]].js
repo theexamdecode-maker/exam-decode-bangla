@@ -793,6 +793,42 @@ async function handleCreateCourse(request, env) {
   }, 201);
 }
 
+async function handleGetCourses(request, env) {
+  const user = await authenticateUser(request, env);
+
+  if (!user) {
+    return json({
+      success: false,
+      error: "Unauthorized. Please login again."
+    }, 401);
+  }
+
+  if (!["super_admin", "admin"].includes(user.role)) {
+    return json({
+      success: false,
+      error: "Administrator permission required."
+    }, 403);
+  }
+
+  const result = await env.DB.prepare(`
+    SELECT
+      id,
+      name,
+      description,
+      fee,
+      thumbnail_url,
+      status,
+      created_at
+    FROM courses
+    ORDER BY created_at DESC
+  `).all();
+
+  return json({
+    success: true,
+    courses: result.results || []
+  });
+}
+
 // =====================================================
 // MAIN REQUEST HANDLER
 // =====================================================
@@ -874,6 +910,9 @@ if (path === "/me" && request.method === "GET") {
     if (path === "/login") {
       return await handleLogin(request, env);
     }
+    if (path === "/courses" && request.method === "GET") {
+  return await handleGetCourses(request, env);
+}
 if (path === "/courses" && request.method === "POST") {
   return await handleCreateCourse(request, env);
 }
