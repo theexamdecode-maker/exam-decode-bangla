@@ -13,8 +13,25 @@
     h1,h2,h3 { color:#17365d; }
     .welcome { margin-top:25px; padding:25px; border-radius:12px; background:linear-gradient(120deg,#dff3ff,#fff); }
     .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:18px; margin-top:25px; }
-    .card { background:white; padding:24px; border-radius:12px; border:1px solid #e5edf5; }
+
+    .card {
+      display:block;
+      background:white;
+      padding:24px;
+      border-radius:12px;
+      border:1px solid #e5edf5;
+      text-decoration:none;
+      color:inherit;
+      transition:transform .2s ease, box-shadow .2s ease, border-color .2s ease;
+      cursor:pointer;
+    }
+    .card:hover {
+      transform:translateY(-4px);
+      box-shadow:0 8px 22px rgba(23,54,93,.12);
+      border-color:#168bd2;
+    }
     .card p { color:#667085; }
+    .card-action { color:#168bd2; font-weight:700; margin-top:16px; }
     button { background:#17365d; color:white; border:0; padding:11px 18px; border-radius:7px; cursor:pointer; }
     #message { padding:20px; }
   </style>
@@ -35,30 +52,43 @@
       </section>
 
       <section class="grid">
-        <article class="card">
+
+        <a class="card" href="/admin-courses.html">
           <h3>Course Management</h3>
           <p>Create, edit and publish courses.</p>
-        </article>
-        <article class="card">
+          <div class="card-action">Manage Courses →</div>
+        </a>
+
+        <a class="card" href="/admin-students.html">
           <h3>Student Management</h3>
           <p>View and manage student accounts.</p>
-        </article>
-        <article class="card">
+          <div class="card-action">Manage Students →</div>
+        </a>
+
+        <a class="card" href="/admin-enrollments.html">
           <h3>Enrollments</h3>
-          <p>Review and approve course enrollments.</p>
-        </article>
-        <article class="card">
+          <p>Review and manage course enrollments.</p>
+          <div class="card-action">View Enrollments →</div>
+        </a>
+
+        <a class="card" href="/admin-payments.html">
           <h3>Payment Requests</h3>
           <p>Review student payment submissions.</p>
-        </article>
-        <article class="card">
+          <div class="card-action">Review Payments →</div>
+        </a>
+
+        <a class="card" href="/admin-mock-tests.html">
           <h3>Mock Tests</h3>
           <p>Create and manage mock tests.</p>
-        </article>
-        <article class="card">
+          <div class="card-action">Manage Mock Tests →</div>
+        </a>
+
+        <a class="card" href="/admin-staff.html">
           <h3>Staff Management</h3>
           <p>Manage staff accounts and permissions.</p>
-        </article>
+          <div class="card-action">Manage Staff →</div>
+        </a>
+
       </section>
     </section>
   </main>
@@ -81,7 +111,8 @@
         const role = data.user.role;
 
         if (!["super_admin", "admin"].includes(role)) {
-          message.textContent = "Access denied. Administrator permission required.";
+          message.textContent =
+            "Access denied. Administrator permission required.";
           return;
         }
 
@@ -92,9 +123,12 @@
         document.getElementById("adminContent").hidden = false;
       })
       .catch(() => {
-        message.textContent = "Unable to verify your account. Please login again.";
+        message.textContent =
+          "Unable to verify your account. Please login again.";
         sessionStorage.removeItem("edb_token");
-        setTimeout(() => window.location.href = "/login.html", 1500);
+        setTimeout(() => {
+          window.location.href = "/login.html";
+        }, 1500);
       });
     }
 
