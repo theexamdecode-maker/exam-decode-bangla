@@ -53,15 +53,21 @@
         <p id="message" role="status"></p>
       </form>
     </section>
+    <section class="panel">
+  <h2>All Courses</h2>
+  <div id="courseList">Loading courses...</div>
+</section>
   </main>
+
 
 <script>
   const token = sessionStorage.getItem("edb_token");
   const form = document.getElementById("courseForm");
   const message = document.getElementById("message");
+  const courseList = document.getElementById("courseList");
   const submitButton = form.querySelector('button[type="submit"]');
 
-  // Check authentication
+  // Verify administrator
   async function verifyAdmin() {
     if (!token) {
       window.location.replace("/login.html");
@@ -75,9 +81,7 @@
         }
       });
 
-      if (!response.ok) {
-        throw new Error("Session expired.");
-      }
+      if (!response.ok) throw new Error("Session expired.");
 
       const data = await response.json();
 
@@ -90,7 +94,59 @@
     } catch (error) {
       message.textContent = error.message;
       form.hidden = true;
+      courseList.textContent = "";
       return false;
+    }
+  }
+
+  // Load all courses
+  async function loadCourses() {
+    courseList.textContent = "Loading courses...";
+
+    try {
+      const response = await fetch("/api/courses", {
+        method: "GET",
+        headers: {
+          "Authorization": "Bearer " + token
+        }
+      });
+
+      const result = await response.json();
+
+      if (!response.ok) {
+        throw new Error(result.error || "Unable to load courses.");
+      }
+
+      courseList.replaceChildren();
+
+      if (!result.courses || result.courses.length === 0) {
+        courseList.textContent = "No courses available yet.";
+        return;
+      }
+
+      result.courses.forEach(course => {
+        const item = document.createElement("div");
+        item.style.cssText =
+          "padding:16px 0;border-bottom:1px solid #e5edf5;";
+
+        const title = document.createElement("h3");
+        title.textContent = course.name;
+
+        const fee = document.createElement("p");
+        fee.textContent = "Fee: ₹" + course.fee;
+
+        const status = document.createElement("p");
+        status.textContent = "Status: " + course.status;
+
+        const description = document.createElement("p");
+        description.textContent = course.description || "No description.";
+
+        item.append(title, fee, status, description);
+        courseList.appendChild(item);
+      });
+
+    } catch (error) {
+      courseList.textContent = error.message;
     }
   }
 
@@ -124,6 +180,8 @@
 
       form.reset();
 
+      await loadCourses();
+
     } catch (error) {
       message.textContent = error.message;
       message.style.color = "#c0392b";
@@ -143,9 +201,10 @@
     });
   }
 
-  verifyAdmin();
+  // Initialize
+  verifyAdmin().then(isAdmin => {
+    if (isAdmin) loadCourses();
+  });
 </script>
-</body>
-</html>
 </body>
 </html>
