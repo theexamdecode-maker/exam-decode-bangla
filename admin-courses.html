@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -23,6 +22,10 @@ button:disabled{opacity:.6;cursor:not-allowed}
 #message{margin-top:15px;font-weight:600}
 .course-item{padding:18px 0;border-bottom:1px solid #e5edf5}
 .course-actions{display:flex;gap:8px;flex-wrap:wrap}
+.hint{font-size:13px;color:#64748b;line-height:1.5;margin:7px 0}
+.qr-preview-wrap{margin-top:12px;display:none}
+.qr-preview{width:190px;height:190px;object-fit:contain;background:#fff;border:1px solid #d5e0eb;border-radius:8px;padding:8px}
+.qr-badge{font-size:13px;color:#16834a;font-weight:600}
 </style>
 </head>
 <body>
@@ -48,6 +51,14 @@ button:disabled{opacity:.6;cursor:not-allowed}
 
 <label for="courseThumbnail">Thumbnail Image URL</label>
 <input id="courseThumbnail" name="thumbnail_url" type="url" placeholder="https://example.com/image.jpg">
+
+<label for="courseQrUrl">Payment QR – Google Drive Share Link</label>
+<input id="courseQrUrl" name="qr_image_url" type="url" placeholder="https://drive.google.com/file/d/FILE_ID/view?usp=sharing">
+<p class="hint">Upload the QR image to Google Drive. Set General access to “Anyone with the link – Viewer”, then paste its share link here. Required only for paid courses.</p>
+<div id="qrPreviewWrap" class="qr-preview-wrap">
+  <img id="qrPreview" class="qr-preview" alt="Payment QR preview">
+  <p class="qr-badge">QR preview</p>
+</div>
 
 <label for="courseStatus">Course Status</label>
 <select id="courseStatus" name="status">
@@ -76,8 +87,40 @@ const courseList = document.getElementById("courseList");
 const submitButton = document.getElementById("submitButton");
 const cancelButton = document.getElementById("cancelButton");
 const formHeading = document.getElementById("formHeading");
+const qrInput = document.getElementById("courseQrUrl");
+const qrPreviewWrap = document.getElementById("qrPreviewWrap");
+const qrPreview = document.getElementById("qrPreview");
 
 let editingCourseId = null;
+
+function getDriveFileId(value) {
+    try {
+        const url = new URL(String(value || "").trim());
+        const host = url.hostname.toLowerCase().replace(/^www\./, "");
+        if (!["drive.google.com", "docs.google.com"].includes(host)) return "";
+        const match = url.pathname.match(/\/file\/d\/([A-Za-z0-9_-]+)/);
+        return (match && match[1]) || url.searchParams.get("id") || "";
+    } catch {
+        return "";
+    }
+}
+
+function updateQrPreview() {
+    const fileId = getDriveFileId(qrInput.value);
+    if (!fileId) {
+        qrPreview.removeAttribute("src");
+        qrPreviewWrap.style.display = "none";
+        return;
+    }
+    qrPreview.src = "https://drive.google.com/thumbnail?id=" + encodeURIComponent(fileId) + "&sz=w800";
+    qrPreviewWrap.style.display = "block";
+    qrPreview.onerror = () => {
+        qrPreviewWrap.style.display = "none";
+        message.textContent = "QR preview could not load. Check that Google Drive access is set to Anyone with the link – Viewer.";
+        message.style.color = "#c0392b";
+    };
+}
+qrInput.addEventListener("input", updateQrPreview);
 
 async function verifyAdmin() {
     if (!token) {
@@ -89,15 +132,11 @@ async function verifyAdmin() {
         const response = await fetch("/api/me", {
             headers: {"Authorization": "Bearer " + token}
         });
-
         if (!response.ok) throw new Error("Session expired.");
-
         const data = await response.json();
-
         if (!["super_admin", "admin"].includes(data.user.role)) {
             throw new Error("Administrator permission required.");
         }
-
         return true;
     } catch (error) {
         message.textContent = error.message;
@@ -113,47 +152,41 @@ function resetCourseForm() {
     formHeading.textContent = "Create New Course";
     submitButton.textContent = "Save Course";
     cancelButton.hidden = true;
+    qrPreviewWrap.style.display = "none";
+    qrPreview.removeAttribute("src");
     message.textContent = "";
 }
-
 cancelButton.addEventListener("click", resetCourseForm);
 
 function startEdit(course) {
     editingCourseId = course.id;
-
     form.elements.name.value = course.name || "";
     form.elements.description.value = course.description || "";
     form.elements.fee.value = course.fee ?? 0;
     form.elements.thumbnail_url.value = course.thumbnail_url || "";
+    form.elements.qr_image_url.value = course.qr_image_url || "";
     form.elements.status.value = course.status || "draft";
+    updateQrPreview();
 
     formHeading.textContent = "Edit Course";
     submitButton.textContent = "Update Course";
     cancelButton.hidden = false;
-
     message.textContent = "Editing: " + course.name;
     message.style.color = "#168bd2";
-
     window.scrollTo({top: 0, behavior: "smooth"});
 }
 
 async function loadCourses() {
     courseList.textContent = "Loading courses...";
-
     try {
         const response = await fetch("/api/courses", {
             method: "GET",
             headers: {"Authorization": "Bearer " + token}
         });
-
         const result = await response.json();
-
-        if (!response.ok) {
-            throw new Error(result.error || "Unable to load courses.");
-        }
+        if (!response.ok) throw new Error(result.error || "Unable to load courses.");
 
         courseList.replaceChildren();
-
         if (!result.courses || result.courses.length === 0) {
             courseList.textContent = "No courses available yet.";
             return;
@@ -162,19 +195,19 @@ async function loadCourses() {
         result.courses.forEach(course => {
             const item = document.createElement("div");
             item.className = "course-item";
-
             const title = document.createElement("h3");
             title.textContent = course.name;
-
             const fee = document.createElement("p");
             fee.textContent = "Fee: ₹" + course.fee;
-
             const status = document.createElement("p");
             status.textContent = "Status: " + course.status;
-
+            const qrStatus = document.createElement("p");
+            qrStatus.textContent = Number(course.fee) === 0
+                ? "Payment: Free course – no QR required"
+                : (course.qr_image_url ? "Payment QR: Added" : "Payment QR: Missing");
+            qrStatus.style.color = Number(course.fee) === 0 || course.qr_image_url ? "#16834a" : "#c0392b";
             const description = document.createElement("p");
             description.textContent = course.description || "No description.";
-
             const actions = document.createElement("div");
             actions.className = "course-actions";
 
@@ -183,55 +216,33 @@ async function loadCourses() {
             editButton.className = "edit-btn";
             editButton.textContent = "Edit";
             editButton.addEventListener("click", () => startEdit(course));
-
             actions.appendChild(editButton);
-            
-const deleteButton = document.createElement("button");
-deleteButton.type = "button";
-deleteButton.textContent = "Delete";
-deleteButton.style.background = "#dc3545";
 
-deleteButton.addEventListener("click", async () => {
-    const confirmed = confirm(
-        "Are you sure you want to delete this course?"
-    );
-
-    if (!confirmed) return;
-
-    deleteButton.disabled = true;
-
-    try {
-        const response = await fetch(
-            "/api/courses/" + encodeURIComponent(course.id),
-            {
-                method: "DELETE",
-                headers: {
-                    "Authorization": "Bearer " + token
+            const deleteButton = document.createElement("button");
+            deleteButton.type = "button";
+            deleteButton.textContent = "Delete";
+            deleteButton.style.background = "#dc3545";
+            deleteButton.addEventListener("click", async () => {
+                if (!confirm("Are you sure you want to delete this course?")) return;
+                deleteButton.disabled = true;
+                try {
+                    const response = await fetch("/api/courses/" + encodeURIComponent(course.id), {
+                        method: "DELETE",
+                        headers: {"Authorization": "Bearer " + token}
+                    });
+                    const result = await response.json();
+                    if (!response.ok) throw new Error(result.error || "Unable to delete course.");
+                    alert("Course deleted successfully!");
+                    await loadCourses();
+                } catch (error) {
+                    alert(error.message);
+                    deleteButton.disabled = false;
                 }
-            }
-        );
-
-        const result = await response.json();
-
-        if (!response.ok) {
-            throw new Error(result.error || "Unable to delete course.");
-        }
-
-        alert("Course deleted successfully!");
-        await loadCourses();
-
-    } catch (error) {
-        alert(error.message);
-        deleteButton.disabled = false;
-    }
-});
-
-actions.appendChild(deleteButton);
-
-            item.append(title, fee, status, description, actions);
+            });
+            actions.appendChild(deleteButton);
+            item.append(title, fee, status, qrStatus, description, actions);
             courseList.appendChild(item);
         });
-
     } catch (error) {
         courseList.textContent = error.message;
     }
@@ -239,6 +250,20 @@ actions.appendChild(deleteButton);
 
 form.addEventListener("submit", async event => {
     event.preventDefault();
+    const fee = Number(form.elements.fee.value);
+    const qrLink = form.elements.qr_image_url.value.trim();
+    if (fee > 0 && !qrLink) {
+        message.textContent = "Please add the Google Drive payment QR link for this paid course.";
+        message.style.color = "#c0392b";
+        qrInput.focus();
+        return;
+    }
+    if (qrLink && !getDriveFileId(qrLink)) {
+        message.textContent = "Please enter a valid Google Drive file share link.";
+        message.style.color = "#c0392b";
+        qrInput.focus();
+        return;
+    }
 
     submitButton.disabled = true;
     message.textContent = editingCourseId ? "Updating course..." : "Saving course...";
@@ -246,13 +271,9 @@ form.addEventListener("submit", async event => {
 
     try {
         const data = Object.fromEntries(new FormData(form));
-
+        data.fee = fee;
         const isEditing = Boolean(editingCourseId);
-
-        const url = isEditing
-            ? "/api/courses/" + encodeURIComponent(editingCourseId)
-            : "/api/courses";
-
+        const url = isEditing ? "/api/courses/" + encodeURIComponent(editingCourseId) : "/api/courses";
         const response = await fetch(url, {
             method: isEditing ? "PUT" : "POST",
             headers: {
@@ -261,27 +282,14 @@ form.addEventListener("submit", async event => {
             },
             body: JSON.stringify(data)
         });
-
         const result = await response.json();
+        if (!response.ok) throw new Error(result.error || "Course operation failed.");
 
-        if (!response.ok) {
-            throw new Error(result.error || "Course operation failed.");
-        }
-
-        message.textContent = isEditing
-            ? "Course updated successfully!"
-            : "Course created successfully!";
-
-        message.style.color = "#16834a";
-
+        const successMessage = isEditing ? "Course updated successfully!" : "Course created successfully!";
         resetCourseForm();
-        message.textContent = isEditing
-            ? "Course updated successfully!"
-            : "Course created successfully!";
+        message.textContent = successMessage;
         message.style.color = "#16834a";
-
         await loadCourses();
-
     } catch (error) {
         message.textContent = error.message;
         message.style.color = "#c0392b";
@@ -294,6 +302,5 @@ verifyAdmin().then(isAdmin => {
     if (isAdmin) loadCourses();
 });
 </script>
-
 </body>
 </html>
