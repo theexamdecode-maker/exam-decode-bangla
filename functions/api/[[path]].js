@@ -1094,26 +1094,45 @@ async function handleSubmitMockTest(request, env, attemptId) {
 }
 
 // =====================================================
-// STUDENT ENROLLED COURSES
+// GET COURSES ENROLLED BY THE CURRENT STUDENT
 // =====================================================
 async function handleGetStudentCourses(request, env) {
   const user = await authenticateUser(request, env);
+
   if (!user) {
-    return json({ success: false, error: "Unauthorized. Please login again." }, 401);
+    return json({
+      success: false,
+      error: "Unauthorized. Please login again."
+    }, 401);
+  }
+
+  if (user.role !== "student") {
+    return json({
+      success: false,
+      error: "Student account required."
+    }, 403);
   }
 
   const result = await env.DB.prepare(`
-    SELECT c.id, c.name, c.description, c.thumbnail_url,
-           e.status AS enrollment_status, e.access_type, e.approved_at
+    SELECT
+      c.id,
+      c.name,
+      c.description,
+      c.thumbnail_url,
+      e.access_type,
+      e.approved_at
     FROM enrollments e
-    INNER JOIN courses c ON c.id = e.course_id
+    JOIN courses c ON c.id = e.course_id
     WHERE e.student_id = ?
       AND e.status = 'active'
       AND c.status = 'published'
     ORDER BY e.approved_at DESC
   `).bind(user.id).all();
 
-  return json({ success: true, courses: result.results || [] });
+  return json({
+    success: true,
+    courses: result.results || []
+  });
 }
 
 // =====================================================
@@ -1231,7 +1250,7 @@ if (courseUpdateMatch && request.method === "DELETE") {
 }
 
 
-    // Student's active enrolled courses
+    // Courses enrolled by the logged-in student
     if (path === "/student/courses" && request.method === "GET") {
       return await handleGetStudentCourses(request, env);
     }
