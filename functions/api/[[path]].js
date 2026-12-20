@@ -691,6 +691,108 @@ async function authenticateUser(request, env) {
 
   return user;
 }
+
+// =====================================================
+// CREATE COURSE - ADMIN ONLY
+// =====================================================
+
+async function handleCreateCourse(request, env) {
+  const user = await authenticateUser(request, env);
+
+  if (!user) {
+    return json({
+      success: false,
+      error: "Unauthorized. Please login again."
+    }, 401);
+  }
+
+  if (!["super_admin", "admin"].includes(user.role)) {
+    return json({
+      success: false,
+      error: "Administrator permission required."
+    }, 403);
+  }
+
+  const data = await request.json();
+
+  const name = String(data.name || "").trim();
+  const description = String(data.description || "").trim();
+  const fee = Number(data.fee);
+  const thumbnailUrl = String(data.thumbnail_url || "").trim();
+  const status = String(data.status || "draft").trim();
+
+  if (!name) {
+    return json({
+      success: false,
+      error: "Course name is required."
+    }, 400);
+  }
+
+  if (
+    !Number.isSafeInteger(fee) ||
+    fee < 0
+  ) {
+    return json({
+      success: false,
+      error: "Enter a valid course fee."
+    }, 400);
+  }
+
+  if (!["draft", "published"].includes(status)) {
+    return json({
+      success: false,
+      error: "Invalid course status."
+    }, 400);
+  }
+
+  if (thumbnailUrl) {
+    try {
+      const parsedUrl = new URL(thumbnailUrl);
+
+      if (!["http:", "https:"].includes(parsedUrl.protocol)) {
+        throw new Error("Invalid URL");
+      }
+    } catch {
+      return json({
+        success: false,
+        error: "Enter a valid thumbnail URL."
+      }, 400);
+    }
+  }
+
+  const courseId = randomHex(16);
+
+  await env.DB.prepare(`
+    INSERT INTO courses (
+      id,
+      name,
+      description,
+      fee,
+      thumbnail_url,
+      status
+    )
+    VALUES (?, ?, ?, ?, ?, ?)
+  `).bind(
+    courseId,
+    name,
+    description || null,
+    fee,
+    thumbnailUrl || null,
+    status
+  ).run();
+
+  return json({
+    success: true,
+    message: "Course created successfully.",
+    course: {
+      id: courseId,
+      name,
+      fee,
+      status
+    }
+  }, 201);
+}
+
 // =====================================================
 // MAIN REQUEST HANDLER
 // =====================================================
@@ -772,7 +874,9 @@ if (path === "/me" && request.method === "GET") {
     if (path === "/login") {
       return await handleLogin(request, env);
     }
-
+if (path === "/courses" && request.method === "POST") {
+  return await handleCreateCourse(request, env);
+}
     return json({
       error: "API route not found."
     }, 404);
