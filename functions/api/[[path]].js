@@ -991,62 +991,42 @@ async function handleDeleteCourse(request, env, courseId) {
 async function handleGetMockTests(request, env) {
   const user = await authenticateUser(request, env);
   if (!user) return json({ success: false, error: "Please login to view mock tests." }, 401);
-
   const result = await env.DB.prepare(`
     SELECT mt.id, mt.title, mt.duration_minutes, mt.total_marks,
            COUNT(q.id) AS question_count
-    FROM mock_tests mt
-    LEFT JOIN questions q ON q.test_id = mt.id
+    FROM mock_tests mt LEFT JOIN questions q ON q.test_id = mt.id
     WHERE mt.status = 'published'
     GROUP BY mt.id, mt.title, mt.duration_minutes, mt.total_marks
     ORDER BY mt.rowid DESC
   `).all();
-
-  return json({ success: true, tests: result.results || [] });
+  const topics = await env.DB.prepare(`
+    SELECT topic, COUNT(*) AS question_count
+    FROM questions WHERE test_id IN (SELECT id FROM mock_tests WHERE status='published')
+      AND topic IS NOT NULL AND topic <> '' GROUP BY topic ORDER BY topic
+  `).all();
+  return json({ success: true, tests: result.results || [], topics: topics.results || [] });
 }
 
 async function handleStartMockTest(request, env, testId) {
   const user = await authenticateUser(request, env);
   if (!user) return json({ success: false, error: "Please login to start the test." }, 401);
-
-  const test = await env.DB.prepare(`
-    SELECT id, title, duration_minutes, total_marks
-    FROM mock_tests WHERE id = ? AND status = 'published'
-  `).bind(testId).first();
-
-  if (!test) return json({ success: false, error: "Mock test not found or not published." }, 404);
-
-  const questionsResult = await env.DB.prepare(`
-    SELECT id, question, option_a, option_b, option_c, option_d, marks, sort_order
-    FROM questions WHERE test_id = ? ORDER BY sort_order ASC, id ASC
-  `).bind(testId).all();
-
-  const questions = (questionsResult.results || []).map(q => ({
-    id: q.id,
-    question: q.question,
-    options: [q.option_a, q.option_b, q.option_c, q.option_d],
-    marks: Number(q.marks || 1)
-  }));
-
-  if (!questions.length) return json({ success: false, error: "This test does not contain any questions yet." }, 409);
-
-  const attemptId = randomHex(16);
-  await env.DB.prepare(`
-    INSERT INTO test_attempts (id, student_id, test_id, status)
-    VALUES (?, ?, ?, 'in_progress')
-  `).bind(attemptId, user.id, testId).run();
-
-  return json({
-    success: true,
-    attempt: { id: attemptId, test_id: testId },
-    test: {
-      id: test.id,
-      title: test.title,
-      duration_minutes: test.duration_minutes,
-      total_marks: test.total_marks
-    },
-    questions
-  });
+  const test = await env.DB.prepare(`SELECT id, title, duration_minutes, total_marks FROM mock_tests WHERE id=? AND status='published'`).bind(testId).first();
+  if (!test) return json({ success:false, error:"Mock test not found or not published." },404);
+  let body={}; try { body=await request.json(); } catch {}
+  const topics=Array.isArray(body.topics) ? [...new Set(body.topics.map(x=>String(x)))] : [];
+  let sql=`SELECT id, question, option_a, option_b, option_c, option_d, marks, sort_order, topic FROM questions WHERE test_id = ?`;
+  const binds=[testId];
+  if (topics.length) { sql += ` AND topic IN (${topics.map(()=>'?').join(',')})`; binds.push(...topics); }
+  sql += ` ORDER BY sort_order ASC, id ASC`;
+  const qr=await env.DB.prepare(sql).bind(...binds).all();
+  const bank=qr.results||[];
+  if(!bank.length) return json({success:false,error:"No questions found for the selected topic(s)."},409);
+  const durationSeconds=Math.max(1,Math.round((bank.length/100)*Number(test.duration_minutes||60)*60));
+  const totalMarks=bank.reduce((n,q)=>n+Number(q.marks||1),0);
+  const attemptId=randomHex(16), ids=bank.map(q=>q.id);
+  await env.DB.prepare(`INSERT INTO test_attempts (id,student_id,test_id,status,selected_question_ids,duration_seconds) VALUES (?,?,?,'in_progress',?,?)`)
+    .bind(attemptId,user.id,testId,JSON.stringify(ids),durationSeconds).run();
+  return json({success:true,attempt:{id:attemptId,test_id:testId},test:{id:test.id,title:test.title,duration_minutes:Math.ceil(durationSeconds/60),duration_seconds:durationSeconds,total_marks:totalMarks,question_count:bank.length,topics},questions:bank.map(q=>({id:q.id,question:q.question,options:[q.option_a,q.option_b,q.option_c,q.option_d],marks:Number(q.marks||1),topic:q.topic}))});
 }
 
 async function sendMockTestResultEmail(env, user, test, result, review) {
@@ -1089,118 +1069,28 @@ async function sendMockTestResultEmail(env, user, test, result, review) {
 
 async function handleSubmitMockTest(request, env, attemptId) {
   const user = await authenticateUser(request, env);
-  if (!user) return json({ success: false, error: "Please login to submit the test." }, 401);
-
-  const attempt = await env.DB.prepare(`
-    SELECT a.id, a.student_id, a.test_id, a.status,
-           mt.title, mt.total_marks, mt.duration_minutes
-    FROM test_attempts a
-    JOIN mock_tests mt ON mt.id = a.test_id
-    WHERE a.id = ? AND a.student_id = ?
-  `).bind(attemptId, user.id).first();
-
-  if (!attempt) return json({ success: false, error: "Test attempt not found." }, 404);
-  if (attempt.status !== "in_progress") return json({ success: false, error: "This attempt has already been submitted." }, 409);
-
-  const body = await request.json();
-  const answers = body.answers && typeof body.answers === "object" ? body.answers : {};
-
-  const bankResult = await env.DB.prepare(`
-    SELECT id, question, option_a, option_b, option_c, option_d,
-           correct_answer, explanation, marks
-    FROM questions WHERE test_id = ? ORDER BY sort_order ASC, id ASC
-  `).bind(attempt.test_id).all();
-
-  const bank = bankResult.results || [];
-  if (!bank.length) return json({ success: false, error: "Question bank is empty." }, 409);
-
-  let correct = 0, wrong = 0, skipped = 0, score = 0;
-  const review = [];
-  const statements = [];
-
-  for (const q of bank) {
-    const raw = answers[q.id];
-    const selected = raw === undefined || raw === null || raw === "" ? null : String(raw).toUpperCase();
-    const correctAnswer = String(q.correct_answer).toUpperCase();
-    const marks = Number(q.marks || 1);
-    let status = "skipped";
-
-    if (!selected) {
-      skipped++;
-    } else if (selected === correctAnswer) {
-      correct++;
-      score += marks;
-      status = "correct";
-    } else {
-      wrong++;
-      score -= marks * 0.25;
-      status = "wrong";
-    }
-
-    statements.push(env.DB.prepare(`
-      INSERT INTO test_answers (id, attempt_id, question_id, selected_answer)
-      VALUES (?, ?, ?, ?)
-    `).bind(randomHex(16), attemptId, q.id, selected));
-
-    const options = {
-      A: q.option_a, B: q.option_b, C: q.option_c, D: q.option_d
-    };
-    review.push({
-      id: q.id,
-      question: q.question,
-      options,
-      selected_answer: selected,
-      selected_text: selected ? options[selected] : null,
-      correct_answer: correctAnswer,
-      correct_text: options[correctAnswer] || correctAnswer,
-      explanation: q.explanation || "",
-      status,
-      marks
-    });
-  }
-
-  score = Number(score.toFixed(2));
-  const totalMarks = Number(attempt.total_marks || bank.length);
-  const resultId = randomHex(16);
-
-  statements.push(env.DB.prepare(`
-    UPDATE test_attempts
-    SET status = 'submitted', submitted_at = CURRENT_TIMESTAMP
-    WHERE id = ? AND student_id = ? AND status = 'in_progress'
-  `).bind(attemptId, user.id));
-
-  statements.push(env.DB.prepare(`
-    INSERT INTO results
-      (id, attempt_id, student_id, test_id, marks_obtained, total_marks, correct_count, wrong_count)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-  `).bind(resultId, attemptId, user.id, attempt.test_id, score, totalMarks, correct, wrong));
-
+  if (!user) return json({ success:false, error:"Please login to submit the test." },401);
+  const attempt=await env.DB.prepare(`SELECT a.id,a.student_id,a.test_id,a.status,a.selected_question_ids,a.duration_seconds,mt.title FROM test_attempts a JOIN mock_tests mt ON mt.id=a.test_id WHERE a.id=? AND a.student_id=?`).bind(attemptId,user.id).first();
+  if(!attempt) return json({success:false,error:"Test attempt not found."},404);
+  if(attempt.status!=='in_progress') return json({success:false,error:"This attempt has already been submitted."},409);
+  let body={}; try{body=await request.json()}catch{}
+  const answers=body.answers&&typeof body.answers==='object'?body.answers:{};
+  let ids=[]; try{ids=JSON.parse(attempt.selected_question_ids||'[]')}catch{}
+  if(!Array.isArray(ids)||!ids.length) return json({success:false,error:"Attempt question selection is missing."},409);
+  const placeholders=ids.map(()=>'?').join(',');
+  const br=await env.DB.prepare(`SELECT id,question,option_a,option_b,option_c,option_d,correct_answer,explanation,marks FROM questions WHERE test_id=? AND id IN (${placeholders}) ORDER BY sort_order ASC,id ASC`).bind(attempt.test_id,...ids).all();
+  const bank=br.results||[]; if(bank.length!==ids.length) return json({success:false,error:"Some selected questions are no longer available."},409);
+  let correct=0,wrong=0,skipped=0,score=0,totalMarks=0; const review=[],statements=[];
+  for(const q of bank){const raw=answers[q.id],selected=raw==null||raw===''?null:String(raw).toUpperCase(),key=String(q.correct_answer).toUpperCase(),marks=Number(q.marks||1);totalMarks+=marks;let status='skipped';if(!selected)skipped++;else if(selected===key){correct++;score+=marks;status='correct'}else{wrong++;score-=marks*.25;status='wrong'}
+    statements.push(env.DB.prepare(`INSERT INTO test_answers (id,attempt_id,question_id,selected_answer) VALUES (?,?,?,?)`).bind(randomHex(16),attemptId,q.id,selected));
+    const options={A:q.option_a,B:q.option_b,C:q.option_c,D:q.option_d};review.push({id:q.id,question:q.question,options,selected_answer:selected,selected_text:selected?options[selected]:null,correct_answer:key,correct_text:options[key]||key,explanation:q.explanation||'',status,marks});}
+  score=Number(score.toFixed(2));const resultId=randomHex(16);
+  statements.push(env.DB.prepare(`UPDATE test_attempts SET status='submitted',submitted_at=CURRENT_TIMESTAMP WHERE id=? AND student_id=? AND status='in_progress'`).bind(attemptId,user.id));
+  statements.push(env.DB.prepare(`INSERT INTO results (id,attempt_id,student_id,test_id,marks_obtained,total_marks,correct_count,wrong_count) VALUES (?,?,?,?,?,?,?,?)`).bind(resultId,attemptId,user.id,attempt.test_id,score,totalMarks,correct,wrong));
   await env.DB.batch(statements);
-
-  const result = {
-    id: resultId,
-    marks_obtained: score,
-    total_marks: totalMarks,
-    correct_count: correct,
-    wrong_count: wrong,
-    skipped_count: skipped,
-    accuracy: correct + wrong > 0 ? Number((correct / (correct + wrong) * 100).toFixed(2)) : 0
-  };
-
-  let emailSent = false;
-  try {
-    emailSent = await sendMockTestResultEmail(env, user, attempt, result, review);
-  } catch (error) {
-    console.error("Mock test result email failed:", error?.message || error);
-  }
-
-  return json({
-    success: true,
-    test: { id: attempt.test_id, title: attempt.title },
-    result,
-    review,
-    email_sent: emailSent
-  });
+  const result={id:resultId,marks_obtained:score,total_marks:totalMarks,correct_count:correct,wrong_count:wrong,skipped_count:skipped,accuracy:correct+wrong?Number((correct/(correct+wrong)*100).toFixed(2)):0};
+  let emailSent=false;try{emailSent=await sendMockTestResultEmail(env,user,attempt,result,review)}catch(error){console.error('Mock test result email failed:',error?.message||error)}
+  return json({success:true,test:{id:attempt.test_id,title:attempt.title},result,review,email_sent:emailSent});
 }
 
 // =====================================================
