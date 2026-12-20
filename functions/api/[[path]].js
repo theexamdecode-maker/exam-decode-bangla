@@ -1364,7 +1364,101 @@ async function handleStudentCourseContent(request, env, courseId) {
 
 
 // =====================================================
- // MAIN REQUEST HANDLER
+ 
+// =====================================================
+// STUDENT COURSE CATALOG + ENROLMENT + MANUAL PAYMENTS
+// =====================================================
+async function handleGetCourseCatalog(request, env) {
+  const user = await authenticateUser(request, env);
+  if (!user) return json({ success:false, error:"Please login to view courses." },401);
+  const result = await env.DB.prepare(`
+    SELECT c.id,c.name,c.description,c.fee,c.thumbnail_url,c.qr_image_url,
+      CASE WHEN EXISTS (
+        SELECT 1 FROM enrollments e WHERE e.course_id=c.id AND e.student_id=? AND e.status='active'
+      ) THEN 1 ELSE 0 END AS is_enrolled,
+      (SELECT p.status FROM payment_requests p WHERE p.course_id=c.id AND p.student_id=? ORDER BY p.submitted_at DESC LIMIT 1) AS payment_status
+    FROM courses c WHERE c.status='published' ORDER BY c.created_at DESC
+  `).bind(user.id,user.id).all();
+  return json({ success:true, courses:result.results||[] });
+}
+
+async function handleFreeCourseEnrolment(request, env, courseId) {
+  const user=await authenticateUser(request,env);
+  if(!user) return json({success:false,error:"Please login to enrol."},401);
+  const course=await env.DB.prepare("SELECT id,name,fee,status FROM courses WHERE id=?").bind(courseId).first();
+  if(!course || course.status!=='published') return json({success:false,error:"Course not found or not available."},404);
+  if(Number(course.fee)!==0) return json({success:false,error:"This is a paid course. Please use Buy Now."},400);
+  const existing=await env.DB.prepare("SELECT id FROM enrollments WHERE student_id=? AND course_id=? AND status='active' LIMIT 1").bind(user.id,courseId).first();
+  if(existing) return json({success:true,message:"You are already enrolled.",already_enrolled:true});
+  await env.DB.prepare("INSERT INTO enrollments (id,student_id,course_id,status,access_type,approved_by) VALUES (?,?,?,'active','lifetime',?)")
+    .bind(randomHex(16),user.id,courseId,user.id).run();
+  return json({success:true,message:"Free course enrolment successful.",course_id:courseId},201);
+}
+
+async function handleSubmitCoursePayment(request, env) {
+  const user=await authenticateUser(request,env);
+  if(!user) return json({success:false,error:"Please login to submit payment."},401);
+  let data={}; try{data=await request.json();}catch{return json({success:false,error:"Invalid payment details."},400);}
+  const courseId=String(data.course_id||'').trim();
+  const utr=String(data.utr_number||'').trim().replace(/\s+/g,'').toUpperCase();
+  const amount=Number(data.amount);
+  const studentName=String(data.student_name||'').trim();
+  const mobile=String(data.mobile||'').trim();
+  if(!courseId || !utr || utr.length<6 || utr.length>80) return json({success:false,error:"Enter a valid UTR / transaction reference."},400);
+  if(!studentName || studentName.length>100 || mobile!==String(user.phone||'')) return json({success:false,error:"Enter your registered name and registered mobile number."},400);
+  const course=await env.DB.prepare("SELECT id,name,fee,status,qr_image_url FROM courses WHERE id=?").bind(courseId).first();
+  if(!course || course.status!=='published') return json({success:false,error:"Course not found or unavailable."},404);
+  if(Number(course.fee)<=0) return json({success:false,error:"This course is free. Use Enrol Free."},400);
+  if(amount!==Number(course.fee)) return json({success:false,error:"Payment amount does not match the course fee."},400);
+  if(!course.qr_image_url) return json({success:false,error:"Payment QR is not available yet. Please contact support."},409);
+  const enrolled=await env.DB.prepare("SELECT id FROM enrollments WHERE student_id=? AND course_id=? AND status='active' LIMIT 1").bind(user.id,courseId).first();
+  if(enrolled) return json({success:false,error:"You are already enrolled in this course."},409);
+  const duplicate=await env.DB.prepare("SELECT id FROM payment_requests WHERE upper(utr_number)=? LIMIT 1").bind(utr).first();
+  if(duplicate) return json({success:false,error:"This UTR / transaction reference has already been submitted."},409);
+  const pending=await env.DB.prepare("SELECT id FROM payment_requests WHERE student_id=? AND course_id=? AND status='pending' LIMIT 1").bind(user.id,courseId).first();
+  if(pending) return json({success:false,error:"A payment request for this course is already pending approval."},409);
+  await env.DB.prepare(`INSERT INTO payment_requests (id,student_id,course_id,amount,utr_number,screenshot_key,status) VALUES (?,?,?,?,?,?,'pending')`)
+    .bind(randomHex(16),user.id,courseId,amount,utr,'').run();
+  return json({success:true,message:"Payment details submitted. Your request is pending verification."},201);
+}
+
+async function handleStudentPaymentHistory(request, env) {
+  const user=await authenticateUser(request,env);
+  if(!user) return json({success:false,error:"Please login."},401);
+  const result=await env.DB.prepare(`SELECT p.id,p.amount,p.utr_number,p.status,p.submitted_at,p.verified_at,p.rejection_reason,c.name AS course_name FROM payment_requests p JOIN courses c ON c.id=p.course_id WHERE p.student_id=? ORDER BY p.submitted_at DESC`).bind(user.id).all();
+  return json({success:true,payments:result.results||[]});
+}
+
+async function handleAdminPaymentList(request,env){
+  const auth=await requireStudentAdmin(request,env); if(auth.error)return auth.error;
+  const status=(new URL(request.url).searchParams.get('status')||'').trim();
+  const result=await env.DB.prepare(`SELECT p.id,p.student_id,p.course_id,p.amount,p.utr_number,p.status,p.submitted_at,p.verified_at,p.rejection_reason,u.name AS student_name,u.phone AS mobile,u.email,c.name AS course_name FROM payment_requests p JOIN users u ON u.id=p.student_id JOIN courses c ON c.id=p.course_id WHERE (?='' OR p.status=?) ORDER BY p.submitted_at DESC LIMIT 300`).bind(status,status).all();
+  return json({success:true,payments:result.results||[]});
+}
+
+async function handleAdminVerifyPayment(request,env,paymentId,decision){
+  const auth=await requireStudentAdmin(request,env); if(auth.error)return auth.error;
+  if(!['approve','reject'].includes(decision)) return json({success:false,error:'Invalid payment action.'},400);
+  let data={};try{data=await request.json();}catch{}
+  const reason=String(data.reason||'').trim().slice(0,500);
+  if(decision==='reject'&&!reason) return json({success:false,error:'Please provide a rejection reason.'},400);
+  const payment=await env.DB.prepare(`SELECT p.*,c.name AS course_name,c.fee,c.status AS course_status FROM payment_requests p JOIN courses c ON c.id=p.course_id WHERE p.id=?`).bind(paymentId).first();
+  if(!payment) return json({success:false,error:'Payment request not found.'},404);
+  if(payment.status!=='pending') return json({success:false,error:'This payment request has already been reviewed.'},409);
+  const now=new Date().toISOString();
+  if(decision==='approve'){
+    if(Number(payment.amount)!==Number(payment.fee)) return json({success:false,error:'Payment amount no longer matches the course fee. Please reject and review manually.'},409);
+    const existing=await env.DB.prepare("SELECT id FROM enrollments WHERE student_id=? AND course_id=? AND status='active' LIMIT 1").bind(payment.student_id,payment.course_id).first();
+    const statements=[env.DB.prepare("UPDATE payment_requests SET status='approved',verified_at=?,verified_by=? WHERE id=? AND status='pending'").bind(now,auth.user.id,paymentId)];
+    if(!existing) statements.push(env.DB.prepare("INSERT INTO enrollments (id,student_id,course_id,status,access_type,approved_at,approved_by) VALUES (?,?,?,'active','lifetime',?,?)").bind(randomHex(16),payment.student_id,payment.course_id,now,auth.user.id));
+    await env.DB.batch(statements);
+    return json({success:true,message:'Payment approved and course access granted.'});
+  }
+  await env.DB.prepare("UPDATE payment_requests SET status='rejected',verified_at=?,verified_by=?,rejection_reason=? WHERE id=? AND status='pending'").bind(now,auth.user.id,reason,paymentId).run();
+  return json({success:true,message:'Payment rejected.',reason});
+}
+
+// MAIN REQUEST HANDLER
  // =====================================================
 
 
@@ -1578,6 +1672,16 @@ if (courseUpdateMatch && request.method === "DELETE") {
     if (adminStudentMatch && request.method === "GET") {
       return await handleAdminStudentDetail(request, env, adminStudentMatch[1]);
     }
+
+    // Student course catalogue, free enrolment and manual payments
+    if (path === "/student/course-catalog" && request.method === "GET") return await handleGetCourseCatalog(request, env);
+    const freeEnrol = path.match(/^\/student\/courses\/([a-f0-9]+)\/enrol$/i);
+    if (freeEnrol && request.method === "POST") return await handleFreeCourseEnrolment(request, env, freeEnrol[1]);
+    if (path === "/student/payments" && request.method === "POST") return await handleSubmitCoursePayment(request, env);
+    if (path === "/student/payments" && request.method === "GET") return await handleStudentPaymentHistory(request, env);
+    if (path === "/admin/payments" && request.method === "GET") return await handleAdminPaymentList(request, env);
+    const paymentReview = path.match(/^\/admin\/payments\/([a-f0-9]+)\/(approve|reject)$/i);
+    if (paymentReview && request.method === "POST") return await handleAdminVerifyPayment(request, env, paymentReview[1], paymentReview[2].toLowerCase());
 
     // Student enrolled course list
     if (path === "/student/courses" && request.method === "GET") {
