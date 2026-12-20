@@ -830,12 +830,112 @@ async function handleGetCourses(request, env) {
 }
 
 // =====================================================
-// MAIN REQUEST HANDLER
+// UPDATE COURSE - ADMIN ONLY
 // =====================================================
+
+async function handleUpdateCourse(request, env, courseId) {
+  const user = await authenticateUser(request, env);
+
+  if (!user) {
+    return json({
+      success: false,
+      error: "Unauthorized. Please login again."
+    }, 401);
+  }
+
+  if (!["super_admin", "admin"].includes(user.role)) {
+    return json({
+      success: false,
+      error: "Administrator permission required."
+    }, 403);
+  }
+
+  const existing = await env.DB.prepare(
+    "SELECT id FROM courses WHERE id = ?"
+  ).bind(courseId).first();
+
+  if (!existing) {
+    return json({
+      success: false,
+      error: "Course not found."
+    }, 404);
+  }
+
+  const data = await request.json();
+
+  const name = String(data.name || "").trim();
+  const description = String(data.description || "").trim();
+  const fee = Number(data.fee);
+  const thumbnailUrl = String(data.thumbnail_url || "").trim();
+  const status = String(data.status || "").trim();
+
+  if (!name) {
+    return json({
+      success: false,
+      error: "Course name is required."
+    }, 400);
+  }
+
+  if (!Number.isSafeInteger(fee) || fee < 0) {
+    return json({
+      success: false,
+      error: "Enter a valid course fee."
+    }, 400);
+  }
+
+  if (!["draft", "published"].includes(status)) {
+    return json({
+      success: false,
+      error: "Invalid course status."
+    }, 400);
+  }
+
+  if (thumbnailUrl) {
+    try {
+      const parsedUrl = new URL(thumbnailUrl);
+
+      if (!["http:", "https:"].includes(parsedUrl.protocol)) {
+        throw new Error("Invalid URL");
+      }
+    } catch {
+      return json({
+        success: false,
+        error: "Enter a valid thumbnail URL."
+      }, 400);
+    }
+  }
+
+  await env.DB.prepare(`
+    UPDATE courses
+    SET
+      name = ?,
+      description = ?,
+      fee = ?,
+      thumbnail_url = ?,
+      status = ?
+    WHERE id = ?
+  `).bind(
+    name,
+    description || null,
+    fee,
+    thumbnailUrl || null,
+    status,
+    courseId
+  ).run();
+
+  return json({
+    success: true,
+    message: "Course updated successfully."
+  });
+}
+
+
+ // =====================================================
+ // MAIN REQUEST HANDLER
+ // =====================================================
 
 export async function onRequest({ request, env }) {
   const url = new URL(request.url);
-
   const path = url.pathname.replace(/^\/api/, "");
 
   if (request.method === "OPTIONS") {
@@ -844,7 +944,7 @@ export async function onRequest({ request, env }) {
       headers: {
         ...HEADERS,
         "access-control-allow-origin": url.origin,
-        "access-control-allow-methods": "GET,POST,OPTIONS",
+        "access-control-allow-methods": "GET,POST,PUT,DELETE,OPTIONS",
         "access-control-allow-headers": "content-type,authorization"
       }
     });
@@ -857,6 +957,7 @@ export async function onRequest({ request, env }) {
       }, 500);
     }
 
+    // Health check
     if (path === "/health" && request.method === "GET") {
       const row = await env.DB.prepare(
         "SELECT COUNT(*) AS n FROM users"
@@ -868,68 +969,86 @@ export async function onRequest({ request, env }) {
         users: row.n
       });
     }
-if (path === "/me" && request.method === "GET") {
-  const user = await authenticateUser(request, env);
 
-  if (!user) {
-    return json({
-      success: false,
-      error: "Unauthorized. Please login again."
-    }, 401);
-  }
+    // Current logged-in user
+    if (path === "/me" && request.method === "GET") {
+      const user = await authenticateUser(request, env);
 
-  return json({
-    success: true,
-    user: {
-      id: user.id,
-      name: user.name,
-      email: user.email,
-      phone: user.phone,
-      role: user.role
+      if (!user) {
+        return json({
+          success: false,
+          error: "Unauthorized. Please login again."
+        }, 401);
+      }
+
+      return json({
+        success: true,
+        user: {
+          id: user.id,
+          name: user.name,
+          email: user.email,
+          phone: user.phone,
+          role: user.role
+        }
+      });
     }
-  });
-}
-    if (
-  request.method !== "POST" &&
-  !(path === "/courses" && request.method === "GET")
-) {
-  return json({
-    error: "Method not allowed."
-  }, 405);
-}
 
-    if (path === "/register") {
+    // Registration
+    if (path === "/register" && request.method === "POST") {
       return await handleRegister(request, env);
     }
 
-    if (path === "/verify-email") {
+    // Email verification
+    if (path === "/verify-email" && request.method === "POST") {
       return await handleVerify(request, env);
     }
 
-    if (path === "/resend-otp") {
+    // Resend OTP
+    if (path === "/resend-otp" && request.method === "POST") {
       return await handleResend(request, env);
     }
 
-    if (path === "/login") {
+    // Login
+    if (path === "/login" && request.method === "POST") {
       return await handleLogin(request, env);
     }
+
+    // Course list
     if (path === "/courses" && request.method === "GET") {
-  return await handleGetCourses(request, env);
-}
-if (path === "/courses" && request.method === "POST") {
-  return await handleCreateCourse(request, env);
-}
+      return await handleGetCourses(request, env);
+    }
+
+    // Create course
+    if (path === "/courses" && request.method === "POST") {
+      return await handleCreateCourse(request, env);
+    }
+
+    // Update course
+    const courseUpdateMatch = path.match(
+      /^\/courses\/([a-f0-9]+)$/i
+    );
+
+    if (courseUpdateMatch && request.method === "PUT") {
+      return await handleUpdateCourse(
+        request,
+        env,
+        courseUpdateMatch[1]
+      );
+    }
+
     return json({
+      success: false,
       error: "API route not found."
     }, 404);
 
   } catch (error) {
     console.error(
-      "Authentication API error:",
+      "API error:",
       error?.message || error
     );
 
     return json({
+      success: false,
       error: String(error?.message || "Internal server error.")
     }, 500);
   }
