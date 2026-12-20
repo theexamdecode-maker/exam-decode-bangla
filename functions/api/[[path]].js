@@ -1093,189 +1093,28 @@ async function handleSubmitMockTest(request, env, attemptId) {
   return json({success:true,test:{id:attempt.test_id,title:attempt.title},result,review,email_sent:emailSent});
 }
 
-
 // =====================================================
-// VIDEO COURSE API - ADMIN + ENROLLED STUDENTS
-// Uses existing modules and lessons tables.
+// STUDENT ENROLLED COURSES
 // =====================================================
-
-function getYouTubeVideoId(input) {
-  const raw = String(input || "").trim();
-  if (!raw || raw.length > 2048) return null;
-  try {
-    const url = new URL(raw);
-    const host = url.hostname.toLowerCase().replace(/^www\./, "");
-    let id = "";
-    if (host === "youtu.be") id = url.pathname.split("/").filter(Boolean)[0] || "";
-    else if (["youtube.com", "m.youtube.com", "youtube-nocookie.com"].includes(host)) {
-      if (url.pathname === "/watch") id = url.searchParams.get("v") || "";
-      else {
-        const parts = url.pathname.split("/").filter(Boolean);
-        if (["embed", "shorts", "live"].includes(parts[0])) id = parts[1] || "";
-      }
-    }
-    return /^[A-Za-z0-9_-]{11}$/.test(id) ? id : null;
-  } catch {
-    return null;
-  }
-}
-
-async function requireVideoAdmin(request, env) {
+async function handleGetStudentCourses(request, env) {
   const user = await authenticateUser(request, env);
-  if (!user) return { error: json({ success: false, error: "Please login again." }, 401) };
-  if (!["super_admin", "admin"].includes(user.role)) {
-    return { error: json({ success: false, error: "Administrator permission required." }, 403) };
+  if (!user) {
+    return json({ success: false, error: "Unauthorized. Please login again." }, 401);
   }
-  return { user };
-}
 
-async function handleAdminGetModules(request, env, courseId) {
-  const auth = await requireVideoAdmin(request, env);
-  if (auth.error) return auth.error;
-  const course = await env.DB.prepare("SELECT id, name FROM courses WHERE id = ?").bind(courseId).first();
-  if (!course) return json({ success: false, error: "Course not found." }, 404);
-  const result = await env.DB.prepare(
-    "SELECT id, course_id, title, sort_order FROM modules WHERE course_id = ? ORDER BY sort_order, rowid"
-  ).bind(courseId).all();
-  return json({ success: true, course, modules: result.results || [] });
-}
-
-async function handleAdminCreateModule(request, env, courseId) {
-  const auth = await requireVideoAdmin(request, env);
-  if (auth.error) return auth.error;
-  const course = await env.DB.prepare("SELECT id FROM courses WHERE id = ?").bind(courseId).first();
-  if (!course) return json({ success: false, error: "Course not found." }, 404);
-  const data = await request.json();
-  const title = String(data.title || "").trim();
-  const sortOrder = Number.isInteger(Number(data.sort_order)) ? Number(data.sort_order) : 0;
-  if (!title || title.length > 180) return json({ success: false, error: "Enter a module title (1–180 characters)." }, 400);
-  const id = randomHex(16);
-  await env.DB.prepare("INSERT INTO modules (id, course_id, title, sort_order) VALUES (?, ?, ?, ?)")
-    .bind(id, courseId, title, sortOrder).run();
-  return json({ success: true, module: { id, course_id: courseId, title, sort_order: sortOrder } }, 201);
-}
-
-async function handleAdminUpdateModule(request, env, moduleId) {
-  const auth = await requireVideoAdmin(request, env);
-  if (auth.error) return auth.error;
-  const existing = await env.DB.prepare("SELECT id FROM modules WHERE id = ?").bind(moduleId).first();
-  if (!existing) return json({ success: false, error: "Module not found." }, 404);
-  const data = await request.json();
-  const title = String(data.title || "").trim();
-  const sortOrder = Number.isInteger(Number(data.sort_order)) ? Number(data.sort_order) : 0;
-  if (!title || title.length > 180) return json({ success: false, error: "Enter a valid module title." }, 400);
-  await env.DB.prepare("UPDATE modules SET title = ?, sort_order = ? WHERE id = ?")
-    .bind(title, sortOrder, moduleId).run();
-  return json({ success: true, message: "Module updated." });
-}
-
-async function handleAdminDeleteModule(request, env, moduleId) {
-  const auth = await requireVideoAdmin(request, env);
-  if (auth.error) return auth.error;
-  const existing = await env.DB.prepare("SELECT id FROM modules WHERE id = ?").bind(moduleId).first();
-  if (!existing) return json({ success: false, error: "Module not found." }, 404);
-  await env.DB.batch([
-    env.DB.prepare("DELETE FROM lessons WHERE module_id = ?").bind(moduleId),
-    env.DB.prepare("DELETE FROM modules WHERE id = ?").bind(moduleId)
-  ]);
-  return json({ success: true, message: "Module and its lessons deleted." });
-}
-
-async function handleAdminGetLessons(request, env, moduleId) {
-  const auth = await requireVideoAdmin(request, env);
-  if (auth.error) return auth.error;
-  const module = await env.DB.prepare("SELECT id, course_id, title FROM modules WHERE id = ?").bind(moduleId).first();
-  if (!module) return json({ success: false, error: "Module not found." }, 404);
-  const result = await env.DB.prepare(
-    "SELECT id, module_id, title, youtube_video_id, duration, sort_order, status FROM lessons WHERE module_id = ? ORDER BY sort_order, rowid"
-  ).bind(moduleId).all();
-  return json({ success: true, module, lessons: result.results || [] });
-}
-
-async function handleAdminCreateLesson(request, env, moduleId) {
-  const auth = await requireVideoAdmin(request, env);
-  if (auth.error) return auth.error;
-  const module = await env.DB.prepare("SELECT id FROM modules WHERE id = ?").bind(moduleId).first();
-  if (!module) return json({ success: false, error: "Module not found." }, 404);
-  const data = await request.json();
-  const title = String(data.title || "").trim();
-  const videoId = getYouTubeVideoId(data.youtube_url || data.youtube_video_id);
-  const duration = String(data.duration || "").trim();
-  const status = String(data.status || "draft").trim();
-  const sortOrder = Number.isInteger(Number(data.sort_order)) ? Number(data.sort_order) : 0;
-  if (!title || title.length > 200) return json({ success: false, error: "Enter a lesson title (1–200 characters)." }, 400);
-  if (!videoId) return json({ success: false, error: "Enter a valid YouTube video URL or 11-character video ID." }, 400);
-  if (!["draft", "published"].includes(status)) return json({ success: false, error: "Status must be draft or published." }, 400);
-  const id = randomHex(16);
-  await env.DB.prepare(
-    "INSERT INTO lessons (id, module_id, title, youtube_video_id, duration, sort_order, status) VALUES (?, ?, ?, ?, ?, ?, ?)"
-  ).bind(id, moduleId, title, videoId, duration || null, sortOrder, status).run();
-  return json({ success: true, lesson: { id, module_id: moduleId, title, youtube_video_id: videoId, duration: duration || null, sort_order: sortOrder, status } }, 201);
-}
-
-async function handleAdminUpdateLesson(request, env, lessonId) {
-  const auth = await requireVideoAdmin(request, env);
-  if (auth.error) return auth.error;
-  const existing = await env.DB.prepare("SELECT id FROM lessons WHERE id = ?").bind(lessonId).first();
-  if (!existing) return json({ success: false, error: "Lesson not found." }, 404);
-  const data = await request.json();
-  const title = String(data.title || "").trim();
-  const videoId = getYouTubeVideoId(data.youtube_url || data.youtube_video_id);
-  const duration = String(data.duration || "").trim();
-  const status = String(data.status || "draft").trim();
-  const sortOrder = Number.isInteger(Number(data.sort_order)) ? Number(data.sort_order) : 0;
-  if (!title || title.length > 200) return json({ success: false, error: "Enter a valid lesson title." }, 400);
-  if (!videoId) return json({ success: false, error: "Enter a valid YouTube video URL or video ID." }, 400);
-  if (!["draft", "published"].includes(status)) return json({ success: false, error: "Status must be draft or published." }, 400);
-  await env.DB.prepare(
-    "UPDATE lessons SET title = ?, youtube_video_id = ?, duration = ?, sort_order = ?, status = ? WHERE id = ?"
-  ).bind(title, videoId, duration || null, sortOrder, status, lessonId).run();
-  return json({ success: true, message: "Lesson updated." });
-}
-
-async function handleAdminDeleteLesson(request, env, lessonId) {
-  const auth = await requireVideoAdmin(request, env);
-  if (auth.error) return auth.error;
-  const result = await env.DB.prepare("DELETE FROM lessons WHERE id = ?").bind(lessonId).run();
-  if (!result.meta?.changes) return json({ success: false, error: "Lesson not found." }, 404);
-  return json({ success: true, message: "Lesson deleted." });
-}
-
-async function handleStudentCourseContent(request, env, courseId) {
-  const user = await authenticateUser(request, env);
-  if (!user) return json({ success: false, error: "Please login to access course lessons." }, 401);
-  const course = await env.DB.prepare(
-    "SELECT c.id, c.name, c.description, c.thumbnail_url FROM courses c JOIN enrollments e ON e.course_id = c.id WHERE c.id = ? AND e.student_id = ? AND e.status = 'active' LIMIT 1"
-  ).bind(courseId, user.id).first();
-  if (!course) return json({ success: false, error: "You do not have active access to this course." }, 403);
   const result = await env.DB.prepare(`
-    SELECT m.id AS module_id, m.title AS module_title, m.sort_order AS module_sort_order,
-           l.id AS lesson_id, l.title AS lesson_title, l.youtube_video_id, l.duration,
-           l.sort_order AS lesson_sort_order
-    FROM modules m
-    LEFT JOIN lessons l ON l.module_id = m.id AND l.status = 'published'
-    WHERE m.course_id = ?
-    ORDER BY m.sort_order, m.rowid, l.sort_order, l.rowid
-  `).bind(courseId).all();
-  const modules = [];
-  const byId = new Map();
-  for (const row of (result.results || [])) {
-    let item = byId.get(row.module_id);
-    if (!item) {
-      item = { id: row.module_id, title: row.module_title, sort_order: row.module_sort_order, lessons: [] };
-      byId.set(row.module_id, item);
-      modules.push(item);
-    }
-    if (row.lesson_id) item.lessons.push({
-      id: row.lesson_id, title: row.lesson_title,
-      youtube_video_id: row.youtube_video_id, duration: row.duration,
-      sort_order: row.lesson_sort_order,
-      embed_url: `https://www.youtube-nocookie.com/embed/${row.youtube_video_id}?rel=0`
-    });
-  }
-  return json({ success: true, course, modules });
-}
+    SELECT c.id, c.name, c.description, c.thumbnail_url,
+           e.status AS enrollment_status, e.access_type, e.approved_at
+    FROM enrollments e
+    INNER JOIN courses c ON c.id = e.course_id
+    WHERE e.student_id = ?
+      AND e.status = 'active'
+      AND c.status = 'published'
+    ORDER BY e.approved_at DESC
+  `).bind(user.id).all();
 
+  return json({ success: true, courses: result.results || [] });
+}
 
 // =====================================================
  // MAIN REQUEST HANDLER
@@ -1392,6 +1231,11 @@ if (courseUpdateMatch && request.method === "DELETE") {
 }
 
 
+    // Student's active enrolled courses
+    if (path === "/student/courses" && request.method === "GET") {
+      return await handleGetStudentCourses(request, env);
+    }
+
     // Published mock test list (authenticated students)
     if (path === "/mock-tests" && request.method === "GET") {
       return await handleGetMockTests(request, env);
@@ -1408,28 +1252,6 @@ if (courseUpdateMatch && request.method === "DELETE") {
     if (mockSubmitMatch && request.method === "POST") {
       return await handleSubmitMockTest(request, env, mockSubmitMatch[1]);
     }
-
-
-    // Video course admin routes
-    const adminCourseModules = path.match(/^\/admin\/courses\/([a-f0-9]+)\/modules$/i);
-    if (adminCourseModules && request.method === "GET") return await handleAdminGetModules(request, env, adminCourseModules[1]);
-    if (adminCourseModules && request.method === "POST") return await handleAdminCreateModule(request, env, adminCourseModules[1]);
-
-    const adminModuleLessons = path.match(/^\/admin\/modules\/([a-f0-9]+)\/lessons$/i);
-    if (adminModuleLessons && request.method === "GET") return await handleAdminGetLessons(request, env, adminModuleLessons[1]);
-    if (adminModuleLessons && request.method === "POST") return await handleAdminCreateLesson(request, env, adminModuleLessons[1]);
-
-    const adminModule = path.match(/^\/admin\/modules\/([a-f0-9]+)$/i);
-    if (adminModule && request.method === "PUT") return await handleAdminUpdateModule(request, env, adminModule[1]);
-    if (adminModule && request.method === "DELETE") return await handleAdminDeleteModule(request, env, adminModule[1]);
-
-    const adminLesson = path.match(/^\/admin\/lessons\/([a-f0-9]+)$/i);
-    if (adminLesson && request.method === "PUT") return await handleAdminUpdateLesson(request, env, adminLesson[1]);
-    if (adminLesson && request.method === "DELETE") return await handleAdminDeleteLesson(request, env, adminLesson[1]);
-
-    // Student course content (active enrollment required)
-    const studentCourseContent = path.match(/^\/student\/courses\/([a-f0-9]+)\/content$/i);
-    if (studentCourseContent && request.method === "GET") return await handleStudentCourseContent(request, env, studentCourseContent[1]);
 
     return json({
       success: false,
