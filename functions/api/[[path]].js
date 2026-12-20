@@ -889,11 +889,14 @@ if (path === "/me" && request.method === "GET") {
     }
   });
 }
-    if (request.method !== "POST") {
-      return json({
-        error: "Method not allowed."
-      }, 405);
-    }
+    if (
+  request.method !== "POST" &&
+  !(path === "/courses" && request.method === "GET")
+) {
+  return json({
+    error: "Method not allowed."
+  }, 405);
+}
 
     if (path === "/register") {
       return await handleRegister(request, env);
