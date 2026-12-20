@@ -929,6 +929,59 @@ async function handleUpdateCourse(request, env, courseId) {
   });
 }
 
+// =====================================================
+// DELETE COURSE - ADMIN ONLY
+// =====================================================
+
+async function handleDeleteCourse(request, env, courseId) {
+  const user = await authenticateUser(request, env);
+
+  if (!user) {
+    return json({
+      success: false,
+      error: "Unauthorized. Please login again."
+    }, 401);
+  }
+
+  if (!["super_admin", "admin"].includes(user.role)) {
+    return json({
+      success: false,
+      error: "Administrator permission required."
+    }, 403);
+  }
+
+  const course = await env.DB.prepare(
+    "SELECT id FROM courses WHERE id = ?"
+  ).bind(courseId).first();
+
+  if (!course) {
+    return json({
+      success: false,
+      error: "Course not found."
+    }, 404);
+  }
+
+  const enrollment = await env.DB.prepare(
+    "SELECT id FROM enrollments WHERE course_id = ? LIMIT 1"
+  ).bind(courseId).first();
+
+  if (enrollment) {
+    return json({
+      success: false,
+      error: "This course has student enrollments and cannot be deleted."
+    }, 409);
+  }
+
+  await env.DB.prepare(
+    "DELETE FROM courses WHERE id = ?"
+  ).bind(courseId).run();
+
+  return json({
+    success: true,
+    message: "Course deleted successfully."
+  });
+}
+
 
  // =====================================================
  // MAIN REQUEST HANDLER
@@ -1035,6 +1088,14 @@ export async function onRequest({ request, env }) {
         courseUpdateMatch[1]
       );
     }
+
+if (courseUpdateMatch && request.method === "DELETE") {
+  return await handleDeleteCourse(
+    request,
+    env,
+    courseUpdateMatch[1]
+  );
+}
 
     return json({
       success: false,
