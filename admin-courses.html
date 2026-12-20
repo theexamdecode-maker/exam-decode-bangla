@@ -2,209 +2,255 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Course Management | Exam Decode Bangla</title>
-  <link rel="stylesheet" href="/assets/styles.css">
-  <style>
-    body { background:#f5f9fc; }
-    .container { max-width:1000px; margin:35px auto; padding:20px; }
-    .header { display:flex; justify-content:space-between; align-items:center; gap:15px; flex-wrap:wrap; }
-    h1,h2 { color:#17365d; }
-    .panel { background:white; padding:25px; border-radius:12px; margin-top:25px; border:1px solid #e5edf5; }
-    label { display:block; margin:15px 0 7px; color:#17365d; font-weight:600; }
-    input,textarea,select { width:100%; padding:12px; border:1px solid #d5e0eb; border-radius:7px; box-sizing:border-box; font:inherit; }
-    textarea { min-height:110px; resize:vertical; }
-    button { background:#17365d; color:white; border:0; padding:12px 20px; border-radius:7px; cursor:pointer; margin-top:18px; }
-    .back { text-decoration:none; color:#168bd2; }
-    #message { margin-top:15px; }
-  </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Course Management | Exam Decode Bangla</title>
+<link rel="stylesheet" href="/assets/styles.css">
+<style>
+body{background:#f5f9fc}
+.container{max-width:1000px;margin:35px auto;padding:20px}
+.header{display:flex;justify-content:space-between;align-items:center;gap:15px;flex-wrap:wrap}
+h1,h2,h3{color:#17365d}
+.panel{background:white;padding:25px;border-radius:12px;margin-top:25px;border:1px solid #e5edf5}
+label{display:block;margin:15px 0 7px;color:#17365d;font-weight:600}
+input,textarea,select{width:100%;padding:12px;border:1px solid #d5e0eb;border-radius:7px;box-sizing:border-box;font:inherit}
+textarea{min-height:110px;resize:vertical}
+button{background:#17365d;color:white;border:0;padding:11px 20px;border-radius:7px;cursor:pointer;margin:10px 8px 0 0}
+button:disabled{opacity:.6;cursor:not-allowed}
+.edit-btn{background:#168bd2}
+.cancel-btn{background:#64748b}
+.back{text-decoration:none;color:#168bd2}
+#message{margin-top:15px;font-weight:600}
+.course-item{padding:18px 0;border-bottom:1px solid #e5edf5}
+.course-actions{display:flex;gap:8px;flex-wrap:wrap}
+</style>
 </head>
 <body>
-  <main class="container">
-    <div class="header">
-      <h1>Course Management</h1>
-      <a class="back" href="/admin.html">← Back to Dashboard</a>
-    </div>
+<main class="container">
 
-    <section class="panel">
-      <h2>Create New Course</h2>
+<div class="header">
+<h1>Course Management</h1>
+<a class="back" href="/admin.html">← Back to Dashboard</a>
+</div>
 
-      <form id="courseForm">
-        <label for="courseName">Course Name</label>
-        <input id="courseName" name="name" type="text" required maxlength="150" placeholder="Enter course name">
+<section class="panel">
+<h2 id="formHeading">Create New Course</h2>
 
-        <label for="courseDescription">Course Description</label>
-        <textarea id="courseDescription" name="description" placeholder="Enter course description"></textarea>
+<form id="courseForm">
+<label for="courseName">Course Name</label>
+<input id="courseName" name="name" type="text" required maxlength="150" placeholder="Enter course name">
 
-        <label for="courseFee">Course Fee (INR)</label>
-        <input id="courseFee" name="fee" type="number" min="0" step="1" required placeholder="Enter course fee">
+<label for="courseDescription">Course Description</label>
+<textarea id="courseDescription" name="description" placeholder="Enter course description"></textarea>
 
-        <label for="courseThumbnail">Thumbnail Image URL</label>
-        <input id="courseThumbnail" name="thumbnail_url" type="url" placeholder="https://example.com/image.jpg">
+<label for="courseFee">Course Fee (INR)</label>
+<input id="courseFee" name="fee" type="number" min="0" step="1" required placeholder="Enter course fee">
 
-        <label for="courseStatus">Course Status</label>
-        <select id="courseStatus" name="status">
-          <option value="draft">Save as Draft</option>
-          <option value="published">Publish Course</option>
-        </select>
+<label for="courseThumbnail">Thumbnail Image URL</label>
+<input id="courseThumbnail" name="thumbnail_url" type="url" placeholder="https://example.com/image.jpg">
 
-        <button type="submit">Save Course</button>
-        <p id="message" role="status"></p>
-      </form>
-    </section>
-    <section class="panel">
-  <h2>All Courses</h2>
-  <div id="courseList">Loading courses...</div>
+<label for="courseStatus">Course Status</label>
+<select id="courseStatus" name="status">
+<option value="draft">Save as Draft</option>
+<option value="published">Publish Course</option>
+</select>
+
+<button id="submitButton" type="submit">Save Course</button>
+<button id="cancelButton" class="cancel-btn" type="button" hidden>Cancel Edit</button>
+<p id="message" role="status"></p>
+</form>
 </section>
-  </main>
 
+<section class="panel">
+<h2>All Courses</h2>
+<div id="courseList">Loading courses...</div>
+</section>
+
+</main>
 
 <script>
-  const token = sessionStorage.getItem("edb_token");
-  const form = document.getElementById("courseForm");
-  const message = document.getElementById("message");
-  const courseList = document.getElementById("courseList");
-  const submitButton = form.querySelector('button[type="submit"]');
+const token = sessionStorage.getItem("edb_token");
+const form = document.getElementById("courseForm");
+const message = document.getElementById("message");
+const courseList = document.getElementById("courseList");
+const submitButton = document.getElementById("submitButton");
+const cancelButton = document.getElementById("cancelButton");
+const formHeading = document.getElementById("formHeading");
 
-  // Verify administrator
-  async function verifyAdmin() {
+let editingCourseId = null;
+
+async function verifyAdmin() {
     if (!token) {
-      window.location.replace("/login.html");
-      return false;
+        window.location.replace("/login.html");
+        return false;
     }
 
     try {
-      const response = await fetch("/api/me", {
-        headers: {
-          "Authorization": "Bearer " + token
+        const response = await fetch("/api/me", {
+            headers: {"Authorization": "Bearer " + token}
+        });
+
+        if (!response.ok) throw new Error("Session expired.");
+
+        const data = await response.json();
+
+        if (!["super_admin", "admin"].includes(data.user.role)) {
+            throw new Error("Administrator permission required.");
         }
-      });
 
-      if (!response.ok) throw new Error("Session expired.");
-
-      const data = await response.json();
-
-      if (!["super_admin", "admin"].includes(data.user.role)) {
-        throw new Error("Administrator permission required.");
-      }
-
-      return true;
-
+        return true;
     } catch (error) {
-      message.textContent = error.message;
-      form.hidden = true;
-      courseList.textContent = "";
-      return false;
+        message.textContent = error.message;
+        form.hidden = true;
+        courseList.textContent = "";
+        return false;
     }
-  }
+}
 
-  // Load all courses
-  async function loadCourses() {
+function resetCourseForm() {
+    form.reset();
+    editingCourseId = null;
+    formHeading.textContent = "Create New Course";
+    submitButton.textContent = "Save Course";
+    cancelButton.hidden = true;
+    message.textContent = "";
+}
+
+cancelButton.addEventListener("click", resetCourseForm);
+
+function startEdit(course) {
+    editingCourseId = course.id;
+
+    form.elements.name.value = course.name || "";
+    form.elements.description.value = course.description || "";
+    form.elements.fee.value = course.fee ?? 0;
+    form.elements.thumbnail_url.value = course.thumbnail_url || "";
+    form.elements.status.value = course.status || "draft";
+
+    formHeading.textContent = "Edit Course";
+    submitButton.textContent = "Update Course";
+    cancelButton.hidden = false;
+
+    message.textContent = "Editing: " + course.name;
+    message.style.color = "#168bd2";
+
+    window.scrollTo({top: 0, behavior: "smooth"});
+}
+
+async function loadCourses() {
     courseList.textContent = "Loading courses...";
 
     try {
-      const response = await fetch("/api/courses", {
-        method: "GET",
-        headers: {
-          "Authorization": "Bearer " + token
+        const response = await fetch("/api/courses", {
+            method: "GET",
+            headers: {"Authorization": "Bearer " + token}
+        });
+
+        const result = await response.json();
+
+        if (!response.ok) {
+            throw new Error(result.error || "Unable to load courses.");
         }
-      });
 
-      const result = await response.json();
+        courseList.replaceChildren();
 
-      if (!response.ok) {
-        throw new Error(result.error || "Unable to load courses.");
-      }
+        if (!result.courses || result.courses.length === 0) {
+            courseList.textContent = "No courses available yet.";
+            return;
+        }
 
-      courseList.replaceChildren();
+        result.courses.forEach(course => {
+            const item = document.createElement("div");
+            item.className = "course-item";
 
-      if (!result.courses || result.courses.length === 0) {
-        courseList.textContent = "No courses available yet.";
-        return;
-      }
+            const title = document.createElement("h3");
+            title.textContent = course.name;
 
-      result.courses.forEach(course => {
-        const item = document.createElement("div");
-        item.style.cssText =
-          "padding:16px 0;border-bottom:1px solid #e5edf5;";
+            const fee = document.createElement("p");
+            fee.textContent = "Fee: ₹" + course.fee;
 
-        const title = document.createElement("h3");
-        title.textContent = course.name;
+            const status = document.createElement("p");
+            status.textContent = "Status: " + course.status;
 
-        const fee = document.createElement("p");
-        fee.textContent = "Fee: ₹" + course.fee;
+            const description = document.createElement("p");
+            description.textContent = course.description || "No description.";
 
-        const status = document.createElement("p");
-        status.textContent = "Status: " + course.status;
+            const actions = document.createElement("div");
+            actions.className = "course-actions";
 
-        const description = document.createElement("p");
-        description.textContent = course.description || "No description.";
+            const editButton = document.createElement("button");
+            editButton.type = "button";
+            editButton.className = "edit-btn";
+            editButton.textContent = "Edit";
+            editButton.addEventListener("click", () => startEdit(course));
 
-        item.append(title, fee, status, description);
-        courseList.appendChild(item);
-      });
+            actions.appendChild(editButton);
+            item.append(title, fee, status, description, actions);
+            courseList.appendChild(item);
+        });
 
     } catch (error) {
-      courseList.textContent = error.message;
+        courseList.textContent = error.message;
     }
-  }
+}
 
-  // Create course
-  form.addEventListener("submit", async event => {
+form.addEventListener("submit", async event => {
     event.preventDefault();
 
     submitButton.disabled = true;
-    message.textContent = "Saving course...";
+    message.textContent = editingCourseId ? "Updating course..." : "Saving course...";
+    message.style.color = "#17365d";
 
     try {
-      const data = Object.fromEntries(new FormData(form));
+        const data = Object.fromEntries(new FormData(form));
 
-      const response = await fetch("/api/courses", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "Authorization": "Bearer " + token
-        },
-        body: JSON.stringify(data)
-      });
+        const isEditing = Boolean(editingCourseId);
 
-      const result = await response.json();
+        const url = isEditing
+            ? "/api/courses/" + encodeURIComponent(editingCourseId)
+            : "/api/courses";
 
-      if (!response.ok) {
-        throw new Error(result.error || "Course creation failed.");
-      }
+        const response = await fetch(url, {
+            method: isEditing ? "PUT" : "POST",
+            headers: {
+                "Content-Type": "application/json",
+                "Authorization": "Bearer " + token
+            },
+            body: JSON.stringify(data)
+        });
 
-      message.textContent = "Course created successfully!";
-      message.style.color = "#16834a";
+        const result = await response.json();
 
-      form.reset();
+        if (!response.ok) {
+            throw new Error(result.error || "Course operation failed.");
+        }
 
-      await loadCourses();
+        message.textContent = isEditing
+            ? "Course updated successfully!"
+            : "Course created successfully!";
+
+        message.style.color = "#16834a";
+
+        resetCourseForm();
+        message.textContent = isEditing
+            ? "Course updated successfully!"
+            : "Course created successfully!";
+        message.style.color = "#16834a";
+
+        await loadCourses();
 
     } catch (error) {
-      message.textContent = error.message;
-      message.style.color = "#c0392b";
-
+        message.textContent = error.message;
+        message.style.color = "#c0392b";
     } finally {
-      submitButton.disabled = false;
+        submitButton.disabled = false;
     }
-  });
+});
 
-  // Logout
-  const logoutButton = document.getElementById("logoutBtn");
-
-  if (logoutButton) {
-    logoutButton.addEventListener("click", () => {
-      sessionStorage.removeItem("edb_token");
-      window.location.replace("/login.html");
-    });
-  }
-
-  // Initialize
-  verifyAdmin().then(isAdmin => {
+verifyAdmin().then(isAdmin => {
     if (isAdmin) loadCourses();
-  });
+});
 </script>
+
 </body>
 </html>
