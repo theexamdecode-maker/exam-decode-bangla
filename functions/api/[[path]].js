@@ -693,140 +693,97 @@ async function authenticateUser(request, env) {
 }
 
 // =====================================================
+// GOOGLE DRIVE QR LINK VALIDATION
+// Accepts a public Google Drive file share URL.
+// =====================================================
+function getGoogleDriveQrUrl(input) {
+  const value = String(input || "").trim();
+  if (!value) return null;
+  if (value.length > 2048) return false;
+
+  try {
+    const url = new URL(value);
+    const host = url.hostname.toLowerCase().replace(/^www\./, "");
+    if (!["drive.google.com", "docs.google.com"].includes(host)) return false;
+
+    let fileId = "";
+    const pathMatch = url.pathname.match(/\/file\/d\/([A-Za-z0-9_-]+)/);
+    if (pathMatch) fileId = pathMatch[1];
+    if (!fileId) fileId = url.searchParams.get("id") || "";
+
+    if (!/^[A-Za-z0-9_-]{10,200}$/.test(fileId)) return false;
+    return `https://drive.google.com/file/d/${fileId}/view?usp=sharing`;
+  } catch {
+    return false;
+  }
+}
+
+// =====================================================
 // CREATE COURSE - ADMIN ONLY
 // =====================================================
 
 async function handleCreateCourse(request, env) {
   const user = await authenticateUser(request, env);
 
-  if (!user) {
-    return json({
-      success: false,
-      error: "Unauthorized. Please login again."
-    }, 401);
-  }
-
+  if (!user) return json({ success: false, error: "Unauthorized. Please login again." }, 401);
   if (!["super_admin", "admin"].includes(user.role)) {
-    return json({
-      success: false,
-      error: "Administrator permission required."
-    }, 403);
+    return json({ success: false, error: "Administrator permission required." }, 403);
   }
 
   const data = await request.json();
-
   const name = String(data.name || "").trim();
   const description = String(data.description || "").trim();
   const fee = Number(data.fee);
   const thumbnailUrl = String(data.thumbnail_url || "").trim();
   const status = String(data.status || "draft").trim();
+  const qrInput = String(data.qr_image_url || "").trim();
+  const qrImageUrl = getGoogleDriveQrUrl(qrInput);
 
-  if (!name) {
-    return json({
-      success: false,
-      error: "Course name is required."
-    }, 400);
-  }
-
-  if (
-    !Number.isSafeInteger(fee) ||
-    fee < 0
-  ) {
-    return json({
-      success: false,
-      error: "Enter a valid course fee."
-    }, 400);
-  }
-
-  if (!["draft", "published"].includes(status)) {
-    return json({
-      success: false,
-      error: "Invalid course status."
-    }, 400);
-  }
-
+  if (!name || name.length > 150) return json({ success: false, error: "Enter a valid course name." }, 400);
+  if (!Number.isSafeInteger(fee) || fee < 0) return json({ success: false, error: "Enter a valid course fee." }, 400);
+  if (!["draft", "published"].includes(status)) return json({ success: false, error: "Invalid course status." }, 400);
   if (thumbnailUrl) {
     try {
       const parsedUrl = new URL(thumbnailUrl);
-
-      if (!["http:", "https:"].includes(parsedUrl.protocol)) {
-        throw new Error("Invalid URL");
-      }
+      if (!["http:", "https:"].includes(parsedUrl.protocol)) throw new Error("Invalid URL");
     } catch {
-      return json({
-        success: false,
-        error: "Enter a valid thumbnail URL."
-      }, 400);
+      return json({ success: false, error: "Enter a valid thumbnail URL." }, 400);
     }
+  }
+  if (qrInput && !qrImageUrl) {
+    return json({ success: false, error: "Enter a valid Google Drive QR share link." }, 400);
+  }
+  if (fee > 0 && !qrImageUrl) {
+    return json({ success: false, error: "A Google Drive payment QR link is required for paid courses." }, 400);
   }
 
   const courseId = randomHex(16);
-
   await env.DB.prepare(`
-    INSERT INTO courses (
-      id,
-      name,
-      description,
-      fee,
-      thumbnail_url,
-      status
-    )
-    VALUES (?, ?, ?, ?, ?, ?)
-  `).bind(
-    courseId,
-    name,
-    description || null,
-    fee,
-    thumbnailUrl || null,
-    status
-  ).run();
+    INSERT INTO courses (id, name, description, fee, thumbnail_url, status, qr_image_url)
+    VALUES (?, ?, ?, ?, ?, ?, ?)
+  `).bind(courseId, name, description || null, fee, thumbnailUrl || null, status, fee === 0 ? null : qrImageUrl).run();
 
   return json({
     success: true,
     message: "Course created successfully.",
-    course: {
-      id: courseId,
-      name,
-      fee,
-      status
-    }
+    course: { id: courseId, name, fee, status, qr_image_url: fee === 0 ? null : qrImageUrl }
   }, 201);
 }
 
 async function handleGetCourses(request, env) {
   const user = await authenticateUser(request, env);
-
-  if (!user) {
-    return json({
-      success: false,
-      error: "Unauthorized. Please login again."
-    }, 401);
-  }
-
+  if (!user) return json({ success: false, error: "Unauthorized. Please login again." }, 401);
   if (!["super_admin", "admin"].includes(user.role)) {
-    return json({
-      success: false,
-      error: "Administrator permission required."
-    }, 403);
+    return json({ success: false, error: "Administrator permission required." }, 403);
   }
 
   const result = await env.DB.prepare(`
-    SELECT
-      id,
-      name,
-      description,
-      fee,
-      thumbnail_url,
-      status,
-      created_at
+    SELECT id, name, description, fee, thumbnail_url, status, qr_image_url, created_at
     FROM courses
     ORDER BY created_at DESC
   `).all();
 
-  return json({
-    success: true,
-    courses: result.results || []
-  });
+  return json({ success: true, courses: result.results || [] });
 }
 
 // =====================================================
@@ -835,98 +792,56 @@ async function handleGetCourses(request, env) {
 
 async function handleUpdateCourse(request, env, courseId) {
   const user = await authenticateUser(request, env);
-
-  if (!user) {
-    return json({
-      success: false,
-      error: "Unauthorized. Please login again."
-    }, 401);
-  }
-
+  if (!user) return json({ success: false, error: "Unauthorized. Please login again." }, 401);
   if (!["super_admin", "admin"].includes(user.role)) {
-    return json({
-      success: false,
-      error: "Administrator permission required."
-    }, 403);
+    return json({ success: false, error: "Administrator permission required." }, 403);
   }
 
   const existing = await env.DB.prepare(
-    "SELECT id FROM courses WHERE id = ?"
+    "SELECT id, qr_image_url FROM courses WHERE id = ?"
   ).bind(courseId).first();
 
-  if (!existing) {
-    return json({
-      success: false,
-      error: "Course not found."
-    }, 404);
-  }
+  if (!existing) return json({ success: false, error: "Course not found." }, 404);
 
   const data = await request.json();
-
   const name = String(data.name || "").trim();
   const description = String(data.description || "").trim();
   const fee = Number(data.fee);
   const thumbnailUrl = String(data.thumbnail_url || "").trim();
   const status = String(data.status || "").trim();
+  const qrInput = String(data.qr_image_url || "").trim();
+  const qrImageUrl = qrInput ? getGoogleDriveQrUrl(qrInput) : null;
 
-  if (!name) {
-    return json({
-      success: false,
-      error: "Course name is required."
-    }, 400);
-  }
-
-  if (!Number.isSafeInteger(fee) || fee < 0) {
-    return json({
-      success: false,
-      error: "Enter a valid course fee."
-    }, 400);
-  }
-
-  if (!["draft", "published"].includes(status)) {
-    return json({
-      success: false,
-      error: "Invalid course status."
-    }, 400);
-  }
+  if (!name || name.length > 150) return json({ success: false, error: "Enter a valid course name." }, 400);
+  if (!Number.isSafeInteger(fee) || fee < 0) return json({ success: false, error: "Enter a valid course fee." }, 400);
+  if (!["draft", "published"].includes(status)) return json({ success: false, error: "Invalid course status." }, 400);
 
   if (thumbnailUrl) {
     try {
       const parsedUrl = new URL(thumbnailUrl);
-
-      if (!["http:", "https:"].includes(parsedUrl.protocol)) {
-        throw new Error("Invalid URL");
-      }
+      if (!["http:", "https:"].includes(parsedUrl.protocol)) throw new Error("Invalid URL");
     } catch {
-      return json({
-        success: false,
-        error: "Enter a valid thumbnail URL."
-      }, 400);
+      return json({ success: false, error: "Enter a valid thumbnail URL." }, 400);
     }
+  }
+
+  if (qrInput && !qrImageUrl) {
+    return json({ success: false, error: "Enter a valid Google Drive QR share link." }, 400);
+  }
+
+  // Keep the existing QR when editing and the QR field is left unchanged/blank.
+  const finalQrUrl = fee === 0 ? null : (qrImageUrl || existing.qr_image_url);
+  if (fee > 0 && !finalQrUrl) {
+    return json({ success: false, error: "A Google Drive payment QR link is required for paid courses." }, 400);
   }
 
   await env.DB.prepare(`
     UPDATE courses
-    SET
-      name = ?,
-      description = ?,
-      fee = ?,
-      thumbnail_url = ?,
-      status = ?
+    SET name = ?, description = ?, fee = ?, thumbnail_url = ?, status = ?, qr_image_url = ?
     WHERE id = ?
-  `).bind(
-    name,
-    description || null,
-    fee,
-    thumbnailUrl || null,
-    status,
-    courseId
-  ).run();
+  `).bind(name, description || null, fee, thumbnailUrl || null, status, finalQrUrl, courseId).run();
 
-  return json({
-    success: true,
-    message: "Course updated successfully."
-  });
+  return json({ success: true, message: "Course updated successfully.", qr_image_url: finalQrUrl });
 }
 
 // =====================================================
