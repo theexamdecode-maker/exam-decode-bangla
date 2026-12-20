@@ -1,0 +1,92 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Course Management | Exam Decode Bangla</title>
+  <link rel="stylesheet" href="/assets/styles.css">
+  <style>
+    body { background:#f5f9fc; }
+    .container { max-width:1000px; margin:35px auto; padding:20px; }
+    .header { display:flex; justify-content:space-between; align-items:center; gap:15px; flex-wrap:wrap; }
+    h1,h2 { color:#17365d; }
+    .panel { background:white; padding:25px; border-radius:12px; margin-top:25px; border:1px solid #e5edf5; }
+    label { display:block; margin:15px 0 7px; color:#17365d; font-weight:600; }
+    input,textarea,select { width:100%; padding:12px; border:1px solid #d5e0eb; border-radius:7px; box-sizing:border-box; font:inherit; }
+    textarea { min-height:110px; resize:vertical; }
+    button { background:#17365d; color:white; border:0; padding:12px 20px; border-radius:7px; cursor:pointer; margin-top:18px; }
+    .back { text-decoration:none; color:#168bd2; }
+    #message { margin-top:15px; }
+  </style>
+</head>
+<body>
+  <main class="container">
+    <div class="header">
+      <h1>Course Management</h1>
+      <a class="back" href="/admin.html">← Back to Dashboard</a>
+    </div>
+
+    <section class="panel">
+      <h2>Create New Course</h2>
+
+      <form id="courseForm">
+        <label for="courseName">Course Name</label>
+        <input id="courseName" name="name" type="text" required maxlength="150" placeholder="Enter course name">
+
+        <label for="courseDescription">Course Description</label>
+        <textarea id="courseDescription" name="description" placeholder="Enter course description"></textarea>
+
+        <label for="courseFee">Course Fee (INR)</label>
+        <input id="courseFee" name="fee" type="number" min="0" step="1" required placeholder="Enter course fee">
+
+        <label for="courseThumbnail">Thumbnail Image URL</label>
+        <input id="courseThumbnail" name="thumbnail_url" type="url" placeholder="https://example.com/image.jpg">
+
+        <label for="courseStatus">Course Status</label>
+        <select id="courseStatus" name="status">
+          <option value="draft">Save as Draft</option>
+          <option value="published">Publish Course</option>
+        </select>
+
+        <button type="submit">Save Course</button>
+        <p id="message" role="status"></p>
+      </form>
+    </section>
+  </main>
+
+  <script>
+    const token = sessionStorage.getItem("edb_token");
+
+    if (!token) {
+      window.location.replace("/login.html");
+    } else {
+      fetch("/api/me", {
+        headers: {
+          "Authorization": "Bearer " + token
+        }
+      })
+      .then(response => {
+        if (!response.ok) throw new Error("Access denied");
+        return response.json();
+      })
+      .then(data => {
+        if (!["super_admin", "admin"].includes(data.user.role)) {
+          throw new Error("Administrator permission required.");
+        }
+      })
+      .catch(() => {
+        document.getElementById("message").textContent =
+          "Access denied. Please login with an administrator account.";
+        document.getElementById("courseForm").hidden = true;
+      });
+    }
+
+    document.getElementById("courseForm").addEventListener("submit", event => {
+      event.preventDefault();
+      document.getElementById("message").textContent =
+        "Course creation API is not connected yet. Please wait for the next setup step.";
+    });
+  </script>
+</body>
+</html>
