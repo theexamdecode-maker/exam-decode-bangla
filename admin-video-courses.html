@@ -16,6 +16,20 @@ button{border:0;border-radius:8px;padding:11px 16px;background:var(--blue);color
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}.row{display:flex;gap:10px;align-items:end;flex-wrap:wrap}.row>*{flex:1}.row button{flex:0 0 auto}
 .module{border-top:1px solid var(--line);padding:16px 0}.module h3{margin:0 0 8px}.lesson{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-top:1px solid #eef3f7}.pill{font-size:11px;border-radius:30px;padding:3px 8px;background:#e8f5ff;color:#12659b}.status{min-height:22px;color:#12659b;margin-top:10px}.empty{color:var(--muted);padding:12px 0}
 @media(max-width:680px){.grid{grid-template-columns:1fr}.row>*{flex:1 1 100%}}
+</style><style id="edb-responsive-safety">
+/* EDB RESPONSIVE SAFETY */
+*,*::before,*::after{box-sizing:border-box}
+html,body{width:100%;max-width:100%;min-width:320px;overflow-x:hidden}
+img,video,iframe{max-width:100%;height:auto}
+button,input,select,textarea{max-width:100%;min-width:0}
+@media(max-width:760px){
+  body{font-size:14px}
+  header,.top,.dash-header{flex-wrap:wrap;gap:10px}
+  main,.container,.admin,.dashboard,.wrap{width:100%;max-width:100%;margin-left:auto;margin-right:auto;padding-left:14px;padding-right:14px}
+  .grid{grid-template-columns:minmax(0,1fr)!important}
+  table{display:block;max-width:100%;overflow-x:auto}
+  .panel,.card,.auth-card{max-width:100%;padding:18px}
+}
 </style></head>
 <body>
 <header><div class="brand">EXAM DECODE BANGLA</div><div class="sub">Admin · Video Course Management</div></header>

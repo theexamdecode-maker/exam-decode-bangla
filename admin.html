@@ -33,7 +33,21 @@
     button { background:#17365d; color:white; border:0; padding:11px 18px; border-radius:7px; cursor:pointer; }
     #message { padding:20px; }
   </style>
-</head>
+<style id="edb-responsive-safety">
+/* EDB RESPONSIVE SAFETY */
+*,*::before,*::after{box-sizing:border-box}
+html,body{width:100%;max-width:100%;min-width:320px;overflow-x:hidden}
+img,video,iframe{max-width:100%;height:auto}
+button,input,select,textarea{max-width:100%;min-width:0}
+@media(max-width:760px){
+  body{font-size:14px}
+  header,.top,.dash-header{flex-wrap:wrap;gap:10px}
+  main,.container,.admin,.dashboard,.wrap{width:100%;max-width:100%;margin-left:auto;margin-right:auto;padding-left:14px;padding-right:14px}
+  .grid{grid-template-columns:minmax(0,1fr)!important}
+  table{display:block;max-width:100%;overflow-x:auto}
+  .panel,.card,.auth-card{max-width:100%;padding:18px}
+}
+</style></head>
 <body>
   <main class="admin">
     <header>
@@ -122,6 +136,15 @@
 
         document.getElementById("adminWelcome").textContent =
           "Welcome, " + data.user.name;
+
+        if (role === "super_admin") {
+          const grid = document.querySelector("#adminContent .grid");
+          const card = document.createElement("a");
+          card.className = "card";
+          card.href = "/developer.html";
+          card.innerHTML = "<h3>Developer Panel</h3><p>Manage website notices, homepage announcements and version number.</p><div class='card-action'>Open Developer Panel →</div>";
+          grid.appendChild(card);
+        }
 
         message.hidden = true;
         document.getElementById("adminContent").hidden = false;

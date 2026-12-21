@@ -13,7 +13,21 @@
     .note{background:#eef7fd;padding:12px;border-radius:7px;color:#475467}.error{color:#b42318}.success{color:#16803c}.muted{color:#667085}
     .qr-error{display:none;text-align:center;color:#b42318;font-size:14px;margin:8px 0}
   </style>
-</head>
+<style id="edb-responsive-safety">
+/* EDB RESPONSIVE SAFETY */
+*,*::before,*::after{box-sizing:border-box}
+html,body{width:100%;max-width:100%;min-width:320px;overflow-x:hidden}
+img,video,iframe{max-width:100%;height:auto}
+button,input,select,textarea{max-width:100%;min-width:0}
+@media(max-width:760px){
+  body{font-size:14px}
+  header,.top,.dash-header{flex-wrap:wrap;gap:10px}
+  main,.container,.admin,.dashboard,.wrap{width:100%;max-width:100%;margin-left:auto;margin-right:auto;padding-left:14px;padding-right:14px}
+  .grid{grid-template-columns:minmax(0,1fr)!important}
+  table{display:block;max-width:100%;overflow-x:auto}
+  .panel,.card,.auth-card{max-width:100%;padding:18px}
+}
+</style></head>
 <body>
 <main class="wrap">
   <p><a href="/student.html">← Back to Dashboard</a></p>
