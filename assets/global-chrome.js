@@ -7,7 +7,7 @@
   const studentPages = ['/student.html','/course-player.html','/payments.html'];
   const isAdmin = adminPages.includes(path), isStudent = studentPages.includes(path);
   const logo='/assets/exam-decode-logo.png';
-  const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&','<':'<','>':'>','"':'"',"'":'''}[c]));
   const token=sessionStorage.getItem('edb_token');
   if(!document.querySelector('img[src*="exam-decode-logo"]') && !isAdmin && !isStudent){const brand=document.createElement('a');brand.className='edb-global-brand';brand.href='/';brand.innerHTML=`<img src="${logo}" alt="Exam Decode Bangla">`;document.body.prepend(brand);}
 
@@ -43,15 +43,49 @@
   }
 
   // Keep dashboard content in its own scroll area; the ticker and footer stay fixed.
+  let shell = null;
   if(isAdmin||isStudent){
-    const shell=document.createElement('div');shell.className='edb-page-shell';
+    shell=document.createElement('div');shell.className='edb-page-shell';
     [...document.body.children].forEach(el=>{if(el!==nav&&el.tagName!=='SCRIPT')shell.appendChild(el);});
     document.body.appendChild(shell);
   }
 
-  const ticker=document.createElement('div');ticker.className='edb-live-ticker';ticker.setAttribute('aria-label','Website announcements');
+  // Remove any duplicate ticker before placing the new one.
+  document.querySelectorAll('.edb-live-ticker, #edb-ticker, [data-edb-ticker]').forEach(el => el.remove());
+
+  const ticker=document.createElement('div');
+  ticker.className='edb-live-ticker';
+  ticker.setAttribute('data-edb-ticker','true');
+  ticker.setAttribute('aria-label','Website announcements');
   ticker.innerHTML='<span class="edb-ticker-label">ANNOUNCEMENT</span><div class="edb-ticker-window"><div class="edb-ticker-track"><span>Welcome to Exam Decode Bangla — Learn. Practice. Succeed.</span></div></div>';
-  document.body.appendChild(ticker);
+
+  const insertionTarget =
+    document.querySelector('.site-header') ||
+    document.querySelector('header') ||
+    document.querySelector('.main-nav');
+  const mainTarget = document.querySelector('main');
+
+  if (insertionTarget) {
+    insertionTarget.insertAdjacentElement('afterend', ticker);
+  } else if (shell) {
+    shell.prepend(ticker);
+  } else if (mainTarget) {
+    mainTarget.insertAdjacentElement('beforebegin', ticker);
+  } else {
+    document.body.prepend(ticker);
+  }
+
+  // Reset conflicting inline positioning while preserving CSS layout rules.
+  ticker.style.position = 'relative';
+  ticker.style.top = 'auto';
+  ticker.style.right = 'auto';
+  ticker.style.bottom = 'auto';
+  ticker.style.left = 'auto';
+  ticker.style.zIndex = 'auto';
+  ticker.style.width = '100%';
+  ticker.style.clear = 'both';
+  ticker.style.order = 'initial';
+
   const footer=document.createElement('footer');footer.className='edb-fixed-footer';footer.innerHTML='<span>© Exam Decode Bangla</span><span>Learn. Practice. Succeed.</span><a href="/contact.html">Contact Support</a>';
   if(isAdmin||isStudent)document.body.appendChild(footer);
   const chat=document.createElement('a');chat.className='edb-public-chat';chat.href='/contact.html';chat.innerHTML='<span>☏</span> Public Chat';chat.setAttribute('aria-label','Public Chat and Support');document.body.appendChild(chat);
