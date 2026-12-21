@@ -22,9 +22,10 @@
 .announcement-track{min-width:0;overflow:hidden;white-space:nowrap;flex:1}
 .announcement-track span{display:inline-block;padding-left:100%;animation:announcement-scroll 22s linear infinite;font-size:.94rem;font-weight:600}
 @keyframes announcement-scroll{from{transform:translateX(0)}to{transform:translateX(-100%)}}
-.page-footer{position:fixed!important;left:0;right:0;bottom:0;z-index:1000;width:100%;box-sizing:border-box;box-shadow:0 -5px 18px rgba(17,45,74,.08)}
-body{padding-bottom:76px}
-@media(max-width:760px){.announcement-strip{height:42px;gap:10px;padding:0 12px}.announcement-label{font-size:.65rem;padding:6px 8px}.announcement-track span{font-size:.8rem}.page-footer{min-height:58px;padding:8px 12px;gap:6px;flex-wrap:wrap}body{padding-bottom:100px}}
+.page-footer{position:fixed!important;left:0;right:0;bottom:0;z-index:1000;width:100%;height:38px;min-height:38px;padding:4px 14px!important;display:flex;align-items:center;justify-content:space-between;gap:10px;box-sizing:border-box;overflow:hidden;box-shadow:0 -5px 18px rgba(17,45,74,.08);font-size:.72rem;line-height:1.15}
+.page-footer span,.page-footer a{font-size:inherit;line-height:inherit}
+body{padding-bottom:44px}
+@media(max-width:760px){.announcement-strip{height:42px;gap:10px;padding:0 12px}.announcement-label{font-size:.65rem;padding:6px 8px}.announcement-track span{font-size:.8rem}.page-footer{height:34px;min-height:34px;padding:3px 8px!important;gap:5px;flex-wrap:nowrap;font-size:.62rem}body{padding-bottom:40px}}
 @media(prefers-reduced-motion:reduce){.announcement-track span{animation:none;padding-left:0}}
 
 </style></head><body>
@@ -40,7 +41,6 @@ body{padding-bottom:76px}
 <a href="https://t.me/ExamDecodeBangla" target="_blank" rel="noopener" aria-label="Telegram">➤</a>
 </div><a class="button button-small" href="/login.html">Login</a></div>
 </header>
-<div class="announcement-strip" role="status"><span class="announcement-label">ANNOUNCEMENT</span><div class="announcement-track"><span>Welcome to Exam Decode Bangla — Learn. Practice. Succeed.</span></div></div>
 <main>
 <section class="home-hero">
   <div class="home-hero-inner">
