@@ -1516,8 +1516,8 @@ async function handleMockAdminAction(request, env, action, data = {}) {
 }
 
 async function handleGetMockTestsFromDrive(request, env) {
-  const user = await authenticateUser(request, env);
-  if (!user) return json({ success: false, error: "Please login to view mock tests." }, 401);
+  // Public catalogue: only published test-series metadata is exposed here.
+  // Starting and submitting attempts remain protected by authentication.
   const result = await callGoogleMockAPI(env, "listTests", {});
   if (result.error) return result.error;
   const tests = (result.data?.tests || []).filter(t => t.status === "published").map(t => ({
@@ -1701,6 +1701,12 @@ export async function onRequest({ request, env }) {
     // Course list
     if (path === "/courses" && request.method === "GET") {
       return await handleGetCourses(request, env);
+    }
+
+    // Public course catalogue: metadata only, including unpublished courses as Coming Soon.
+    if (path === "/public/courses" && request.method === "GET") {
+      const result = await env.DB.prepare(`SELECT id,name,description,fee,thumbnail_url,status,created_at FROM courses ORDER BY created_at DESC`).all();
+      return json({ success: true, courses: result.results || [] });
     }
 
     // Upload/replace a course payment QR image (admin only)
