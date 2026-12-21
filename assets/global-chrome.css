@@ -29,3 +29,31 @@ body:has(.edb-side-nav) .edb-side-nav~main{max-width:100%}
 @media(prefers-reduced-motion:no-preference){body:not(:has(.edb-side-nav)) main,body:not(:has(.edb-side-nav)) .auth-card{animation:edbFadeUp .45s ease both}.edb-side-nav nav a{animation:edbFadeUp .35s ease both}}
 @keyframes edbFadeUp{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
 @media(max-width:800px){.edb-side-nav{position:relative;top:auto;bottom:auto;width:100%;padding:9px;gap:6px}.edb-side-brand{min-height:48px}.edb-side-brand img{height:38px}.edb-side-caption,.edb-side-bottom{display:none}.edb-side-nav nav{display:flex;overflow-x:auto;gap:5px;padding-bottom:2px}.edb-side-nav nav a{flex:0 0 auto;padding:9px 11px;font-size:11px;white-space:nowrap}.edb-side-nav nav a:hover,.edb-side-nav nav a.active{transform:none}body:has(.edb-side-nav){padding-left:0}.edb-live-ticker{gap:8px;min-height:40px}.edb-ticker-label{font-size:9px}.edb-ticker-item{font-size:11px}}
+
+/* Dashboard visual system inspired by the supplied reference: homepage remains untouched. */
+body:has(.edb-side-nav){background:linear-gradient(135deg,#eef3fb 0%,#f8f7fb 52%,#edf7fb 100%);color:#172338;}
+body:has(.edb-side-nav) .edb-side-nav{width:258px;padding:15px 12px;background:linear-gradient(180deg,#101521 0%,#111827 100%);border-right:1px solid #263348;box-shadow:8px 0 30px #0d17251a;gap:10px}
+body:has(.edb-side-nav) .edb-side-brand{background:transparent;border-bottom:1px solid #ffffff1c;border-radius:0;min-height:70px;padding:4px 12px 15px}
+body:has(.edb-side-nav) .edb-side-brand img{height:48px;max-width:190px;filter:drop-shadow(0 2px 8px #0003)}
+body:has(.edb-side-nav) .edb-side-caption{color:#7f93ad;padding:12px 12px 5px;font-size:9px;letter-spacing:1.6px}
+body:has(.edb-side-nav) .edb-side-nav nav{gap:5px}
+body:has(.edb-side-nav) .edb-side-nav nav a{min-height:40px;padding:10px 12px;border-radius:8px;color:#b8c4d5;font-size:12px;font-weight:650}
+body:has(.edb-side-nav) .edb-side-nav nav a span{color:#8eb9e8;font-size:16px}
+body:has(.edb-side-nav) .edb-side-nav nav a:hover,body:has(.edb-side-nav) .edb-side-nav nav a.active{background:linear-gradient(100deg,#2162d8,#2454bd);color:white;box-shadow:0 5px 14px #2563eb40;transform:translateX(2px)}
+body:has(.edb-side-nav) .edb-side-bottom{color:#71839c;border-color:#ffffff1a}
+body:has(.edb-side-nav) .edb-live-ticker{margin:14px 22px 0;border-radius:13px;min-height:48px;background:linear-gradient(100deg,#162c4d,#1d5785);box-shadow:0 8px 24px #1b42601a}
+body:has(.edb-side-nav) main,body:has(.edb-side-nav) .container,body:has(.edb-side-nav) .wrap,body:has(.edb-side-nav) .dev-wrap{width:auto;max-width:none;margin:18px 22px 30px;padding:clamp(16px,2vw,30px);border-radius:20px;background:linear-gradient(135deg,#fff8f3 0%,#f4f8fc 52%,#f4effb 100%);box-shadow:0 12px 35px #243b5a0d;min-height:calc(100vh - 120px)}
+body:has(.edb-side-nav) .top,body:has(.edb-side-nav) .bar,body:has(.edb-side-nav) .dash-header,body:has(.edb-side-nav) .header{border-radius:14px;background:#ffffffd9;backdrop-filter:blur(12px);border:1px solid #e5ebf2;box-shadow:0 5px 18px #1b36510b;padding:14px 18px}
+body:has(.edb-side-nav) .welcome,body:has(.edb-side-nav) .panel,body:has(.edb-side-nav) .card,body:has(.edb-side-nav) .course-section,body:has(.edb-side-nav) .dev-card{border:1px solid #e5eaf1;border-radius:17px;background:#ffffffed;box-shadow:0 8px 25px #1d35520c}
+body:has(.edb-side-nav) .welcome{background:linear-gradient(125deg,#142238,#1c3454);color:#fff;padding:clamp(22px,3vw,38px);}
+body:has(.edb-side-nav) .welcome h1,body:has(.edb-side-nav) .welcome h2{color:#fff}
+body:has(.edb-side-nav) .welcome p{color:#c5d2e2}
+body:has(.edb-side-nav) .grid,body:has(.edb-side-nav) .dash-grid{gap:16px}
+body:has(.edb-side-nav) .card-action,body:has(.edb-side-nav) .stat,body:has(.edb-side-nav) .metric{border-radius:15px;border:1px solid #e4eaf2;background:#fff;box-shadow:0 7px 22px #1d35520c;transition:transform .22s,box-shadow .22s}
+body:has(.edb-side-nav) .card-action:hover,body:has(.edb-side-nav) .stat:hover,body:has(.edb-side-nav) .metric:hover{transform:translateY(-3px);box-shadow:0 12px 28px #1d35521b}
+body:has(.edb-side-nav) button,body:has(.edb-side-nav) .btn{border-radius:9px;transition:transform .18s,filter .18s}
+body:has(.edb-side-nav) button:hover,body:has(.edb-side-nav) .btn:hover{filter:brightness(1.04);transform:translateY(-1px)}
+body:has(.edb-side-nav) table{border-radius:12px;overflow:hidden}
+@media(prefers-reduced-motion:no-preference){body:has(.edb-side-nav) main,body:has(.edb-side-nav) .container,body:has(.edb-side-nav) .wrap,body:has(.edb-side-nav) .dev-wrap{animation:edbDashboardIn .45s ease both}body:has(.edb-side-nav) .panel,body:has(.edb-side-nav) .card-action,body:has(.edb-side-nav) .course-section{animation:edbDashboardIn .5s ease both}}
+@keyframes edbDashboardIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}
+@media(max-width:800px){body:has(.edb-side-nav) .edb-side-nav{width:100%;border-right:0;border-bottom:1px solid #263348}body:has(.edb-side-nav) main,body:has(.edb-side-nav) .container,body:has(.edb-side-nav) .wrap,body:has(.edb-side-nav) .dev-wrap{margin:10px;padding:14px;border-radius:14px;min-height:0}body:has(.edb-side-nav) .edb-live-ticker{margin:10px 10px 0}}

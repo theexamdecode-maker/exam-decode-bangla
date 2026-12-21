@@ -19,7 +19,7 @@
 
   if (isAdmin || isStudent) {
     const links = isAdmin ? [
-      ['⌂','Admin Dashboard','/admin.html'],['▣','Course Management','/admin-courses.html'],['▶','Video Courses','/admin-video-courses.html'],['♙','Student Management','/admin-students.html'],['₹','Payment Requests','/admin-payments.html'],['✎','Mock Tests','/admin-mock-tests.html'],['⚙','Developer Panel','/developer.html','super'],['↗','View Website','/']
+      ['⌂','Dashboard','/admin.html'],['▣','Courses','/admin-courses.html'],['▶','Video Courses','/admin-video-courses.html'],['♙','Students','/admin-students.html'],['₹','Payment Requests','/admin-payments.html'],['✎','Mock Test Series','/admin-mock-tests.html'],['⚙','Developer Panel','/developer.html','super'],['↗','View Website','/']
     ] : [
       ['⌂','Dashboard','/student.html'],['▣','My Courses','/student.html#my-courses'],['▶','Video Classes','/student.html#my-courses'],['✎','Mock Tests','/mock-test.html'],['♧','Notifications','/notifications.html'],['₹','Payment History','/payments.html'],['◉','Browse Courses','/courses.html'],['↗','Website Home','/']
     ];
