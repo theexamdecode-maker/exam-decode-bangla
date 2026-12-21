@@ -1,0 +1,31 @@
+/* Shared brand chrome and subtle motion */
+.edb-global-brand{display:flex;align-items:center;justify-content:center;padding:10px 16px;background:#fff;border-bottom:1px solid #e3eaf1}
+.edb-global-brand img{display:block;width:auto;height:48px;max-width:min(190px,70vw);object-fit:contain}
+.edb-live-ticker{position:relative;z-index:8;display:flex;align-items:center;gap:14px;min-height:42px;padding:7px clamp(12px,3vw,36px);overflow:hidden;background:linear-gradient(100deg,#102b4e,#174b77);color:#fff;box-shadow:0 3px 12px #102b4e18}
+.edb-ticker-label{flex:0 0 auto;padding:5px 9px;border-radius:4px;background:#247fc1;color:#fff;font-size:10px;font-weight:900;letter-spacing:1px}
+.edb-ticker-window{min-width:0;overflow:hidden;white-space:nowrap;flex:1}
+.edb-ticker-track{display:inline-flex;align-items:center;gap:28px;min-width:max-content;animation:edbTicker 35s linear infinite}
+.edb-live-ticker:hover .edb-ticker-track{animation-play-state:paused}
+.edb-ticker-item{display:inline-flex;align-items:center;gap:8px;font-size:12px;font-weight:600}
+.edb-new{display:inline-block;padding:2px 6px;border-radius:3px;background:#eaf5fc;color:#0e4773;font-size:9px;letter-spacing:.6px;animation:edbFlash 1s steps(2,end) infinite}
+.edb-ticker-dot{font-size:8px;color:#80c8f4;font-style:normal}
+.edb-live-ticker.is-empty .edb-ticker-track{animation-duration:30s}
+@keyframes edbTicker{from{transform:translateX(0)}to{transform:translateX(-50%)}}
+@keyframes edbFlash{50%{opacity:.28}}
+.edb-side-nav{position:fixed;z-index:30;left:0;top:0;bottom:0;width:245px;display:flex;flex-direction:column;gap:12px;padding:18px 13px;background:#102b4e;color:#fff;box-shadow:5px 0 24px #102b4e18;overflow-y:auto}
+.edb-side-brand{display:flex;align-items:center;justify-content:center;min-height:68px;padding:6px 10px;border-radius:10px;background:#fff}
+.edb-side-brand img{width:auto;max-width:100%;height:50px;object-fit:contain}
+.edb-side-caption{padding:13px 10px 2px;color:#9fc9e6;font-size:10px;font-weight:900;letter-spacing:1.5px}
+.edb-side-nav nav{display:grid;gap:5px}
+.edb-side-nav nav a{display:flex;align-items:center;gap:12px;padding:11px 12px;border-radius:7px;color:#e5f2fb;font-size:13px;font-weight:650;transition:background .2s,transform .2s}
+.edb-side-nav nav a span{width:20px;text-align:center;color:#8ed0fa;font-size:17px}
+.edb-side-nav nav a:hover,.edb-side-nav nav a.active{background:#247fc1;color:#fff;transform:translateX(2px)}
+.edb-side-bottom{margin-top:auto;padding:15px 8px 4px;border-top:1px solid #ffffff25;color:#9fc9e6;font-size:9px;letter-spacing:1.2px;text-align:center}
+body:has(.edb-side-nav){padding-left:245px;min-height:100vh}
+body:has(.edb-side-nav) .edb-live-ticker{position:relative}
+body:has(.edb-side-nav) .edb-global-brand{display:none}
+body:has(.edb-side-nav) .edb-side-nav~main{max-width:100%}
+/* Gentle entrance animation without changing existing layouts or interactions. */
+@media(prefers-reduced-motion:no-preference){body:not(:has(.edb-side-nav)) main,body:not(:has(.edb-side-nav)) .auth-card{animation:edbFadeUp .45s ease both}.edb-side-nav nav a{animation:edbFadeUp .35s ease both}}
+@keyframes edbFadeUp{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+@media(max-width:800px){.edb-side-nav{position:relative;top:auto;bottom:auto;width:100%;padding:9px;gap:6px}.edb-side-brand{min-height:48px}.edb-side-brand img{height:38px}.edb-side-caption,.edb-side-bottom{display:none}.edb-side-nav nav{display:flex;overflow-x:auto;gap:5px;padding-bottom:2px}.edb-side-nav nav a{flex:0 0 auto;padding:9px 11px;font-size:11px;white-space:nowrap}.edb-side-nav nav a:hover,.edb-side-nav nav a.active{transform:none}body:has(.edb-side-nav){padding-left:0}.edb-live-ticker{gap:8px;min-height:40px}.edb-ticker-label{font-size:9px}.edb-ticker-item{font-size:11px}}
