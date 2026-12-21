@@ -91,3 +91,10 @@ html,body{height:auto;overflow-x:hidden;overflow-y:auto}
  .page-card-grid{grid-template-columns:1fr}.contact-layout{grid-template-columns:1fr}
  .page-footer{align-items:flex-start;flex-direction:column}.whatsapp-float{right:15px;bottom:15px;width:46px;height:46px}
 }
+
+
+/* Public-page layout: keep the footer at the bottom without covering content. */
+body{min-height:100vh;display:flex;flex-direction:column}
+body>main{flex:1 0 auto}
+body>.page-footer{margin-top:auto;flex-shrink:0}
+.course-coming-soon{display:inline-block;margin-top:4px;padding:6px 11px;border-radius:6px;background:#eaf5fc;color:#176da6;font-size:11px;font-weight:800;letter-spacing:.5px}
