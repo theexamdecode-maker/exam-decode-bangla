@@ -147,13 +147,13 @@ button,input,select,textarea{max-width:100%;min-width:0}
           "Welcome, " + data.user.name;
 
         if (role === "super_admin") {
-          const grid = document.querySelector("#adminContent .grid");
-          const card = document.createElement("a");
-          card.className = "card";
-          card.href = "/developer.html";
-          card.innerHTML = "<h3>Developer Panel</h3><p>Manage website notices, homepage announcements and version number.</p><div class='card-action'>Open Developer Panel →</div>";
-          grid.appendChild(card);
-        }
+  const grid = document.querySelector("#adminContent .grid");
+  const card = document.createElement("a");
+  card.className = "card";
+  card.href = "/developer.html";
+  card.innerHTML = "<h3>Developer Panel</h3><p>Manage website notices, homepage announcements and version number.</p><div class='card-action'>Open Developer Panel →</div>";
+  grid.appendChild(card);
+}
 
         message.hidden = true;
         document.getElementById("adminContent").hidden = false;
