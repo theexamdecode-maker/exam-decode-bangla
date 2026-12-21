@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mock Test Management | Exam Decode Bangla</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f7fb;color:#172b4d;font:15px Arial,sans-serif}.top{background:#102b50;color:white;padding:20px 5%;display:flex;justify-content:space-between;align-items:center}.top h1{font-size:21px;margin:0}.wrap{max-width:1100px;margin:26px auto;padding:0 16px}.bar,.panel{background:#fff;border:1px solid #e2eaf2;border-radius:12px;padding:18px;margin-bottom:16px}.bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.crumb{font-weight:700;flex:1}.grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}.panel h2{font-size:17px;margin:0 0 14px}.field{width:100%;padding:11px;border:1px solid #cbd6e2;border-radius:7px;margin:6px 0 12px;font:inherit}button{border:0;border-radius:7px;padding:10px 14px;background:#1769aa;color:white;font-weight:700;cursor:pointer}button.alt{background:#e8f1fa;color:#17466f}button.danger{background:#b42318}button:disabled{opacity:.5;cursor:not-allowed}.item{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 0;border-bottom:1px solid #edf1f5}.item:last-child{border:0}.muted{color:#63758a;font-size:13px}.status{font-size:12px;padding:4px 8px;border-radius:20px;background:#edf2f7}.msg{padding:12px;border-radius:8px;margin-bottom:14px;display:none}.msg.err{display:block;background:#fff0ef;color:#9c241c}.msg.ok{display:block;background:#eaf7ef;color:#17633a}.actions{display:flex;gap:7px;flex-wrap:wrap}.hidden{display:none}@media(max-width:700px){.grid{grid-template-columns:1fr}.top{padding:16px;gap:10px;flex-wrap:wrap}}
+</style></head>
+<body>
+<header class="top"><h1>EXAM DECODE BANGLA · MOCK TEST MANAGEMENT</h1><button class="alt" onclick="location.href='/admin-dashboard.html'">Back to Dashboard</button></header>
+<main class="wrap">
+<div id="message" class="msg"></div>
+<section class="bar"><div class="crumb" id="crumb">Mock Tests / Root</div><button id="backBtn" class="alt hidden">Back</button><button id="bootstrapBtn">Initialize Google Drive</button><button id="newFolderBtn">+ Create Folder</button></section>
+<div class="grid">
+<section class="panel"><h2>Folders</h2><div id="folders"><span class="muted">Loading folders…</span></div></section>
+<section class="panel"><h2>Mock Tests</h2><div id="tests"><span class="muted">Select a folder to view tests.</span></div><button id="newTestBtn" class="hidden">+ Create Mock Test Here</button></section>
+</div>
+<section class="panel hidden" id="testFormPanel"><h2>Create Mock Test</h2>
+<label>Test title</label><input class="field" id="testTitle" placeholder="e.g. WBPSC Clerkship Full Mock Test 01">
+<label>Description</label><textarea class="field" id="testDescription" rows="3"></textarea>
+<div class="grid"><div><label>Duration (minutes)</label><input class="field" id="duration" type="number" min="1" value="60"></div><div><label>Total marks</label><input class="field" id="totalMarks" type="number" min="0" value="100"></div></div>
+<label>Negative marking (per wrong answer)</label><input class="field" id="negative" type="number" min="0" step="0.25" value="0.25">
+<div class="actions"><button id="saveTestBtn">Create Draft Test</button><button class="alt" id="cancelTestBtn">Cancel</button></div></section>
+</main>
+<script>
+const token=()=>sessionStorage.getItem('edb_token')||'';
+let currentFolder='', rootId='', folderStack=[];
+const $=id=>document.getElementById(id);
+function message(t,ok=false){$('message').textContent=t;$('message').className='msg '+(ok?'ok':'err');}
+async function api(path,method='GET',body){const r=await fetch('/api'+path,{method,headers:{'content-type':'application/json','authorization':'Bearer '+token()},...(body?{body:JSON.stringify(body)}:{})});let d={};try{d=await r.json()}catch{}if(!r.ok||!d.success)throw new Error(d.error||'Request failed');return d;}
+async function init(){if(!token()){location.href='/login.html';return;}try{await loadFolders();}catch(e){message(e.message);}}
+async function loadFolders(){const d=await api('/admin/mock-tests/folders'+(currentFolder?'?parentId='+encodeURIComponent(currentFolder):''));if(!rootId)rootId=d.parentId;renderFolders(d.folders||[]);$('crumb').textContent='Mock Tests / '+(folderStack.map(x=>x.name).join(' / ')||'Root');$('backBtn').classList.toggle('hidden',!folderStack.length);await loadTests();}
+function renderFolders(items){$('folders').innerHTML=items.length?'':'<div class="muted">No folders here yet.</div>';items.forEach(f=>{const el=document.createElement('div');el.className='item';const name=document.createElement('strong');name.textContent=f.name;const acts=document.createElement('div');acts.className='actions';const open=document.createElement('button');open.textContent='Open';open.onclick=()=>{folderStack.push({id:currentFolder,name:f.name});currentFolder=f.id;loadFolders().catch(e=>message(e.message));};const ren=document.createElement('button');ren.textContent='Rename';ren.className='alt';ren.onclick=async()=>{const n=prompt('New folder name:',f.name);if(!n)return;try{await api('/admin/mock-tests/folders/'+f.id,'PUT',{name:n});await loadFolders();message('Folder renamed.',true)}catch(e){message(e.message)}};const del=document.createElement('button');del.textContent='Delete';del.className='danger';del.onclick=async()=>{if(!confirm('Delete this folder and all its contents?'))return;try{await api('/admin/mock-tests/folders/'+f.id,'DELETE',{});await loadFolders();message('Folder deleted.',true)}catch(e){message(e.message)}};acts.append(open,ren,del);el.append(name,acts);$('folders').append(el);});}
+async function loadTests(){const d=await api('/admin/mock-tests/tests'+(currentFolder?'?folderId='+encodeURIComponent(currentFolder):''));$('tests').innerHTML='';(d.tests||[]).forEach(t=>{const el=document.createElement('div');el.className='item';const left=document.createElement('div');const name=document.createElement('strong');name.textContent=t.title;const meta=document.createElement('div');meta.className='muted';meta.textContent=(t.question_count||0)+' questions · '+(t.duration_minutes||60)+' min · '+(t.status||'draft');left.append(name,meta);const acts=document.createElement('div');acts.className='actions';const open=document.createElement('button');open.textContent='Manage';open.onclick=()=>location.href='/admin-mock-test-editor.html?id='+encodeURIComponent(t.id);const del=document.createElement('button');del.textContent='Delete';del.className='danger';del.onclick=async()=>{if(!confirm('Delete this mock test and its questions?'))return;try{await api('/admin/mock-tests/tests/'+t.id,'DELETE',{});await loadTests();message('Mock test deleted.',true)}catch(e){message(e.message)}};acts.append(open,del);el.append(left,acts);$('tests').append(el);});if(!(d.tests||[]).length)$('tests').innerHTML='<div class="muted">No mock tests in this folder.</div>';$('newTestBtn').classList.toggle('hidden',!currentFolder);}
+$('bootstrapBtn').onclick=async()=>{try{const d=await api('/admin/mock-tests/bootstrap','POST',{});currentFolder=d.folders.mockTestsId;folderStack=[{id:d.rootId,name:'Root'},{id:currentFolder,name:'Mock Tests'}];await loadFolders();message('Google Drive Mock Test folders initialized.',true)}catch(e){message(e.message)}};
+$('newFolderBtn').onclick=async()=>{const name=prompt('Folder name:');if(!name)return;try{await api('/admin/mock-tests/folders','POST',{name,parentId:currentFolder||undefined});await loadFolders();message('Folder created.',true)}catch(e){message(e.message)}};
+$('backBtn').onclick=()=>{folderStack.pop();currentFolder=folderStack.length?folderStack[folderStack.length-1].id:'';loadFolders().catch(e=>message(e.message));};
+$('newTestBtn').onclick=()=>{$('testFormPanel').classList.remove('hidden');};
+$('cancelTestBtn').onclick=()=>$('testFormPanel').classList.add('hidden');
+$('saveTestBtn').onclick=async()=>{const title=$('testTitle').value.trim();if(!title){message('Enter a test title.');return;}try{const d=await api('/admin/mock-tests/tests','POST',{folderId:currentFolder,title,description:$('testDescription').value,durationMinutes:Number($('duration').value),totalMarks:Number($('totalMarks').value),negativeMarking:Number($('negative').value)});$('testFormPanel').classList.add('hidden');$('testTitle').value='';await loadTests();message('Draft mock test created. Open Manage to add questions.',true); }catch(e){message(e.message)}};
+init();
+</script></body></html>
