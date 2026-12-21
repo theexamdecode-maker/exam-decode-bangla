@@ -7,7 +7,7 @@
   const studentPages = ['/student.html','/course-player.html','/payments.html'];
   const isAdmin = adminPages.includes(path), isStudent = studentPages.includes(path);
   const logo='/assets/exam-decode-logo.png';
-  const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&','<':'<','>':'>','"':'"',"'":'''}[c]));
+  const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const token=sessionStorage.getItem('edb_token');
   if(!document.querySelector('img[src*="exam-decode-logo"]') && !isAdmin && !isStudent){const brand=document.createElement('a');brand.className='edb-global-brand';brand.href='/';brand.innerHTML=`<img src="${logo}" alt="Exam Decode Bangla">`;document.body.prepend(brand);}
 
@@ -43,42 +43,25 @@
   }
 
   // Keep dashboard content in its own scroll area; the ticker and footer stay fixed.
-  let shell = null;
   if(isAdmin||isStudent){
-    shell=document.createElement('div');shell.className='edb-page-shell';
+    const shell=document.createElement('div');shell.className='edb-page-shell';
     [...document.body.children].forEach(el=>{if(el!==nav&&el.tagName!=='SCRIPT')shell.appendChild(el);});
     document.body.appendChild(shell);
   }
 
-// Remove any duplicate ticker before placing the new one.
-  document.querySelectorAll('.edb-live-ticker, #edb-ticker, [data-edb-ticker]').forEach(el => el.remove());
+  const ticker=document.createElement('div');ticker.className='edb-live-ticker';ticker.setAttribute('aria-label','Website announcements');
+  ticker.innerHTML='<span class="edb-ticker-label">ANNOUNCEMENT</span><div class="edb-ticker-window"><div class="edb-ticker-track"><span>Welcome to Exam Decode Bangla — Learn. Practice. Succeed.</span></div></div>';
+  document.body.appendChild(ticker);
+  const footer=document.createElement('footer');footer.className='edb-fixed-footer';footer.innerHTML='<span>© Exam Decode Bangla</span><span>Learn. Practice. Succeed.</span><a href="/contact.html">Contact Support</a>';
+  if(isAdmin||isStudent)document.body.appendChild(footer);
+  const chat=document.createElement('a');chat.className='edb-public-chat';chat.href='/contact.html';chat.innerHTML='<span>☏</span> Public Chat';chat.setAttribute('aria-label','Public Chat and Support');document.body.appendChild(chat);
 
-  const ticker = document.createElement('div');
-  ticker.className = 'edb-live-ticker';
-  ticker.setAttribute('data-edb-ticker', 'true');
-  ticker.setAttribute('aria-label', 'Website announcements');
-  ticker.innerHTML = '<span class="edb-ticker-label">ANNOUNCEMENT</span><div class="edb-ticker-window"><div class="edb-ticker-track"><span>Welcome to Exam Decode Bangla — Learn. Practice. Succeed.</span></div></div>';
-
-  const headerTarget =
-    document.querySelector('.site-header') ||
-    document.querySelector('header') ||
-    document.querySelector('.main-nav') ||
-    document.querySelector('nav');
-
-  if (headerTarget) {
-    headerTarget.insertAdjacentElement('afterend', ticker);
-  } else if (shell) {
-    shell.prepend(ticker);
-  } else {
-    document.body.prepend(ticker);
-  }
-
-  // Keep it right below the top menubar across normal and dashboard layouts.
-  const headerHeight = headerTarget ? Math.ceil(headerTarget.getBoundingClientRect().height) : 0;
-  ticker.style.position = headerTarget ? 'sticky' : 'relative';
-  ticker.style.top = headerTarget ? `${headerHeight}px` : '0px';
-  ticker.style.left = '0';
-  ticker.style.right = '0';
-  ticker.style.width = '100%';
-  ticker.style.zIndex = '990';
-  ticker.style.clear = 'both';
+  Promise.all([fetch('/api/public/notifications').then(r=>r.ok?r.json():{notifications:[]}).catch(()=>({notifications:[]})),fetch('/api/public/site-settings').then(r=>r.ok?r.json():{settings:{}}).catch(()=>({settings:{}}))]).then(([n,s])=>{
+    const notices=(n.notifications||[]).filter(x=>Number(x.published)===1);
+    const announcement=s.settings?.home_announcement_enabled==='true'&&s.settings?.home_announcement?[{title:s.settings.home_announcement,body:'',isNew:true}]:[];
+    const items=[...announcement,...notices],track=ticker.querySelector('.edb-ticker-track');
+    if(!items.length)return;
+    const html=items.map((x,i)=>`<span class="edb-ticker-item">${(x.isNew||i===0)?'<b class="edb-new">NEW</b>':''}<strong>${esc(x.title)}</strong>${x.body?` — ${esc(x.body)}`:''}</span>`).join('<i class="edb-ticker-dot">◆</i>');
+    track.innerHTML=html+html;track.style.animationDuration=Math.max(22,items.reduce((v,x)=>v+String(x.title||'').length+String(x.body||'').length,0)*.22)+'s';
+  }).catch(()=>{});
+})();
