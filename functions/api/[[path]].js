@@ -1458,6 +1458,98 @@ async function handleAdminVerifyPayment(request,env,paymentId,decision){
   return json({success:true,message:'Payment rejected.',reason});
 }
 
+// =====================================================
+// GOOGLE DRIVE MOCK TEST BRIDGE
+// Mock-test data is stored in Google Drive via Apps Script.
+// Authentication and role checks remain in Cloudflare/D1.
+// No mock-test data is written to D1 by these routes.
+// =====================================================
+async function callGoogleMockAPI(env, action, data = {}) {
+  if (!env.GOOGLE_MOCK_API_URL || !env.GOOGLE_MOCK_API_SECRET) {
+    return { error: json({ success: false, error: "Google Drive Mock Test API is not configured." }, 500) };
+  }
+  let response;
+  try {
+    response = await fetch(env.GOOGLE_MOCK_API_URL, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ secret: env.GOOGLE_MOCK_API_SECRET, action, data })
+    });
+  } catch (error) {
+    console.error("Google Mock Test API connection failed:", error?.message || error);
+    return { error: json({ success: false, error: "Could not connect to Google Drive Mock Test service." }, 502) };
+  }
+  let payload;
+  try { payload = await response.json(); }
+  catch { payload = null; }
+  if (!response.ok || !payload?.success) {
+    return { error: json({ success: false, error: payload?.error || "Google Drive Mock Test service returned an error." }, 502) };
+  }
+  return { data: payload.data };
+}
+
+async function handleMockAdminAction(request, env, action, data = {}) {
+  const auth = await requireStudentAdmin(request, env);
+  if (auth.error) return auth.error;
+  let body = data;
+  if (["POST", "PUT", "PATCH", "DELETE"].includes(request.method)) {
+    try { body = { ...data, ...(await request.json()) }; } catch {}
+  }
+  const result = await callGoogleMockAPI(env, action, body);
+  if (result.error) return result.error;
+  return json({ success: true, ...(result.data && typeof result.data === "object" ? result.data : { data: result.data }) });
+}
+
+async function handleGetMockTestsFromDrive(request, env) {
+  const user = await authenticateUser(request, env);
+  if (!user) return json({ success: false, error: "Please login to view mock tests." }, 401);
+  const result = await callGoogleMockAPI(env, "listTests", {});
+  if (result.error) return result.error;
+  const tests = (result.data?.tests || []).filter(t => t.status === "published").map(t => ({
+    id: t.id, title: t.title, description: t.description || "",
+    duration_minutes: Number(t.duration_minutes || 60), total_marks: Number(t.total_marks || t.question_count || 0),
+    question_count: Number(t.question_count || 0), negative_marking: Number(t.negative_marking || 0.25)
+  }));
+  return json({ success: true, tests, topics: [] });
+}
+
+async function handleStartMockTestFromDrive(request, env, testId) {
+  const user = await authenticateUser(request, env);
+  if (!user) return json({ success: false, error: "Please login to start the test." }, 401);
+  const result = await callGoogleMockAPI(env, "startAttempt", { testId });
+  if (result.error) return result.error;
+  const data = result.data || {};
+  const questions = (data.questions || []).map(q => ({
+    id: q.id,
+    question: [q.qBn, q.qEn].filter(Boolean).join("\n"),
+    options: (q.options || []).map(o => typeof o === "string" ? o : [o.bn, o.en].filter(Boolean).join(" / ")),
+    marks: 1, topic: q.topic || "General"
+  }));
+  if (!questions.length) return json({ success: false, error: "No questions found in this mock test." }, 409);
+  return json({ success: true, attempt: { id: testId, test_id: testId }, test: {
+    id: data.test.id, title: data.test.title, duration_minutes: data.test.duration_minutes,
+    duration_seconds: Number(data.test.duration_minutes || 60) * 60,
+    total_marks: data.test.total_marks || questions.length, question_count: questions.length, topics: []
+  }, questions });
+}
+
+async function handleSubmitMockTestToDrive(request, env, testId) {
+  const user = await authenticateUser(request, env);
+  if (!user) return json({ success: false, error: "Please login to submit the test." }, 401);
+  let body = {}; try { body = await request.json(); } catch {}
+  const result = await callGoogleMockAPI(env, "submitAttempt", {
+    testId, studentId: user.id, studentName: user.name, studentEmail: user.email,
+    answers: body.answers || {}, reviewMap: body.reviewMap || {}
+  });
+  if (result.error) return result.error;
+  const r = result.data?.result || {};
+  return json({ success: true, test: { id: testId }, result: {
+    id: result.data?.attemptId, marks_obtained: r.finalScore, total_marks: r.maxMarks,
+    correct_count: r.correct, wrong_count: r.wrong, skipped_count: r.skipped,
+    accuracy: r.accuracy, review_count: r.reviewCount
+  }, review: result.data?.answerReview || [], email_sent: false });
+}
+
 // MAIN REQUEST HANDLER
  // =====================================================
 
@@ -1629,22 +1721,46 @@ if (courseUpdateMatch && request.method === "DELETE") {
 }
 
 
-    // Published mock test list (authenticated students)
+    // Mock Test student routes: Google Drive backend (no D1 mock-test writes)
     if (path === "/mock-tests" && request.method === "GET") {
-      return await handleGetMockTests(request, env);
+      return await handleGetMockTestsFromDrive(request, env);
     }
-
-    // Start a published mock test
-    const mockStartMatch = path.match(/^\/mock-tests\/([a-f0-9]+)\/start$/i);
+    const mockStartMatch = path.match(/^\/mock-tests\/([A-Za-z0-9_-]+)\/start$/i);
     if (mockStartMatch && request.method === "POST") {
-      return await handleStartMockTest(request, env, mockStartMatch[1]);
+      return await handleStartMockTestFromDrive(request, env, mockStartMatch[1]);
+    }
+    const mockSubmitMatch = path.match(/^\/mock-tests\/attempts\/([A-Za-z0-9_-]+)\/submit$/i);
+    if (mockSubmitMatch && request.method === "POST") {
+      return await handleSubmitMockTestToDrive(request, env, mockSubmitMatch[1]);
     }
 
-    // Submit a mock test attempt
-    const mockSubmitMatch = path.match(/^\/mock-tests\/attempts\/([a-f0-9]+)\/submit$/i);
-    if (mockSubmitMatch && request.method === "POST") {
-      return await handleSubmitMockTest(request, env, mockSubmitMatch[1]);
+    // Mock Test admin routes: all data is stored in Google Drive
+    if (path === "/admin/mock-tests/bootstrap" && request.method === "POST") return await handleMockAdminAction(request, env, "bootstrap");
+    if (path === "/admin/mock-tests/folders" && request.method === "GET") {
+      const parentId = url.searchParams.get("parentId") || "";
+      return await handleMockAdminAction(request, env, "listFolders", { parentId });
     }
+    if (path === "/admin/mock-tests/folders" && request.method === "POST") return await handleMockAdminAction(request, env, "createFolder");
+    const mockFolder = path.match(/^\/admin\/mock-tests\/folders\/([A-Za-z0-9_-]+)$/i);
+    if (mockFolder && request.method === "PUT") return await handleMockAdminAction(request, env, "renameFolder", { folderId: mockFolder[1] });
+    if (mockFolder && request.method === "DELETE") return await handleMockAdminAction(request, env, "deleteFolder", { folderId: mockFolder[1], confirm: true });
+    if (path === "/admin/mock-tests/tests" && request.method === "GET") return await handleMockAdminAction(request, env, "listTests", { folderId: url.searchParams.get("folderId") || "" });
+    if (path === "/admin/mock-tests/tests" && request.method === "POST") return await handleMockAdminAction(request, env, "createTest");
+    const mockTest = path.match(/^\/admin\/mock-tests\/tests\/([A-Za-z0-9_-]+)$/i);
+    if (mockTest && request.method === "GET") return await handleMockAdminAction(request, env, "getTest", { testId: mockTest[1] });
+    if (mockTest && request.method === "PUT") return await handleMockAdminAction(request, env, "updateTest", { testId: mockTest[1] });
+    if (mockTest && request.method === "DELETE") return await handleMockAdminAction(request, env, "deleteTest", { testId: mockTest[1], confirm: true });
+    const mockQuestions = path.match(/^\/admin\/mock-tests\/tests\/([A-Za-z0-9_-]+)\/questions$/i);
+    if (mockQuestions && request.method === "POST") return await handleMockAdminAction(request, env, "saveQuestion", { testId: mockQuestions[1] });
+    if (mockQuestions && request.method === "PUT") return await handleMockAdminAction(request, env, "bulkImportQuestions", { testId: mockQuestions[1] });
+    const mockQuestion = path.match(/^\/admin\/mock-tests\/tests\/([A-Za-z0-9_-]+)\/questions\/([A-Za-z0-9_-]+)$/i);
+    if (mockQuestion && request.method === "DELETE") return await handleMockAdminAction(request, env, "deleteQuestion", { testId: mockQuestion[1], questionId: mockQuestion[2] });
+    const mockStatus = path.match(/^\/admin\/mock-tests\/tests\/([A-Za-z0-9_-]+)\/status$/i);
+    if (mockStatus && request.method === "PUT") return await handleMockAdminAction(request, env, "setTestStatus", { testId: mockStatus[1] });
+    const mockResults = path.match(/^\/admin\/mock-tests\/tests\/([A-Za-z0-9_-]+)\/results$/i);
+    if (mockResults && request.method === "GET") return await handleMockAdminAction(request, env, "listResults", { testId: mockResults[1] });
+    const studentMockResults = path.match(/^\/admin\/mock-tests\/students\/([A-Za-z0-9_-]+)\/results$/i);
+    if (studentMockResults && request.method === "GET") return await handleMockAdminAction(request, env, "getStudentResults", { studentId: studentMockResults[1] });
 
 
     // Video course admin routes
