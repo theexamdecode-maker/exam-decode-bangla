@@ -1,20 +1,32 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="Exam Decode Bangla - a dedicated learning platform for WBPSC and other competitive examinations."><title>Exam Decode Bangla | Learn. Practice. Succeed.</title><link rel="stylesheet" href="/assets/styles.css">  <link rel="stylesheet" href="/assets/global-chrome.css">
 <style>
 /* Homepage hero: headline above, animation left, learning card right */
-.home-hero{min-height:calc(100vh - 76px);padding:48px clamp(18px,5vw,76px) 64px;background:linear-gradient(135deg,#f3faff 0%,#eaf5fd 100%);display:block}
+.home-hero{min-height:calc(100vh - 150px);padding:30px clamp(18px,5vw,76px) 90px;background:linear-gradient(135deg,#f3faff 0%,#eaf5fd 100%);display:block}
 .home-hero-inner{max-width:1320px;margin:0 auto}
 .home-hero-heading{text-align:center;max-width:1000px;margin:0 auto 34px}
 .home-hero-heading .eyebrow{display:inline-block;margin-bottom:12px}
-.home-hero-heading h1{margin:0 auto 14px;max-width:1000px;font-size:clamp(2.25rem,5vw,4.35rem);line-height:1.08;letter-spacing:-.035em;color:#142f53}
+.home-hero-heading h1{margin:0 auto 10px;max-width:1200px;white-space:nowrap;font-size:clamp(1.65rem,3.25vw,3rem);line-height:1.12;letter-spacing:-.035em;color:#142f53}
 .home-hero-heading h1 em{color:#2589c4;font-style:normal}
-.home-hero-heading p{max-width:760px;margin:0 auto;color:#667b90;font-size:clamp(1rem,1.5vw,1.15rem);line-height:1.65}
+.home-hero-heading p{max-width:1200px;margin:0 auto;color:#667b90;font-size:clamp(.88rem,1.15vw,1rem);line-height:1.45;white-space:nowrap}
 .home-hero-grid{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(270px,.8fr);gap:clamp(24px,4vw,58px);align-items:center;max-width:1160px;margin:0 auto}
 .home-hero-gif{width:100%;display:flex;align-items:center;justify-content:center;min-width:0}
 .home-hero-gif img{display:block;width:100%;max-width:680px;height:auto;max-height:480px;object-fit:contain;border-radius:18px;box-shadow:0 16px 42px rgba(18,54,91,.13)}
 .home-hero-card-wrap{position:relative;display:flex;justify-content:center;align-items:center;min-width:0}
 .home-hero-card-wrap .art-card{position:relative;z-index:1;width:min(100%,390px);box-sizing:border-box}
 .home-hero-card-wrap .art-orbit{position:absolute;z-index:0}
-@media(max-width:760px){.home-hero{min-height:auto;padding:34px 16px 46px}.home-hero-heading{margin-bottom:24px}.home-hero-grid{grid-template-columns:1fr;gap:26px}.home-hero-gif{order:1}.home-hero-card-wrap{order:2}.home-hero-gif img{max-width:560px;border-radius:14px}.home-hero-card-wrap .art-card{max-width:420px}}
+@media(max-width:760px){.home-hero{min-height:auto;padding:26px 16px 90px}.home-hero-heading h1{white-space:normal;font-size:clamp(1.55rem,6vw,2.2rem)}.home-hero-heading p{white-space:normal}.home-hero-heading{margin-bottom:24px}.home-hero-grid{grid-template-columns:1fr;gap:26px}.home-hero-gif{order:1}.home-hero-card-wrap{order:2}.home-hero-gif img{max-width:560px;border-radius:14px}.home-hero-card-wrap .art-card{max-width:420px}}
+
+/* Announcement directly below the navigation */
+.announcement-strip{height:46px;display:flex;align-items:center;gap:18px;padding:0 clamp(16px,4vw,52px);background:#123b63;color:#fff;overflow:hidden;box-sizing:border-box}
+.announcement-label{flex:0 0 auto;background:#2589c4;color:#fff;padding:7px 13px;border-radius:5px;font-size:.72rem;font-weight:800;letter-spacing:.06em}
+.announcement-track{min-width:0;overflow:hidden;white-space:nowrap;flex:1}
+.announcement-track span{display:inline-block;padding-left:100%;animation:announcement-scroll 22s linear infinite;font-size:.94rem;font-weight:600}
+@keyframes announcement-scroll{from{transform:translateX(0)}to{transform:translateX(-100%)}}
+.page-footer{position:fixed!important;left:0;right:0;bottom:0;z-index:1000;width:100%;box-sizing:border-box;box-shadow:0 -5px 18px rgba(17,45,74,.08)}
+body{padding-bottom:76px}
+@media(max-width:760px){.announcement-strip{height:42px;gap:10px;padding:0 12px}.announcement-label{font-size:.65rem;padding:6px 8px}.announcement-track span{font-size:.8rem}.page-footer{min-height:58px;padding:8px 12px;gap:6px;flex-wrap:wrap}body{padding-bottom:100px}}
+@media(prefers-reduced-motion:reduce){.announcement-track span{animation:none;padding-left:0}}
+
 </style></head><body>
 <header class="site-header">
 <a class="brand" href="/index.html" aria-label="Exam Decode Bangla home"><img src="/assets/exam-decode-logo.png" alt="Exam Decode Bangla logo"></a>
@@ -28,6 +40,7 @@
 <a href="https://t.me/ExamDecodeBangla" target="_blank" rel="noopener" aria-label="Telegram">➤</a>
 </div><a class="button button-small" href="/login.html">Login</a></div>
 </header>
+<div class="announcement-strip" role="status"><span class="announcement-label">ANNOUNCEMENT</span><div class="announcement-track"><span>Welcome to Exam Decode Bangla — Learn. Practice. Succeed.</span></div></div>
 <main>
 <section class="home-hero">
   <div class="home-hero-inner">
@@ -35,7 +48,6 @@
       <span class="eyebrow">WELCOME TO EXAM DECODE BANGLA</span>
       <h1>Your Journey Towards <em>Success</em> Starts Here!</h1>
       <p>A dedicated learning platform for aspirants preparing for WBPSC and other competitive examinations.</p>
-      <div class="hero-actions" style="justify-content:center;margin-top:22px"><a class="button" href="/courses.html">Explore Courses</a><a class="button button-outline" href="/about.html">Discover More</a></div>
     </div>
     <div class="home-hero-grid">
       <div class="home-hero-gif"><img src="/assets/roadwork-animation.gif" alt="Exam Decode Bangla road maintenance animation: Building something better for you. Stay tuned!" fetchpriority="high"></div>
