@@ -1,6 +1,9 @@
 /* Exam Decode Bangla shared animated announcement + panel navigation */
 (() => {
-  const path = location.pathname.toLowerCase();
+  const rawPath = location.pathname.toLowerCase().replace(/\/+$/, '') || '/';
+  // Cloudflare Pages may expose extensionless routes such as /admin and /student.
+  const routeAliases = {'/admin':'/admin.html','/student':'/student.html','/developer':'/developer.html','/admin-courses':'/admin-courses.html','/admin-video-courses':'/admin-video-courses.html','/admin-students':'/admin-students.html','/admin-payments':'/admin-payments.html','/admin-mock-tests':'/admin-mock-tests.html','/admin-mock-test-editor':'/admin-mock-test-editor.html','/course-player':'/course-player.html','/payments':'/payments.html'};
+  const path = routeAliases[rawPath] || rawPath;
   const adminPages = ['/admin.html','/admin-courses.html','/admin-video-courses.html','/admin-students.html','/admin-payments.html','/admin-mock-tests.html','/admin-mock-test-editor.html','/developer.html'];
   const studentPages = ['/student.html','/course-player.html','/payments.html'];
   const isAdmin = adminPages.includes(path);
@@ -24,7 +27,7 @@
       ['⌂','Dashboard','/student.html'],['▣','My Courses','/student.html#my-courses'],['▶','Video Classes','/student.html#my-courses'],['✎','Mock Tests','/mock-test.html'],['♧','Notifications','/notifications.html'],['₹','Payment History','/payments.html'],['◉','Browse Courses','/courses.html'],['↗','Website Home','/']
     ];
     const nav = document.createElement('aside'); nav.className = 'edb-side-nav';
-    nav.innerHTML = `<a class="edb-side-brand" href="/"><img src="${logo}" alt="Exam Decode Bangla"></a><div class="edb-side-caption">${isAdmin?'ADMIN MENU':'STUDENT MENU'}</div><nav>${links.map(([ic,label,url,flag])=>`<a href="${url}" ${flag?'data-super-only="1"':''} class="${path===url?'active':''}"><span>${ic}</span>${label}</a>`).join('')}</nav><div class="edb-side-bottom">EXAM DECODE BANGLA</div>`;
+    nav.innerHTML = `<a class="edb-side-brand" href="/"><img src="${logo}" alt="Exam Decode Bangla"></a><div class="edb-side-caption">${isAdmin?'ADMIN MENU':'STUDENT MENU'}</div><nav>${links.map(([ic,label,url,flag])=>`<a href="${url}" ${flag?'data-super-only="1"':''} class="${path===(routeAliases[url]||url)?'active':''}"><span>${ic}</span>${label}</a>`).join('')}</nav><div class="edb-side-bottom">EXAM DECODE BANGLA</div>`;
     document.body.prepend(nav);
     if (isAdmin) {
       const token = sessionStorage.getItem('edb_token');
