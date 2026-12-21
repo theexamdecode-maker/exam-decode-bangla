@@ -1619,6 +1619,90 @@ async function handleAdminStudentDetail(request, env, studentId) {
   return json({success:true,student,enrollments:enrollments.results||[],results:results.results||[],sessions:sessions.results||[],attempts:attempts.results||[]});
 }
 
+
+// =====================================================
+// DEVELOPER PANEL — SUPER ADMIN ONLY
+// Uses existing site_settings and notifications tables.
+// =====================================================
+async function requireSuperAdmin(request, env) {
+  const user = await authenticateUser(request, env);
+  if (!user) return { error: json({ success: false, error: "Please login again." }, 401) };
+  if (user.role !== "super_admin") return { error: json({ success: false, error: "Super Admin permission required." }, 403) };
+  return { user };
+}
+
+async function handleDeveloperSettings(request, env) {
+  const auth = await requireSuperAdmin(request, env);
+  if (auth.error) return auth.error;
+  if (request.method === "GET") {
+    const rows = await env.DB.prepare("SELECT key,value FROM site_settings WHERE key IN ('site_version','home_announcement','home_announcement_enabled')").all();
+    const settings = {};
+    for (const row of (rows.results || [])) settings[row.key] = row.value;
+    return json({ success: true, settings });
+  }
+  if (request.method === "PUT") {
+    const body = await request.json();
+    const allowed = ["site_version", "home_announcement", "home_announcement_enabled"];
+    for (const key of allowed) {
+      if (body[key] === undefined) continue;
+      const value = String(body[key]).slice(0, 1000);
+      await env.DB.prepare(`INSERT INTO site_settings (key,value,updated_at) VALUES (?, ?, CURRENT_TIMESTAMP)
+        ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=CURRENT_TIMESTAMP`).bind(key, value).run();
+    }
+    return json({ success: true, message: "Website settings updated." });
+  }
+  return json({ success: false, error: "Method not allowed." }, 405);
+}
+
+async function handleDeveloperNotifications(request, env, id = null) {
+  const auth = await requireSuperAdmin(request, env);
+  if (auth.error) return auth.error;
+  if (request.method === "GET") {
+    const rows = await env.DB.prepare("SELECT id,title,body,category,published,published_at,created_at FROM notifications ORDER BY created_at DESC").all();
+    return json({ success: true, notifications: rows.results || [] });
+  }
+  if (request.method === "POST") {
+    const body = await request.json();
+    const title = String(body.title || "").trim();
+    const content = String(body.body || "").trim();
+    const category = String(body.category || "exam").trim().slice(0, 40);
+    const published = body.published ? 1 : 0;
+    if (!title || !content) return json({ success: false, error: "Title and notice details are required." }, 400);
+    const noticeId = randomHex(16);
+    await env.DB.prepare("INSERT INTO notifications (id,title,body,category,published,published_at) VALUES (?,?,?,?,?,?)")
+      .bind(noticeId, title, content, category, published, published ? new Date().toISOString() : null).run();
+    return json({ success: true, id: noticeId, message: "Notice created." }, 201);
+  }
+  if (request.method === "PUT" && id) {
+    const body = await request.json();
+    const title = String(body.title || "").trim();
+    const content = String(body.body || "").trim();
+    const category = String(body.category || "exam").trim().slice(0, 40);
+    const published = body.published ? 1 : 0;
+    if (!title || !content) return json({ success: false, error: "Title and notice details are required." }, 400);
+    await env.DB.prepare("UPDATE notifications SET title=?,body=?,category=?,published=?,published_at=? WHERE id=?")
+      .bind(title, content, category, published, published ? new Date().toISOString() : null, id).run();
+    return json({ success: true, message: "Notice updated." });
+  }
+  if (request.method === "DELETE" && id) {
+    await env.DB.prepare("DELETE FROM notifications WHERE id=?").bind(id).run();
+    return json({ success: true, message: "Notice deleted." });
+  }
+  return json({ success: false, error: "Method not allowed." }, 405);
+}
+
+async function handlePublicSiteSettings(request, env) {
+  const rows = await env.DB.prepare("SELECT key,value FROM site_settings WHERE key IN ('site_version','home_announcement','home_announcement_enabled')").all();
+  const settings = {};
+  for (const row of (rows.results || [])) settings[row.key] = row.value;
+  return json({ success: true, settings });
+}
+
+async function handlePublicNotifications(request, env) {
+  const rows = await env.DB.prepare("SELECT id,title,body,category,published_at,created_at FROM notifications WHERE published=1 ORDER BY COALESCE(published_at,created_at) DESC").all();
+  return json({ success: true, notifications: rows.results || [] });
+}
+
 export async function onRequest({ request, env }) {
   const url = new URL(request.url);
   const path = url.pathname.replace(/^\/api/, "");
@@ -1697,6 +1781,15 @@ export async function onRequest({ request, env }) {
     if (path === "/login" && request.method === "POST") {
       return await handleLogin(request, env);
     }
+
+
+    // Developer panel — Super Admin only
+    if (path === "/developer/settings" && ["GET","PUT"].includes(request.method)) return await handleDeveloperSettings(request, env);
+    if (path === "/developer/notifications" && ["GET","POST"].includes(request.method)) return await handleDeveloperNotifications(request, env);
+    const developerNotice = path.match(/^\/developer\/notifications\/([a-f0-9]+)$/i);
+    if (developerNotice && ["PUT","DELETE"].includes(request.method)) return await handleDeveloperNotifications(request, env, developerNotice[1]);
+    if (path === "/public/site-settings" && request.method === "GET") return await handlePublicSiteSettings(request, env);
+    if (path === "/public/notifications" && request.method === "GET") return await handlePublicNotifications(request, env);
 
     // Course list
     if (path === "/courses" && request.method === "GET") {
