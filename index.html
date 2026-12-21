@@ -1,9 +1,20 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="Exam Decode Bangla - a dedicated learning platform for WBPSC and other competitive examinations."><title>Exam Decode Bangla | Learn. Practice. Succeed.</title><link rel="stylesheet" href="/assets/styles.css">  <link rel="stylesheet" href="/assets/global-chrome.css">
 <style>
-.maintenance-visual{width:100%;padding:28px clamp(14px,4vw,56px) 52px;background:#f4f9fc}
-.maintenance-visual-inner{max-width:1440px;margin:0 auto;overflow:hidden;border-radius:18px;box-shadow:0 14px 38px rgba(12,43,78,.12)}
-.maintenance-visual img{display:block;width:100%;height:auto;object-fit:contain}
-@media(max-width:640px){.maintenance-visual{padding:14px 10px 28px}.maintenance-visual-inner{border-radius:10px}}
+/* Homepage hero: headline above, animation left, learning card right */
+.home-hero{min-height:calc(100vh - 76px);padding:48px clamp(18px,5vw,76px) 64px;background:linear-gradient(135deg,#f3faff 0%,#eaf5fd 100%);display:block}
+.home-hero-inner{max-width:1320px;margin:0 auto}
+.home-hero-heading{text-align:center;max-width:1000px;margin:0 auto 34px}
+.home-hero-heading .eyebrow{display:inline-block;margin-bottom:12px}
+.home-hero-heading h1{margin:0 auto 14px;max-width:1000px;font-size:clamp(2.25rem,5vw,4.35rem);line-height:1.08;letter-spacing:-.035em;color:#142f53}
+.home-hero-heading h1 em{color:#2589c4;font-style:normal}
+.home-hero-heading p{max-width:760px;margin:0 auto;color:#667b90;font-size:clamp(1rem,1.5vw,1.15rem);line-height:1.65}
+.home-hero-grid{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(270px,.8fr);gap:clamp(24px,4vw,58px);align-items:center;max-width:1160px;margin:0 auto}
+.home-hero-gif{width:100%;display:flex;align-items:center;justify-content:center;min-width:0}
+.home-hero-gif img{display:block;width:100%;max-width:680px;height:auto;max-height:480px;object-fit:contain;border-radius:18px;box-shadow:0 16px 42px rgba(18,54,91,.13)}
+.home-hero-card-wrap{position:relative;display:flex;justify-content:center;align-items:center;min-width:0}
+.home-hero-card-wrap .art-card{position:relative;z-index:1;width:min(100%,390px);box-sizing:border-box}
+.home-hero-card-wrap .art-orbit{position:absolute;z-index:0}
+@media(max-width:760px){.home-hero{min-height:auto;padding:34px 16px 46px}.home-hero-heading{margin-bottom:24px}.home-hero-grid{grid-template-columns:1fr;gap:26px}.home-hero-gif{order:1}.home-hero-card-wrap{order:2}.home-hero-gif img{max-width:560px;border-radius:14px}.home-hero-card-wrap .art-card{max-width:420px}}
 </style></head><body>
 <header class="site-header">
 <a class="brand" href="/index.html" aria-label="Exam Decode Bangla home"><img src="/assets/exam-decode-logo.png" alt="Exam Decode Bangla logo"></a>
@@ -18,17 +29,18 @@
 </div><a class="button button-small" href="/login.html">Login</a></div>
 </header>
 <main>
-<section class="hero" style="min-height:calc(100vh - 76px);padding-top:65px;padding-bottom:65px">
-<div class="hero-copy"><span class="eyebrow">WELCOME TO EXAM DECODE BANGLA</span>
-<h1>Your Journey Towards <em>Success</em> Starts Here!</h1>
-<p>A dedicated learning platform for aspirants preparing for WBPSC and other competitive examinations.</p>
-<div class="hero-actions"><a class="button" href="/courses.html">Explore Courses</a><a class="button button-outline" href="/about.html">Discover More</a></div>
-
-</div><div class="hero-art" aria-hidden="true"><div class="art-card"><span class="art-icon">✦</span><b>LEARN</b><small>Build strong concepts</small><hr><b>PRACTICE</b><small>Improve with mock tests</small><hr><b>ACHIEVE</b><small>Move towards your goal</small></div><div class="art-orbit"></div></div>
-</section>
-<section class="maintenance-visual" aria-label="Website maintenance announcement">
-  <div class="maintenance-visual-inner">
-    <img src="/assets/road-maintenance-homepage.png" alt="Exam Decode Bangla website maintenance announcement: Building something better for you. We are working behind the scenes to make your learning experience smoother. Stay tuned!" loading="lazy">
+<section class="home-hero">
+  <div class="home-hero-inner">
+    <div class="home-hero-heading">
+      <span class="eyebrow">WELCOME TO EXAM DECODE BANGLA</span>
+      <h1>Your Journey Towards <em>Success</em> Starts Here!</h1>
+      <p>A dedicated learning platform for aspirants preparing for WBPSC and other competitive examinations.</p>
+      <div class="hero-actions" style="justify-content:center;margin-top:22px"><a class="button" href="/courses.html">Explore Courses</a><a class="button button-outline" href="/about.html">Discover More</a></div>
+    </div>
+    <div class="home-hero-grid">
+      <div class="home-hero-gif"><img src="/assets/roadwork-animation.gif" alt="Exam Decode Bangla road maintenance animation: Building something better for you. Stay tuned!" fetchpriority="high"></div>
+      <div class="home-hero-card-wrap" aria-label="Learn, practice and achieve"><div class="art-card"><span class="art-icon">✦</span><b>LEARN</b><small>Build strong concepts</small><hr><b>PRACTICE</b><small>Improve with mock tests</small><hr><b>ACHIEVE</b><small>Move towards your goal</small></div><div class="art-orbit"></div></div>
+    </div>
   </div>
 </section>
 </main>
