@@ -15,7 +15,8 @@ button,input,select,textarea{max-width:100%;min-width:0}
   table{display:block;max-width:100%;overflow-x:auto}
   .panel,.card,.auth-card{max-width:100%;padding:18px}
 }
-</style></head><body><main class="dashboard">
+</style>  <link rel="stylesheet" href="/assets/global-chrome.css">
+</head><body><main class="dashboard">
 <header class="dash-header"><h1>Student Dashboard</h1><button class="logout" id="logoutBtn">Logout</button></header>
 <section class="welcome"><h2 id="studentWelcome">Welcome to Exam Decode Bangla</h2><p id="studentEmail">Loading your profile...</p><p>Access your courses, study materials, mock tests and results from one place.</p></section>
 <section class="dash-grid">
@@ -38,4 +39,5 @@ async function loadEnrolled(){const box=document.getElementById('enrolledList');
 async function loadAvailable(){const box=document.getElementById('availableList');try{const d=await api('/api/student/course-catalog');const courses=d.courses||[];box.innerHTML=courses.length?courses.map(c=>{const enrolled=Number(c.is_enrolled)===1;const pending=c.payment_status==='pending';const rejected=c.payment_status==='rejected';const fee=Number(c.fee||0);let action=enrolled?`<a class="course-button" href="/course-player.html?course_id=${encodeURIComponent(c.id)}">Open Course →</a>`:fee===0?`<button class="course-button" onclick="enrolFree('${esc(c.id)}',this)">Enrol Free</button>`:pending?'<span class="pill">Payment Pending</span>':rejected?`<a class="course-button" href="/payment.html?course_id=${encodeURIComponent(c.id)}">Resubmit Payment</a>`:`<a class="course-button" href="/payment.html?course_id=${encodeURIComponent(c.id)}">Buy Now</a>`;return `<article class="course-item">${c.thumbnail_url?`<img src="${esc(c.thumbnail_url)}" alt="${esc(c.name)}">`:''}<h3>${esc(c.name)}</h3><p>${esc(c.description||'Course access and learning materials.')}</p><p class="fee">${fee===0?'FREE':'Course Fee: ₹'+fee}</p>${action}</article>`}).join(''):'<p class="notice">No published courses are available right now.</p>';}catch(e){box.innerHTML='<p class="notice">'+esc(e.message)+'</p>';}}
 async function enrolFree(id,button){button.disabled=true;button.textContent='Please wait...';try{const d=await api('/api/student/courses/'+id+'/enrol',{method:'POST'});alert(d.message||'Enrolment successful');await Promise.all([loadEnrolled(),loadAvailable()]);}catch(e){alert(e.message);button.disabled=false;button.textContent='Enrol Free';}}
 document.getElementById('logoutBtn').onclick=()=>{sessionStorage.removeItem('edb_token');location.href='/login.html';};
-</script></body></html>
+</script>  <script src="/assets/global-chrome.js"></script>
+</body></html>

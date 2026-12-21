@@ -30,7 +30,8 @@ button,input,select,textarea{max-width:100%;min-width:0}
   table{display:block;max-width:100%;overflow-x:auto}
   .panel,.card,.auth-card{max-width:100%;padding:18px}
 }
-</style></head>
+</style>  <link rel="stylesheet" href="/assets/global-chrome.css">
+</head>
 <body>
 <header><div class="brand">EXAM DECODE BANGLA</div><div class="sub">Admin · Video Course Management</div></header>
 <main>
@@ -61,4 +62,5 @@ async function deleteModule(id){if(!confirm('Delete this module and all its less
 async function editModule(id,title,order){const t=prompt('Module title',title);if(t===null)return;const o=Number(prompt('Display order',order));try{await api('/admin/modules/'+id,'PUT',{title:t,sort_order:o});await loadModules()}catch(e){msg(e.message)}}
 async function editLesson(id,title,video,duration,order,status){const t=prompt('Lesson title',title);if(t===null)return;const u=prompt('YouTube URL or Google Drive share link',video);if(u===null)return;const du=prompt('Duration',duration);const so=Number(prompt('Display order',order));const st=prompt('Status: draft or published',status);try{await api('/admin/lessons/'+id,'PUT',{title:t,youtube_url:u,duration:du,sort_order:so,status:st});await loadModules()}catch(e){msg(e.message)}}
 $('course').addEventListener('change',loadModules);$('addModule').addEventListener('click',async()=>{try{if(!$('course').value)throw Error('Choose a course first.');await api('/admin/courses/'+$('course').value+'/modules','POST',{title:$('moduleTitle').value,sort_order:Number($('moduleOrder').value)});$('moduleTitle').value='';msg('Module added.');await loadModules()}catch(e){msg(e.message)}});loadCourses();
-</script></body></html>
+</script>  <script src="/assets/global-chrome.js"></script>
+</body></html>

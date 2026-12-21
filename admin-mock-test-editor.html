@@ -17,7 +17,8 @@ button,input,select,textarea{max-width:100%;min-width:0}
   table{display:block;max-width:100%;overflow-x:auto}
   .panel,.card,.auth-card{max-width:100%;padding:18px}
 }
-</style></head><body>
+</style>  <link rel="stylesheet" href="/assets/global-chrome.css">
+</head><body>
 <header class="top"><h1>EXAM DECODE BANGLA · MOCK TEST EDITOR</h1><button class="alt" onclick="location.href='/admin-mock-tests.html'">Back to Mock Tests</button></header>
 <main class="wrap"><div id="message" class="msg"></div>
 <section class="panel"><h2 id="testTitle">Loading mock test…</h2><div id="testMeta" class="muted"></div>
@@ -48,4 +49,5 @@ $('saveQuestion').onclick=async()=>{let options=[];for(let i=1;i<=4;i++)options.
 $('clearQuestion').onclick=clearQ;
 $('bulkImport').onclick=async()=>{try{let qs=JSON.parse($('bulk').value);if(!Array.isArray(qs))throw Error('JSON must be an array.');let d=await api('/admin/mock-tests/tests/'+id+'/questions','PUT',{questions:qs,mode:$('mode').value});$('bulk').value='';await load();msg(d.imported+' questions imported.',true)}catch(e){msg(e.message)}};
 load();
-</script></body></html>
+</script>  <script src="/assets/global-chrome.js"></script>
+</body></html>

@@ -19,7 +19,8 @@ button,input,select,textarea{max-width:100%;min-width:0}
   table{display:block;max-width:100%;overflow-x:auto}
   .panel,.card,.auth-card{max-width:100%;padding:18px}
 }
-</style></head>
+</style>  <link rel="stylesheet" href="/assets/global-chrome.css">
+</head>
 <body>
 <header class="top"><h1>EXAM DECODE BANGLA · MOCK TEST MANAGEMENT</h1><button class="alt" onclick="location.href='/admin-dashboard.html'">Back to Dashboard</button></header>
 <main class="wrap">
@@ -53,4 +54,5 @@ $('newTestBtn').onclick=()=>{$('testFormPanel').classList.remove('hidden');};
 $('cancelTestBtn').onclick=()=>$('testFormPanel').classList.add('hidden');
 $('saveTestBtn').onclick=async()=>{const title=$('testTitle').value.trim();if(!title){message('Enter a test title.');return;}try{const d=await api('/admin/mock-tests/tests','POST',{folderId:currentFolder,title,description:$('testDescription').value,durationMinutes:Number($('duration').value),totalMarks:Number($('totalMarks').value),negativeMarking:Number($('negative').value)});$('testFormPanel').classList.add('hidden');$('testTitle').value='';await loadTests();message('Draft mock test created. Open Manage to add questions.',true); }catch(e){message(e.message)}};
 init();
-</script></body></html>
+</script>  <script src="/assets/global-chrome.js"></script>
+</body></html>
