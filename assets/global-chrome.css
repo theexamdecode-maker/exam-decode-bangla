@@ -57,3 +57,15 @@ body:has(.edb-side-nav) table{border-radius:12px;overflow:hidden}
 @media(prefers-reduced-motion:no-preference){body:has(.edb-side-nav) main,body:has(.edb-side-nav) .container,body:has(.edb-side-nav) .wrap,body:has(.edb-side-nav) .dev-wrap{animation:edbDashboardIn .45s ease both}body:has(.edb-side-nav) .panel,body:has(.edb-side-nav) .card-action,body:has(.edb-side-nav) .course-section{animation:edbDashboardIn .5s ease both}}
 @keyframes edbDashboardIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}
 @media(max-width:800px){body:has(.edb-side-nav) .edb-side-nav{width:100%;border-right:0;border-bottom:1px solid #263348}body:has(.edb-side-nav) main,body:has(.edb-side-nav) .container,body:has(.edb-side-nav) .wrap,body:has(.edb-side-nav) .dev-wrap{margin:10px;padding:14px;border-radius:14px;min-height:0}body:has(.edb-side-nav) .edb-live-ticker{margin:10px 10px 0}}
+
+
+/* Admin dashboard route/layout repair: supports /admin and /admin.html */
+body:has(.edb-side-nav){padding-left:258px;min-height:100vh;overflow-x:hidden}
+body:has(.edb-side-nav)>.edb-live-ticker{margin:12px 22px 0 22px;width:auto}
+body:has(.edb-side-nav) .edb-admin-dashboard{width:auto;max-width:none}
+body:has(.edb-side-nav) .edb-admin-dashboard>header{display:flex;justify-content:space-between;align-items:center;gap:16px}
+body:has(.edb-side-nav) .edb-side-nav{z-index:40}
+@media(max-width:800px){
+ body:has(.edb-side-nav){padding-left:0}
+ body:has(.edb-side-nav)>.edb-live-ticker{margin:8px 10px 0}
+}

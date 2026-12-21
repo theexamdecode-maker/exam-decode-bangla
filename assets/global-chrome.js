@@ -1,6 +1,7 @@
 /* Exam Decode Bangla shared animated announcement + panel navigation */
 (() => {
-  const path = location.pathname.toLowerCase();
+  const rawPath = location.pathname.toLowerCase().replace(/\/+$/, '') || '/';
+  const path = rawPath === '/admin' ? '/admin.html' : rawPath === '/student' ? '/student.html' : rawPath;
   const adminPages = ['/admin.html','/admin-courses.html','/admin-video-courses.html','/admin-students.html','/admin-payments.html','/admin-mock-tests.html','/admin-mock-test-editor.html','/developer.html'];
   const studentPages = ['/student.html','/course-player.html','/payments.html'];
   const isAdmin = adminPages.includes(path);
@@ -36,10 +37,11 @@
 
   const ticker = document.createElement('div'); ticker.className='edb-live-ticker'; ticker.setAttribute('aria-label','Website announcements');
   ticker.innerHTML='<span class="edb-ticker-label">ANNOUNCEMENT</span><div class="edb-ticker-window"><div class="edb-ticker-track"><span>Loading latest announcements…</span></div></div>';
-  const insertionTarget = document.querySelector('.site-header') || document.querySelector('.edb-global-brand') || document.querySelector('main') || document.body.firstElementChild;
+  const insertionTarget = (isAdmin || isStudent)
+    ? document.querySelector('.edb-side-nav')
+    : (document.querySelector('.site-header') || document.querySelector('.edb-global-brand') || document.querySelector('main') || document.body.firstElementChild);
   if (insertionTarget && insertionTarget.parentNode) insertionTarget.parentNode.insertBefore(ticker, insertionTarget.nextSibling);
   if (path === '/' || path.endsWith('/index.html')) { ticker.style.position = 'relative'; ticker.style.inset = 'auto'; ticker.style.order = 'initial'; }
-  else document.body.prepend(ticker);
 
   Promise.all([
     fetch('/api/public/notifications').then(r=>r.ok?r.json():{notifications:[]}).catch(()=>({notifications:[]})),
