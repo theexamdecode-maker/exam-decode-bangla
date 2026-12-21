@@ -51,7 +51,21 @@
 
   const ticker=document.createElement('div');ticker.className='edb-live-ticker';ticker.setAttribute('aria-label','Website announcements');
   ticker.innerHTML='<span class="edb-ticker-label">ANNOUNCEMENT</span><div class="edb-ticker-window"><div class="edb-ticker-track"><span>Welcome to Exam Decode Bangla — Learn. Practice. Succeed.</span></div></div>';
+const isHomePage = path === '/' || path === '/index.html';
+
+if (isHomePage) {
+  const menuBar = document.querySelector('.site-header') ||
+                  document.querySelector('header');
+
+  if (menuBar) {
+    menuBar.insertAdjacentElement('afterend', ticker);
+  } else {
+    document.body.prepend(ticker);
+  }
+} else {
   document.body.appendChild(ticker);
+}
+  
   const footer=document.createElement('footer');footer.className='edb-fixed-footer';footer.innerHTML='<span>© Exam Decode Bangla</span><span>Learn. Practice. Succeed.</span><a href="/contact.html">Contact Support</a>';
   if(isAdmin||isStudent)document.body.appendChild(footer);
   const chat=document.createElement('a');chat.className='edb-public-chat';chat.href='/contact.html';chat.innerHTML='<span>☏</span> Public Chat';chat.setAttribute('aria-label','Public Chat and Support');document.body.appendChild(chat);
