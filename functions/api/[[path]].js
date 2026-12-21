@@ -1175,6 +1175,11 @@ function getYouTubeVideoId(input) {
   try {
     const url = new URL(raw);
     const host = url.hostname.toLowerCase().replace(/^www\./, "");
+    if (["drive.google.com", "docs.google.com"].includes(host)) {
+      const match = url.pathname.match(/\/file\/d\/([A-Za-z0-9_-]+)/) || url.pathname.match(/\/uc\/\?/) ;
+      const driveId = match ? (match[1] || url.searchParams.get("id") || "") : (url.searchParams.get("id") || "");
+      return /^[A-Za-z0-9_-]{10,}$/.test(driveId) ? "drive:" + driveId : null;
+    }
     let id = "";
     if (host === "youtu.be") id = url.pathname.split("/").filter(Boolean)[0] || "";
     else if (["youtube.com", "m.youtube.com", "youtube-nocookie.com"].includes(host)) {
@@ -1188,6 +1193,15 @@ function getYouTubeVideoId(input) {
   } catch {
     return null;
   }
+}
+
+function getLessonEmbedUrl(videoId) {
+  const value = String(videoId || "");
+  if (value.startsWith("drive:")) {
+    const id = value.slice(6);
+    return "https://drive.google.com/file/d/" + encodeURIComponent(id) + "/preview";
+  }
+  return "https://www.youtube-nocookie.com/embed/" + encodeURIComponent(value) + "?rel=0";
 }
 
 async function requireVideoAdmin(request, env) {
@@ -1356,7 +1370,8 @@ async function handleStudentCourseContent(request, env, courseId) {
       id: row.lesson_id, title: row.lesson_title,
       youtube_video_id: row.youtube_video_id, duration: row.duration,
       sort_order: row.lesson_sort_order,
-      embed_url: `https://www.youtube-nocookie.com/embed/${row.youtube_video_id}?rel=0`
+      embed_url: getLessonEmbedUrl(row.youtube_video_id),
+      video_provider: String(row.youtube_video_id || "").startsWith("drive:") ? "google_drive" : "youtube"
     });
   }
   return json({ success: true, course, modules });
@@ -1505,38 +1520,21 @@ async function handleGetMockTestsFromDrive(request, env) {
   if (!user) return json({ success: false, error: "Please login to view mock tests." }, 401);
   const result = await callGoogleMockAPI(env, "listTests", {});
   if (result.error) return result.error;
-  const published = (result.data?.tests || []).filter(t => t.status === "published");
-  const tests = [];
-  // Read each published test's safe question payload from Drive to build its real topic list.
-  for (const t of published) {
-    const detail = await callGoogleMockAPI(env, "startAttempt", { testId: t.id });
-    if (detail.error) return detail.error;
-    const topicCounts = new Map();
-    for (const q of (detail.data?.questions || [])) {
-      const topic = String(q.topic || "General").trim() || "General";
-      topicCounts.set(topic, (topicCounts.get(topic) || 0) + 1);
-    }
-    tests.push({
-      id: t.id, title: t.title, description: t.description || "",
-      duration_minutes: Number(t.duration_minutes || 60), total_marks: Number(t.total_marks || t.question_count || 0),
-      question_count: Number(t.question_count || 0), negative_marking: Number(t.negative_marking || 0.25),
-      topics: [...topicCounts.entries()].sort((a,b) => a[0].localeCompare(b[0])).map(([name,count]) => ({ name, question_count: count }))
-    });
-  }
+  const tests = (result.data?.tests || []).filter(t => t.status === "published").map(t => ({
+    id: t.id, title: t.title, description: t.description || "",
+    duration_minutes: Number(t.duration_minutes || 60), total_marks: Number(t.total_marks || t.question_count || 0),
+    question_count: Number(t.question_count || 0), negative_marking: Number(t.negative_marking || 0.25)
+  }));
   return json({ success: true, tests, topics: [] });
 }
 
 async function handleStartMockTestFromDrive(request, env, testId) {
   const user = await authenticateUser(request, env);
   if (!user) return json({ success: false, error: "Please login to start the test." }, 401);
-  let body = {}; try { body = await request.json(); } catch {}
-  const selectedTopics = Array.isArray(body.topics) ? [...new Set(body.topics.map(x => String(x).trim()).filter(Boolean))] : [];
   const result = await callGoogleMockAPI(env, "startAttempt", { testId });
   if (result.error) return result.error;
   const data = result.data || {};
-  let sourceQuestions = data.questions || [];
-  if (selectedTopics.length) sourceQuestions = sourceQuestions.filter(q => selectedTopics.includes(String(q.topic || "General").trim() || "General"));
-  const questions = sourceQuestions.map(q => ({
+  const questions = (data.questions || []).map(q => ({
     id: q.id,
     question: [q.qBn, q.qEn].filter(Boolean).join("\n"),
     options: (q.options || []).map(o => typeof o === "string" ? o : [o.bn, o.en].filter(Boolean).join(" / ")),
