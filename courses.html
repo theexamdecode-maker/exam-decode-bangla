@@ -10,11 +10,29 @@
 <a href="https://t.me/ExamDecodeBangla" target="_blank" rel="noopener" aria-label="Telegram">➤</a>
 </div><a class="button button-small" href="/login.html">Login</a></div>
 </header><main><section class="page-hero"><span class="eyebrow">EXAM DECODE BANGLA</span><h1>Our Courses</h1><p>Explore learning programmes for WBPSC and other competitive examinations.</p></section><section class="page-content"><h2>Choose Your Preparation Path</h2><p>Explore our exam-focused learning programmes. Course availability and enrolment details are shared through the student portal.</p>
-<div class="page-card-grid">
-<article class="page-card"><div class="course-cover cover-one">WBPSC</div><div class="card-body"><span class="tag">EXAM PREPARATION</span><h3>WBPSC Clerkship</h3><p>Structured preparation with lessons, study materials and practice support.</p><a class="text-link" href="/login.html">Student Login for Course Access →</a></div></article>
-<article class="page-card"><div class="course-cover cover-two">IDO</div><div class="card-body"><span class="tag">EXAM PREPARATION</span><h3>WBPSC IDO</h3><p>Focused learning resources and exam-oriented preparation.</p><a class="text-link" href="/login.html">Student Login for Course Access →</a></div></article>
-<article class="page-card"><div class="course-cover cover-three">WBCS</div><div class="card-body"><span class="tag">FOUNDATION</span><h3>WBCS</h3><p>Build a strong foundation with guided learning resources.</p><a class="text-link" href="/login.html">Student Login for Course Access →</a></div></article>
-</div><div class="page-cta"><h3>Need help choosing a course?</h3><p>Contact us for course details and admission assistance.</p><a class="button" href="/contact.html">Contact Us</a></div></section></main><footer class="page-footer">
+<div class="page-card-grid" id="courseGrid"><p class="muted">Loading courses…</p></div><div id="courseStatus" class="muted" role="status" aria-live="polite"></div><div class="page-cta"><h3>Need help choosing a course?</h3><p>Contact us for course details and admission assistance.</p><a class="button" href="/contact.html">Contact Us</a></div></section></main><script>
+(async function(){
+ const grid=document.getElementById('courseGrid'), status=document.getElementById('courseStatus');
+ try {
+  const response=await fetch('/api/public/courses'); const data=await response.json();
+  if(!response.ok || !data.success) throw new Error(data.error || 'Unable to load courses.');
+  const courses=Array.isArray(data.courses)?data.courses:[]; grid.innerHTML='';
+  if(!courses.length){grid.innerHTML='<p>No courses have been added yet. Please check again soon.</p>';return;}
+  courses.forEach((course,i)=>{
+   const published=String(course.status||'').toLowerCase()==='published';
+   const card=document.createElement('article'); card.className='page-card';
+   const cover=document.createElement('div'); cover.className='course-cover '+['cover-one','cover-two','cover-three'][i%3]; cover.textContent=(course.name||'COURSE').slice(0,28);
+   const body=document.createElement('div'); body.className='card-body';
+   const tag=document.createElement('span'); tag.className='tag'; tag.textContent=published?'EXAM PREPARATION':'COMING SOON';
+   const title=document.createElement('h3'); title.textContent=course.name||'Untitled Course';
+   const desc=document.createElement('p'); desc.textContent=course.description||'Course details will be announced soon.'; body.append(tag,title,desc);
+   if(published){const fee=document.createElement('p'); fee.textContent=Number(course.fee||0)===0?'Free Course':'Course Fee: ₹'+Number(course.fee).toLocaleString('en-IN'); body.append(fee); const link=document.createElement('a'); link.className='text-link'; link.href='/login.html'; link.textContent='Student Login for Course Access →'; body.append(link);}
+   else {const soon=document.createElement('span'); soon.className='course-coming-soon'; soon.textContent='Coming Soon'; body.append(soon);}
+   card.append(cover,body); grid.append(card);
+  });
+ } catch(error){grid.innerHTML='<p>Courses could not be loaded right now. Please try again later.</p>';status.textContent=error.message;}
+})();
+</script><footer class="page-footer">
 <span>© <span id="year"></span> Exam Decode Bangla. All Rights Reserved.</span>
 <span>Version 2.0</span><span class="footer-credit">Developed by Mrityunjay Kumar</span>
 <span class="footer-links"><a href="/index.html">Home</a><a href="/contact.html">Contact</a></span>
