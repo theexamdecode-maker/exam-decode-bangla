@@ -98,3 +98,121 @@ body{min-height:100vh;display:flex;flex-direction:column}
 body>main{flex:1 0 auto}
 body>.page-footer{margin-top:auto;flex-shrink:0}
 .course-coming-soon{display:inline-block;margin-top:4px;padding:6px 11px;border-radius:6px;background:#eaf5fc;color:#176da6;font-size:11px;font-weight:800;letter-spacing:.5px}
+
+
+/* ==========================================================
+   RESPONSIVE REFINEMENT — MOBILE / TABLET / DESKTOP
+   Keep content within the viewport and adapt layouts cleanly.
+   ========================================================== */
+html { width:100%; max-width:100%; overflow-x:clip; }
+body { width:100%; max-width:100%; min-width:320px; overflow-x:clip; }
+img, video, iframe, canvas, svg { max-width:100%; }
+main, section, header, footer { min-width:0; }
+button, input, select, textarea { max-width:100%; }
+.page-content, .page-hero, .hero, .page-footer { width:100%; }
+.page-content > *, .hero-copy, .hero-art { min-width:0; }
+.page-card-grid, .card-grid { grid-template-columns:repeat(3,minmax(0,1fr)); }
+.page-card, .course-card { min-width:0; overflow-wrap:anywhere; }
+.page-card img, .course-card img { width:100%; height:auto; object-fit:cover; }
+.site-header { width:100%; max-width:100%; }
+.site-header nav a { white-space:nowrap; }
+.page-footer { flex-wrap:wrap; }
+.contact-layout, .about-grid, .contact, .contact-inner { min-width:0; }
+table { max-width:100%; }
+pre, code { overflow-wrap:anywhere; }
+
+@media (min-width:761px) and (max-width:1100px) {
+  .site-header { gap:14px; padding-left:22px; padding-right:22px; }
+  .site-header nav { gap:11px; font-size:12px; }
+  .header-actions { gap:10px; }
+  .brand img { max-width:165px; height:auto; max-height:46px; }
+  .hero { grid-template-columns:minmax(0,1.1fr) minmax(220px,.9fr); gap:24px; padding-left:5vw; padding-right:5vw; }
+  .hero h1 { font-size:clamp(36px,5vw,54px); }
+  .page-hero { padding:55px 5vw; }
+  .page-content { padding-left:5vw; padding-right:5vw; }
+  .page-card-grid, .card-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .about-grid, .contact, .contact-layout, .contact-inner { gap:25px; }
+}
+
+@media (max-width:760px) {
+  html, body { width:100%; max-width:100%; overflow-x:clip; }
+  body { min-width:320px; }
+  .site-header {
+    height:66px; min-height:66px; flex:0 0 66px;
+    padding:0 14px; gap:10px;
+  }
+  .brand { min-width:0; flex:0 1 auto; }
+  .brand img { display:block; width:auto; max-width:min(44vw,155px); height:auto; max-height:42px; }
+  .menu-toggle { display:block; flex:0 0 auto; padding:6px 8px; font-size:25px; }
+  .header-actions { margin-left:auto; flex:0 0 auto; gap:7px; }
+  .header-socials { display:none !important; }
+  .site-header nav {
+    top:65px; left:0; right:0; width:100%; max-width:100%;
+    padding:14px 20px 18px; gap:12px; box-shadow:0 12px 20px #102b4e12;
+  }
+  .site-header nav a { font-size:14px; white-space:normal; }
+  .site-header .button-small { padding:8px 11px; font-size:11px; }
+
+  .hero {
+    width:100%; min-height:0 !important; grid-template-columns:minmax(0,1fr);
+    gap:22px; padding:42px 22px 48px; overflow:visible;
+  }
+  .hero-copy { width:100%; }
+  .hero h1 { font-size:clamp(34px,8.8vw,46px); line-height:1.12; letter-spacing:-1.3px; }
+  .hero-copy>p { font-size:15px; }
+  .hero-art { min-height:210px; width:100%; }
+  .art-card { width:min(290px,85%); padding:22px 26px; }
+  .art-card b { font-size:16px; }
+  .art-orbit { width:230px; height:230px; }
+  .hero-actions { gap:10px; }
+  .hero-actions .button { min-height:42px; }
+  .development-note { max-width:100%; }
+
+  .page-hero { padding:42px 22px; }
+  .page-hero h1 { font-size:clamp(30px,8vw,42px); overflow-wrap:anywhere; }
+  .page-hero p { font-size:14px; }
+  .page-content { width:100%; padding:34px 20px 48px; }
+  .page-content h2, .section h2 { font-size:clamp(25px,7vw,32px); line-height:1.2; }
+  .page-card-grid, .card-grid { grid-template-columns:minmax(0,1fr); gap:14px; }
+  .page-card .card-body, .card-body { padding:16px; }
+  .course-cover { min-height:90px; height:auto; padding:18px; }
+  .contact-layout, .about-grid, .contact, .contact-inner { grid-template-columns:minmax(0,1fr); gap:20px; }
+  .contact-box { padding:16px; }
+  .contact-box p { flex-wrap:wrap; overflow-wrap:anywhere; }
+  .feature-row { flex-wrap:wrap; padding:17px; }
+  .feature-row .button { margin-left:0; }
+  .offer-section, .offer-inner { align-items:flex-start; flex-direction:column; }
+  .notice { flex-direction:column; gap:8px; }
+  .page-cta { padding:18px; }
+  .page-footer {
+    width:100%; margin-top:auto; padding:20px;
+    display:flex; flex-direction:column; align-items:flex-start;
+    gap:10px; font-size:11px;
+  }
+  .page-footer .footer-links, .page-footer .footer-socials { flex-wrap:wrap; gap:12px; }
+  .whatsapp-float { right:13px; bottom:13px; width:44px; height:44px; }
+}
+
+@media (max-width:380px) {
+  .site-header { padding-left:10px; padding-right:10px; gap:5px; }
+  .brand img { max-width:40vw; }
+  .site-header .button-small { padding:7px 8px; font-size:10px; }
+  .hero, .page-hero { padding-left:17px; padding-right:17px; }
+  .page-content { padding-left:16px; padding-right:16px; }
+}
+
+/* Tables and dashboard content should scroll inside their own region,
+   never force the entire page wider than the screen. */
+.table-wrap, .table-responsive, .table-container, .overflow-x-auto {
+  max-width:100%; overflow-x:auto; -webkit-overflow-scrolling:touch;
+}
+@media (max-width:760px) {
+  .dashboard, .admin, .container, main {
+    max-width:100%; min-width:0;
+  }
+  .dashboard, .admin, .container { margin-left:auto; margin-right:auto; }
+  .dash-header, .top, .toolbar, .actions-row {
+    flex-wrap:wrap; gap:12px;
+  }
+  input, select, textarea { min-width:0; }
+}
