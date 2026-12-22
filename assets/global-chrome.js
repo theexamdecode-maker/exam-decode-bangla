@@ -7,7 +7,7 @@
   const studentPages = ['/student.html','/course-player.html','/payments.html'];
   const isAdmin = adminPages.includes(path), isStudent = studentPages.includes(path);
   const logo='/assets/exam-decode-logo.png';
-  const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&','<':'<','>':'>','"':'"',"'":'''}[c]));
   const token=sessionStorage.getItem('edb_token');
   if(!document.querySelector('img[src*="exam-decode-logo"]') && !isAdmin && !isStudent){const brand=document.createElement('a');brand.className='edb-global-brand';brand.href='/';brand.innerHTML=`<img src="${logo}" alt="Exam Decode Bangla">`;document.body.prepend(brand);}
 
@@ -21,7 +21,7 @@
       <details class="edb-nav-group" ${path.includes('admin-students')?'open':''}><summary><span>♙</span> Students & Enrolments <i>⌄</i></summary><div class="edb-subnav"><a href="/admin-students.html">Student Management</a><a href="/admin-students.html#enrolments">Enrolments</a></div></details>
       <details class="edb-nav-group" ${path.includes('admin-payments')?'open':''}><summary><span>₹</span> Payments <i>⌄</i></summary><div class="edb-subnav"><a href="/admin-payments.html">Payment Requests</a></div></details>
       <details class="edb-nav-group" ${path.includes('admin-mock')?'open':''}><summary><span>✎</span> Mock Tests <i>⌄</i></summary><div class="edb-subnav"><a href="/admin-mock-tests.html">Test Series</a><a href="/admin-mock-test-editor.html">Question Editor</a></div></details>
-      <details class="edb-nav-group" ${path.includes('admin-staff')?'open':''}><summary><span>♧</span> Staff <i>⌄</i></summary><div class="edb-subnav"><a href="/admin-staff.html">Staff Management</a></div></details>
+      <details class="edb-nav-group" ${path.includes('admin-staff')?'open':''}><summary><span>♧</span> Staff <i>⌄</i></summary><div class="edb-subnav"><a href="/admin-staff.html">Staff Management</a><a href="/admin.html#create-user" data-admin-action="create-user">Create User</a><a href="/admin.html#create-teacher" data-admin-action="create-teacher">Create Teacher</a></div></details>
       <a class="edb-nav-link" href="/developer.html" data-super-only="1"><span>⚙</span>Developer Panel</a>
       <a class="edb-nav-link" href="/" ><span>↗</span>View Website</a>`:`
       <details class="edb-nav-group" open><summary><span>▣</span> My Learning <i>⌄</i></summary><div class="edb-subnav"><a href="/student.html#my-courses">My Courses</a><a href="/student.html#my-courses">Video Classes</a><a href="/student.html#available-courses">Browse Courses</a></div></details>
@@ -30,6 +30,21 @@
     document.body.prepend(nav);
 
     if(isAdmin){
+      nav.addEventListener('click', (e) => {
+        const trigger = e.target.closest('[data-admin-action]');
+        if (!trigger) return;
+        const action = trigger.getAttribute('data-admin-action');
+        if (path === '/admin.html') {
+          e.preventDefault();
+          const targetHash = action === 'create-teacher' ? '#create-teacher' : '#create-user';
+          if (location.hash !== targetHash) {
+            location.hash = targetHash;
+          } else {
+            window.dispatchEvent(new HashChangeEvent('hashchange'));
+          }
+        }
+      });
+
       fetch('/api/me',{headers:{Authorization:'Bearer '+token}}).then(r=>r.ok?r.json():null).then(d=>{if(!d||d.user?.role!=='super_admin')nav.querySelectorAll('[data-super-only]').forEach(a=>a.remove());}).catch(()=>nav.querySelectorAll('[data-super-only]').forEach(a=>a.remove()));
     }
     if(isStudent){
@@ -51,21 +66,21 @@
 
   const ticker=document.createElement('div');ticker.className='edb-live-ticker';ticker.setAttribute('aria-label','Website announcements');
   ticker.innerHTML='<span class="edb-ticker-label">ANNOUNCEMENT</span><div class="edb-ticker-window"><div class="edb-ticker-track"><span>Welcome to Exam Decode Bangla — Learn. Practice. Succeed.</span></div></div>';
-const isHomePage = path === '/' || path === '/index.html';
+  const isHomePage = path === '/' || path === '/index.html';
 
-if (isHomePage) {
-  const menuBar = document.querySelector('.site-header') ||
-                  document.querySelector('header');
+  if (isHomePage) {
+    const menuBar = document.querySelector('.site-header') ||
+                    document.querySelector('header');
 
-  if (menuBar) {
-    menuBar.insertAdjacentElement('afterend', ticker);
+    if (menuBar) {
+      menuBar.insertAdjacentElement('afterend', ticker);
+    } else {
+      document.body.prepend(ticker);
+    }
   } else {
-    document.body.prepend(ticker);
+    document.body.appendChild(ticker);
   }
-} else {
-  document.body.appendChild(ticker);
-}
-  
+
   const footer=document.createElement('footer');footer.className='edb-fixed-footer';footer.innerHTML='<span>© Exam Decode Bangla</span><span>Learn. Practice. Succeed.</span><a href="/contact.html">Contact Support</a>';
   if(isAdmin||isStudent)document.body.appendChild(footer);
   const chat=document.createElement('a');chat.className='edb-public-chat';chat.href='/contact.html';chat.innerHTML='<span>☏</span> Public Chat';chat.setAttribute('aria-label','Public Chat and Support');document.body.appendChild(chat);
