@@ -15,23 +15,8 @@
     .welcome h2 { margin:0 0 7px; font-size:clamp(20px,2vw,25px); }
     .welcome p { margin:0; color:#68788b; }
     .grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:14px; margin-top:17px; }
-    .card {
-      display:block;
-      background:white;
-      padding:19px 20px;
-      border-radius:12px;
-      border:1px solid #e5edf5;
-      min-height:150px;
-      text-decoration:none;
-      color:inherit;
-      transition:transform .2s ease, box-shadow .2s ease, border-color .2s ease;
-      cursor:pointer;
-    }
-    .card:hover {
-      transform:translateY(-4px);
-      box-shadow:0 8px 22px rgba(23,54,93,.12);
-      border-color:#168bd2;
-    }
+    .card { display:block; background:white; padding:19px 20px; border-radius:12px; border:1px solid #e5edf5; min-height:150px; text-decoration:none; color:inherit; transition:transform .2s ease, box-shadow .2s ease, border-color .2s ease; cursor:pointer; }
+    .card:hover { transform:translateY(-4px); box-shadow:0 8px 22px rgba(23,54,93,.12); border-color:#168bd2; }
     .card h3 { font-size:16px; margin:0 0 9px; }
     .card p { color:#667085; font-size:13px; line-height:1.55; margin:0; }
     .card-action { display:inline-block; color:#168bd2; font-weight:700; font-size:13px; margin-top:13px; padding:0; border:0; background:transparent; box-shadow:none; border-radius:0; }
@@ -41,21 +26,29 @@
     button { background:#17365d; color:white; border:0; padding:11px 18px; border-radius:7px; cursor:pointer; }
     #message { padding:20px; }
   </style>
-<style id="edb-responsive-safety">
-/* EDB RESPONSIVE SAFETY */
-*,*::before,*::after{box-sizing:border-box}
-html,body{width:100%;max-width:100%;min-width:320px;overflow-x:hidden}
-img,video,iframe{max-width:100%;height:auto}
-button,input,select,textarea{max-width:100%;min-width:0}
-@media(max-width:760px){
-  body{font-size:14px}
-  header,.top,.dash-header{flex-wrap:wrap;gap:10px}
-  main,.container,.admin,.dashboard,.wrap{width:100%;max-width:100%;margin-left:auto;margin-right:auto;padding-left:14px;padding-right:14px}
-  .grid{grid-template-columns:minmax(0,1fr)!important}
-  table{display:block;max-width:100%;overflow-x:auto}
-  .panel,.card,.auth-card{max-width:100%;padding:18px}
-}
-</style>  <link rel="stylesheet" href="/assets/global-chrome.css">
+  <style id="edb-responsive-safety">
+    /* EDB RESPONSIVE SAFETY */
+    *,*::before,*::after{box-sizing:border-box}
+    html,body{width:100%;max-width:100%;min-width:320px;overflow-x:hidden}
+    img,video,iframe{max-width:100%;height:auto}
+    button,input,select,textarea{max-width:100%;min-width:0}
+    @media(max-width:760px){body{font-size:14px} header,.top,.dash-header{flex-wrap:wrap;gap:10px} main,.container,.admin,.dashboard,.wrap{width:100%;max-width:100%;margin-left:auto;margin-right:auto;padding-left:14px;padding-right:14px} .grid{grid-template-columns:minmax(0,1fr)!important} table{display:block;max-width:100%;overflow-x:auto} .panel,.card,.auth-card{max-width:100%;padding:18px} }
+
+    /* Hide announcements/notices on Admin Dashboard */
+    .announcement,
+    .announcements,
+    .announcement-bar,
+    .notice-bar,
+    .site-notice,
+    .global-notice,
+    .ticker,
+    [data-announcement],
+    [id*="announcement"],
+    [class*="announcement"] {
+      display: none !important;
+    }
+  </style>
+  <link rel="stylesheet" href="/assets/global-chrome.css">
 </head>
 <body>
   <main class="admin">
@@ -63,59 +56,49 @@ button,input,select,textarea{max-width:100%;min-width:0}
       <h1>Admin Dashboard</h1>
       <button id="logoutBtn">Logout</button>
     </header>
-
     <div id="message">Checking administrator access...</div>
 
-  <section id="adminContent" hidden>
-  <section class="welcome">
-    <h2 id="adminWelcome">Welcome</h2>
-  </section>
-</section>
+    <section id="adminContent" hidden>
+      <section class="welcome">
+        <h2 id="adminWelcome">Welcome</h2>
+      </section>
 
       <section class="grid">
-
         <a class="card" href="/admin-courses.html">
           <h3>Course Management</h3>
           <p>Create, edit and publish courses.</p>
           <div class="card-action">Manage Courses →</div>
         </a>
-
         <a class="card" href="/admin-video-courses.html">
           <h3>Video Course Management</h3>
           <p>Create modules and manage YouTube or Google Drive video lessons for enrolled students.</p>
           <div class="card-action">Manage Video Classes →</div>
         </a>
-
         <a class="card" href="/admin-students.html">
           <h3>Student Management</h3>
           <p>View and manage student accounts.</p>
           <div class="card-action">Manage Students →</div>
         </a>
-
         <a class="card" href="/admin-enrollments.html">
           <h3>Enrollments</h3>
           <p>Review and manage course enrollments.</p>
           <div class="card-action">View Enrollments →</div>
         </a>
-
         <a class="card" href="/admin-payments.html">
           <h3>Payment Requests</h3>
           <p>Review student payment submissions.</p>
           <div class="card-action">Review Payments →</div>
         </a>
-
         <a class="card" href="/admin-mock-tests.html">
           <h3>Mock Tests</h3>
           <p>Create and manage mock tests.</p>
           <div class="card-action">Manage Mock Tests →</div>
         </a>
-
         <a class="card" href="/admin-staff.html">
           <h3>Staff Management</h3>
           <p>Manage staff accounts and permissions.</p>
           <div class="card-action">Manage Staff →</div>
         </a>
-
       </section>
     </section>
   </main>
@@ -136,35 +119,31 @@ button,input,select,textarea{max-width:100%;min-width:0}
       })
       .then(data => {
         const role = data.user.role;
-
         if (!["super_admin", "admin"].includes(role)) {
-          message.textContent =
-            "Access denied. Administrator permission required.";
+          message.textContent = "Access denied. Administrator permission required.";
           return;
         }
-
-        document.getElementById("adminWelcome").textContent =
-          "Welcome, " + data.user.name;
+        document.getElementById("adminWelcome").textContent = "Welcome, " + data.user.name;
 
         if (role === "super_admin") {
-  const grid = document.querySelector("#adminContent .grid");
-  const card = document.createElement("a");
-  card.className = "card";
-  card.href = "/developer.html";
-  card.innerHTML = "<h3>Developer Panel</h3><p>Manage website notices, homepage announcements and version number.</p><div class='card-action'>Open Developer Panel →</div>";
-  grid.appendChild(card);
-}
+          const grid = document.querySelector("#adminContent .grid");
+          if (grid) {
+            const card = document.createElement("a");
+            card.className = "card";
+            card.href = "/developer.html";
+            card.innerHTML = "<h3>Developer Panel</h3><p>Manage website notices and version number.</p><div class='card-action'>Open Developer Panel →</div>";
+            grid.appendChild(card);
+          }
+        }
 
         message.hidden = true;
         document.getElementById("adminContent").hidden = false;
       })
-      .catch(() => {
-        message.textContent =
-          "Unable to verify your account. Please login again.";
+      .catch(err => {
+        console.error("Admin check error:", err);
+        message.textContent = "Unable to verify your account. Please login again.";
         sessionStorage.removeItem("edb_token");
-        setTimeout(() => {
-          window.location.href = "/login.html";
-        }, 1500);
+        setTimeout(() => { window.location.href = "/login.html"; }, 1500);
       });
     }
 
