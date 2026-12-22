@@ -20,8 +20,12 @@ button:disabled{opacity:.6;cursor:not-allowed}
 .cancel-btn{background:#64748b}
 .back{text-decoration:none;color:#168bd2}
 #message{margin-top:15px;font-weight:600}
-.course-item{padding:18px 0;border-bottom:1px solid #e5edf5}
+.course-item{padding:14px 0;border-bottom:1px solid #e5edf5;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.course-item:last-child{border-bottom:0}
+.course-title{margin:0;color:#17365d;font-size:17px}
+.course-status{font-size:13px;font-weight:600;color:#64748b;margin-top:4px}
 .course-actions{display:flex;gap:8px;flex-wrap:wrap}
+.course-actions button{margin:0}
 .hint{font-size:13px;color:#64748b;line-height:1.5;margin:7px 0}
 .qr-preview-wrap{margin-top:12px;display:none}
 .qr-preview{width:190px;height:190px;object-fit:contain;background:#fff;border:1px solid #d5e0eb;border-radius:8px;padding:8px}
@@ -51,7 +55,7 @@ button,input,select,textarea{max-width:100%;min-width:0}
 <a class="back" href="/admin.html">← Back to Dashboard</a>
 </div>
 
-<section class="panel">
+<section class="panel" id="editorPanel">
 <h2 id="formHeading">Create New Course</h2>
 
 <form id="courseForm">
@@ -206,7 +210,7 @@ function startEdit(course) {
     cancelButton.hidden = false;
     message.textContent = "Editing: " + course.name;
     message.style.color = "#168bd2";
-    window.scrollTo({top: 0, behavior: "smooth"});
+    document.getElementById("editorPanel").scrollIntoView({behavior: "smooth"});
 }
 
 async function loadCourses() {
@@ -225,22 +229,21 @@ async function loadCourses() {
             return;
         }
 
+        // All Courses: শুধু তৈরি হওয়া কোর্সের নাম ও স্ট্যাটাস (বাকি ডিটেইলস ও এডিট/ডিলিট ফর্মে)
         result.courses.forEach(course => {
             const item = document.createElement("div");
             item.className = "course-item";
+
+            const info = document.createElement("div");
             const title = document.createElement("h3");
-            title.textContent = course.name;
-            const fee = document.createElement("p");
-            fee.textContent = "Fee: ₹" + course.fee;
-            const status = document.createElement("p");
-            status.textContent = "Status: " + course.status;
-            const qrStatus = document.createElement("p");
-            qrStatus.textContent = Number(course.fee) === 0
-                ? "Payment: Free course – no QR required"
-                : (course.qr_image_url ? "Payment QR: Added" : "Payment QR: Missing");
-            qrStatus.style.color = Number(course.fee) === 0 || course.qr_image_url ? "#16834a" : "#c0392b";
-            const description = document.createElement("p");
-            description.textContent = course.description || "No description.";
+            title.className = "course-title";
+            title.textContent = course.name || "Untitled Course";
+
+            const status = document.createElement("div");
+            status.className = "course-status";
+            status.textContent = "Status: " + (course.status || "draft");
+            info.append(title, status);
+
             const actions = document.createElement("div");
             actions.className = "course-actions";
 
@@ -273,7 +276,8 @@ async function loadCourses() {
                 }
             });
             actions.appendChild(deleteButton);
-            item.append(title, fee, status, qrStatus, description, actions);
+
+            item.append(info, actions);
             courseList.appendChild(item);
         });
     } catch (error) {
