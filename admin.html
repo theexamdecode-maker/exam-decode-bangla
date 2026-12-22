@@ -11,6 +11,7 @@
     .admin>header { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:15px; padding:17px 22px; background:#fff; border:1px solid #e7edf4; border-radius:13px; }
     h1,h2,h3 { color:#17365d; }
     .admin>header h1 { margin:0; font-size:clamp(23px,2.5vw,30px); letter-spacing:-.5px; }
+    .header-actions { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
 
     .kpi-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:14px; margin-top:16px; }
     .kpi-card { background:#fff; border:1px solid #e5edf5; border-radius:12px; padding:20px; box-shadow:0 2px 8px rgba(23,54,93,.04); }
@@ -32,8 +33,25 @@
     .static-row span { color:#667085; }
     .static-row strong { color:#17365d; }
 
-    button { background:#17365d; color:white; border:0; padding:11px 18px; border-radius:7px; cursor:pointer; }
+    button { background:#17365d; color:white; border:0; padding:11px 18px; border-radius:7px; cursor:pointer; font-weight:600; }
+    button.secondary { background:#168bd2; }
+    button.ghost { background:#eef3f8; color:#17365d; }
+    button:disabled { opacity:.6; cursor:not-allowed; }
     #message { padding:20px; }
+
+    /* Create Teacher Modal */
+    .modal-backdrop[hidden] { display:none; }
+    .modal-backdrop { position:fixed; inset:0; background:rgba(15,23,42,.5); display:flex; align-items:center; justify-content:center; padding:16px; z-index:999; }
+    .modal { width:100%; max-width:470px; background:#fff; border-radius:14px; border:1px solid #e5edf5; padding:22px; box-shadow:0 18px 40px rgba(15,23,42,.2); }
+    .modal-head { display:flex; justify-content:space-between; align-items:center; margin-bottom:14px; }
+    .modal-head h3 { margin:0; font-size:18px; }
+    .field { margin-bottom:13px; }
+    .field label { display:block; font-size:13px; font-weight:600; color:#17365d; margin-bottom:5px; }
+    .field input, .field select { width:100%; padding:10px 12px; border:1px solid #cfdbe7; border-radius:8px; font-size:14px; background:#fff; }
+    .modal-status { font-size:13px; margin-bottom:12px; min-height:18px; }
+    .modal-status.ok { color:#0f766e; }
+    .modal-status.err { color:#b91c1c; }
+    .modal-actions { display:flex; justify-content:flex-end; gap:10px; margin-top:8px; }
 
     @media(max-width:1050px){ .kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr));} .analytics-grid{grid-template-columns:1fr;} }
     @media(max-width:650px){ .admin{padding:8px 0 18px}.admin>header{padding:14px}.kpi-grid{grid-template-columns:1fr;} }
@@ -52,7 +70,10 @@
   <main class="admin">
     <header>
       <h1>Admin Dashboard</h1>
-      <button id="logoutBtn">Logout</button>
+      <div class="header-actions">
+        <button class="secondary" id="openCreateTeacherBtn" hidden>+ Create Teacher</button>
+        <button id="logoutBtn">Logout</button>
+      </div>
     </header>
     <div id="message">Checking administrator access...</div>
 
@@ -109,11 +130,52 @@
     </section>
   </main>
 
+  <!-- Create Teacher Modal -->
+  <div class="modal-backdrop" id="createTeacherModal" hidden role="dialog" aria-modal="true" aria-labelledby="createTeacherTitle">
+    <div class="modal">
+      <div class="modal-head">
+        <h3 id="createTeacherTitle">Create Teacher Account</h3>
+        <button type="button" class="ghost" id="closeCreateTeacherBtn" style="padding:6px 11px;">✕</button>
+      </div>
+      <form id="createTeacherForm">
+        <div class="field">
+          <label for="teacherName">Teacher Name</label>
+          <input id="teacherName" name="name" type="text" required placeholder="Enter teacher full name">
+        </div>
+        <div class="field">
+          <label for="teacherEmail">Email</label>
+          <input id="teacherEmail" name="email" type="email" required placeholder="teacher@example.com">
+        </div>
+        <div class="field">
+          <label for="teacherPassword">Password</label>
+          <input id="teacherPassword" name="password" type="password" minlength="6" required placeholder="Minimum 6 characters">
+        </div>
+        <div class="field">
+          <label for="teacherSubject">Subject / Department</label>
+          <input id="teacherSubject" name="subject" type="text" placeholder="e.g. General Studies, Mathematics">
+        </div>
+        <div class="field">
+          <label for="teacherRole">Role</label>
+          <select id="teacherRole" name="role">
+            <option value="teacher" selected>teacher</option>
+            <option value="staff">staff</option>
+            <option value="admin">admin</option>
+          </select>
+        </div>
+        <div class="modal-status" id="createTeacherStatus"></div>
+        <div class="modal-actions">
+          <button type="button" class="ghost" id="cancelCreateTeacherBtn">Cancel</button>
+          <button type="submit" class="secondary" id="submitCreateTeacherBtn">Create Teacher</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <script>
     const token = sessionStorage.getItem("edb_token");
     const message = document.getElementById("message");
+    let currentRole = null;
 
-    // Static fallback series (API থেকে ডেটা এলে আপডেট হবে)
     const staticSeries = [
       { label: "Mon", reg: 12, earn: 1800 },
       { label: "Tue", reg: 19, earn: 2600 },
@@ -206,6 +268,93 @@
       }
     }
 
+    // Create Teacher Modal controls
+    const modal = document.getElementById("createTeacherModal");
+    const openBtn = document.getElementById("openCreateTeacherBtn");
+    const closeBtn = document.getElementById("closeCreateTeacherBtn");
+    const cancelBtn = document.getElementById("cancelCreateTeacherBtn");
+    const form = document.getElementById("createTeacherForm");
+    const statusEl = document.getElementById("createTeacherStatus");
+    const submitBtn = document.getElementById("submitCreateTeacherBtn");
+
+    function openModal() {
+      statusEl.textContent = "";
+      statusEl.className = "modal-status";
+      form.reset();
+      document.getElementById("teacherRole").value = "teacher";
+      const roleSelect = document.getElementById("teacherRole");
+      if (currentRole === "super_admin" && !roleSelect.querySelector('option[value="super_admin"]')) {
+        const opt = document.createElement("option");
+        opt.value = "super_admin";
+        opt.textContent = "super_admin";
+        roleSelect.appendChild(opt);
+      }
+      modal.hidden = false;
+    }
+
+    function closeModal() {
+      modal.hidden = true;
+    }
+
+    openBtn.addEventListener("click", openModal);
+    closeBtn.addEventListener("click", closeModal);
+    cancelBtn.addEventListener("click", closeModal);
+    modal.addEventListener("click", (e) => { if (e.target === modal) closeModal(); });
+
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (!token) return;
+
+      const payload = {
+        name: document.getElementById("teacherName").value.trim(),
+        email: document.getElementById("teacherEmail").value.trim(),
+        password: document.getElementById("teacherPassword").value,
+        subject: document.getElementById("teacherSubject").value.trim(),
+        role: document.getElementById("teacherRole").value
+      };
+
+      submitBtn.disabled = true;
+      statusEl.textContent = "Creating teacher account...";
+      statusEl.className = "modal-status";
+
+      const endpoints = ["/api/admin/teachers", "/api/admin/users", "/api/users"];
+      let created = false;
+      let lastError = "Failed to create teacher account.";
+
+      for (const url of endpoints) {
+        try {
+          const res = await fetch(url, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "Authorization": "Bearer " + token
+            },
+            body: JSON.stringify(payload)
+          });
+          const data = await res.json().catch(() => ({}));
+          if (res.ok) {
+            created = true;
+            statusEl.textContent = data.message || "Teacher account created successfully.";
+            statusEl.className = "modal-status ok";
+            form.reset();
+            document.getElementById("teacherRole").value = "teacher";
+            loadStats(token);
+            break;
+          }
+          lastError = data.error || data.message || lastError;
+          if (res.status !== 404) break;
+        } catch (_) {
+          lastError = "Network error while creating teacher account.";
+        }
+      }
+
+      if (!created) {
+        statusEl.textContent = lastError;
+        statusEl.className = "modal-status err";
+      }
+      submitBtn.disabled = false;
+    });
+
     renderChart(staticSeries);
     updateClock();
     setInterval(updateClock, 1000);
@@ -223,8 +372,10 @@
             message.textContent = "Access denied. Administrator permission required.";
             return;
           }
+          currentRole = role;
           document.getElementById("loggedName").textContent = name;
           document.getElementById("loggedRole").textContent = "Role: " + role;
+          openBtn.hidden = false;
           message.hidden = true;
           document.getElementById("adminContent").hidden = false;
           loadStats(token);
