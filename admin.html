@@ -11,9 +11,19 @@
     .admin>header { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:15px; padding:17px 22px; background:#fff; border:1px solid #e7edf4; border-radius:13px; }
     h1,h2,h3 { color:#17365d; }
     .admin>header h1 { margin:0; font-size:clamp(23px,2.5vw,30px); letter-spacing:-.5px; }
-    .welcome { margin-top:16px; padding:22px 26px; border-radius:13px; background:linear-gradient(110deg,#e8f5fd,#fff); border:1px solid #e2edf5; }
-    .welcome h2 { margin:0 0 7px; font-size:clamp(20px,2vw,25px); }
-    .welcome p { margin:0; color:#68788b; }
+    .welcome { margin-top:16px; padding:22px 26px; border-radius:13px; background:linear-gradient(110deg,#e8f5fd,#fff); border:1px solid #e2edf5; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:14px; }
+    .welcome h2 { margin:0 0 6px; font-size:clamp(20px,2vw,25px); }
+    .welcome p { margin:0; color:#68788b; font-size:14px; }
+    .session-meta { display:flex; flex-wrap:wrap; gap:10px; align-items:center; }
+    .meta-pill { background:#fff; border:1px solid #dce8f3; color:#17365d; padding:8px 14px; border-radius:999px; font-size:13px; font-weight:600; }
+
+    /* Dashboard Home KPI Strip */
+    .kpi-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:14px; margin-top:16px; }
+    .kpi-card { background:#fff; border:1px solid #e5edf5; border-radius:12px; padding:18px 20px; box-shadow:0 2px 8px rgba(23,54,93,.04); }
+    .kpi-label { font-size:12px; text-transform:uppercase; letter-spacing:.04em; color:#68788b; font-weight:700; margin-bottom:8px; }
+    .kpi-value { font-size:24px; font-weight:800; color:#17365d; line-height:1.2; }
+    .kpi-sub { font-size:12px; color:#667085; margin-top:6px; }
+
     .grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:14px; margin-top:17px; }
     .card { display:block; background:white; padding:19px 20px; border-radius:12px; border:1px solid #e5edf5; min-height:150px; text-decoration:none; color:inherit; transition:transform .2s ease, box-shadow .2s ease, border-color .2s ease; cursor:pointer; }
     .card:hover { transform:translateY(-4px); box-shadow:0 8px 22px rgba(23,54,93,.12); border-color:#168bd2; }
@@ -21,8 +31,8 @@
     .card p { color:#667085; font-size:13px; line-height:1.55; margin:0; }
     .card-action { display:inline-block; color:#168bd2; font-weight:700; font-size:13px; margin-top:13px; padding:0; border:0; background:transparent; box-shadow:none; border-radius:0; }
     .card:hover .card-action { color:#125a91; text-decoration:underline; }
-    @media(max-width:1050px){ .grid{grid-template-columns:repeat(2,minmax(0,1fr));} }
-    @media(max-width:650px){ .admin{padding:8px 0 18px}.admin>header{padding:14px}.grid{grid-template-columns:1fr}.card{min-height:0}.welcome{padding:18px} }
+    @media(max-width:1050px){ .grid{grid-template-columns:repeat(2,minmax(0,1fr));} .kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr));} }
+    @media(max-width:650px){ .admin{padding:8px 0 18px}.admin>header{padding:14px}.grid,.kpi-grid{grid-template-columns:1fr}.card{min-height:0}.welcome{padding:18px} }
     button { background:#17365d; color:white; border:0; padding:11px 18px; border-radius:7px; cursor:pointer; }
     #message { padding:20px; }
   </style>
@@ -32,21 +42,7 @@
     html,body{width:100%;max-width:100%;min-width:320px;overflow-x:hidden}
     img,video,iframe{max-width:100%;height:auto}
     button,input,select,textarea{max-width:100%;min-width:0}
-    @media(max-width:760px){body{font-size:14px} header,.top,.dash-header{flex-wrap:wrap;gap:10px} main,.container,.admin,.dashboard,.wrap{width:100%;max-width:100%;margin-left:auto;margin-right:auto;padding-left:14px;padding-right:14px} .grid{grid-template-columns:minmax(0,1fr)!important} table{display:block;max-width:100%;overflow-x:auto} .panel,.card,.auth-card{max-width:100%;padding:18px} }
-
-    /* Hide announcements/notices on Admin Dashboard */
-    .announcement,
-    .announcements,
-    .announcement-bar,
-    .notice-bar,
-    .site-notice,
-    .global-notice,
-    .ticker,
-    [data-announcement],
-    [id*="announcement"],
-    [class*="announcement"] {
-      display: none !important;
-    }
+    @media(max-width:760px){body{font-size:14px} header,.top,.dash-header{flex-wrap:wrap;gap:10px} main,.container,.admin,.dashboard,.wrap{width:100%;max-width:100%;margin-left:auto;margin-right:auto;padding-left:14px;padding-right:14px} .grid,.kpi-grid{grid-template-columns:minmax(0,1fr)!important} table{display:block;max-width:100%;overflow-x:auto} .panel,.card,.auth-card{max-width:100%;padding:18px} }
   </style>
   <link rel="stylesheet" href="/assets/global-chrome.css">
 </head>
@@ -60,7 +56,38 @@
 
     <section id="adminContent" hidden>
       <section class="welcome">
-        <h2 id="adminWelcome">Welcome</h2>
+        <div>
+          <h2 id="adminWelcome">Welcome</h2>
+          <p id="adminRoleText">Logged in administrator overview</p>
+        </div>
+        <div class="session-meta">
+          <span class="meta-pill" id="liveDate">Date: --</span>
+          <span class="meta-pill" id="liveTime">Time: --</span>
+          <span class="meta-pill" id="loginNameBadge">User: --</span>
+        </div>
+      </section>
+
+      <section class="kpi-grid" aria-label="Dashboard Home Summary">
+        <div class="kpi-card">
+          <div class="kpi-label">New Registrations</div>
+          <div class="kpi-value" id="newRegistrations">—</div>
+          <div class="kpi-sub" id="regSubtext">Today / recent signups</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Earning Status</div>
+          <div class="kpi-value" id="earningStatus">—</div>
+          <div class="kpi-sub" id="earningSubtext">Approved payments summary</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Date & Time</div>
+          <div class="kpi-value" id="kpiTime">--:--:--</div>
+          <div class="kpi-sub" id="kpiDate">---</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Logged-in Account</div>
+          <div class="kpi-value" id="kpiUserName" style="font-size:19px;">—</div>
+          <div class="kpi-sub" id="kpiUserRole">Role: —</div>
+        </div>
       </section>
 
       <section class="grid">
@@ -107,6 +134,84 @@
     const token = sessionStorage.getItem("edb_token");
     const message = document.getElementById("message");
 
+    function updateClock() {
+      const now = new Date();
+      const dateStr = now.toLocaleDateString("en-IN", {
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+        weekday: "short"
+      });
+      const timeStr = now.toLocaleTimeString("en-IN", {
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit",
+        hour12: true
+      });
+
+      document.getElementById("liveDate").textContent = "Date: " + dateStr;
+      document.getElementById("liveTime").textContent = "Time: " + timeStr;
+      document.getElementById("kpiDate").textContent = dateStr;
+      document.getElementById("kpiTime").textContent = timeStr;
+    }
+
+    function formatCurrency(amount) {
+      const num = Number(amount);
+      if (!Number.isFinite(num)) return "₹0";
+      return new Intl.NumberFormat("en-IN", {
+        style: "currency",
+        currency: "INR",
+        maximumFractionDigits: 0
+      }).format(num);
+    }
+
+    async function loadDashboardStats(authToken) {
+      const endpoints = ["/api/admin/overview", "/api/admin/stats", "/api/admin/dashboard"];
+      for (const url of endpoints) {
+        try {
+          const res = await fetch(url, {
+            headers: { "Authorization": "Bearer " + authToken }
+          });
+          if (!res.ok) continue;
+          const stats = await res.json();
+
+          const regCount =
+            stats.newRegistrations ??
+            stats.new_registrations ??
+            stats.registrationsToday ??
+            stats.today_registrations ??
+            stats.totalStudents ??
+            stats.students_count;
+
+          const earnings =
+            stats.totalEarnings ??
+            stats.total_earnings ??
+            stats.earnings ??
+            stats.revenue ??
+            stats.approvedAmount;
+
+          if (regCount !== undefined) {
+            document.getElementById("newRegistrations").textContent = String(regCount);
+          }
+          if (stats.registrationNote || stats.registrations_note) {
+            document.getElementById("regSubtext").textContent = stats.registrationNote || stats.registrations_note;
+          }
+          if (earnings !== undefined) {
+            document.getElementById("earningStatus").textContent = formatCurrency(earnings);
+          }
+          if (stats.earningStatus || stats.earning_status) {
+            document.getElementById("earningSubtext").textContent = "Status: " + (stats.earningStatus || stats.earning_status);
+          }
+          return;
+        } catch (_) {
+          // Ignore optional stats endpoint errors so auth session is never dropped
+        }
+      }
+    }
+
+    updateClock();
+    setInterval(updateClock, 1000);
+
     if (!token) {
       window.location.href = "/login.html";
     } else {
@@ -118,26 +223,35 @@
         return response.json();
       })
       .then(data => {
-        const role = data.user.role;
+        const user = data.user || {};
+        const role = user.role;
+        const name = user.name || "Admin";
+
         if (!["super_admin", "admin"].includes(role)) {
           message.textContent = "Access denied. Administrator permission required.";
           return;
         }
-        document.getElementById("adminWelcome").textContent = "Welcome, " + data.user.name;
+
+        document.getElementById("adminWelcome").textContent = "Welcome, " + name;
+        document.getElementById("adminRoleText").textContent = "Signed in as " + name + " (" + role + ")";
+        document.getElementById("loginNameBadge").textContent = "Login: " + name;
+        document.getElementById("kpiUserName").textContent = name;
+        document.getElementById("kpiUserRole").textContent = "Role: " + role;
 
         if (role === "super_admin") {
           const grid = document.querySelector("#adminContent .grid");
-          if (grid) {
+          if (grid && !grid.querySelector('a[href="/developer.html"]')) {
             const card = document.createElement("a");
             card.className = "card";
             card.href = "/developer.html";
-            card.innerHTML = "<h3>Developer Panel</h3><p>Manage website notices and version number.</p><div class='card-action'>Open Developer Panel →</div>";
+            card.innerHTML = "<h3>Developer Panel</h3><p>Manage website notices, homepage announcements and version number.</p><div class='card-action'>Open Developer Panel →</div>";
             grid.appendChild(card);
           }
         }
 
         message.hidden = true;
         document.getElementById("adminContent").hidden = false;
+        loadDashboardStats(token);
       })
       .catch(err => {
         console.error("Admin check error:", err);
