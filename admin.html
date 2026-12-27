@@ -14,33 +14,30 @@
       --card: #ffffff;
       --border: #e5edf5;
       --muted: #667085;
-      --shadow: 0 2px 8px rgba(23, 54, 93, 0.04);
     }
 
     *, *::before, *::after { box-sizing: border-box; }
-    html, body { width: 100%; max-width: 100%; min-width: 320px; overflow-x: hidden; background: var(--bg); }
-    img, video, iframe { max-width: 100%; height: auto; }
-    button, input, select, textarea { max-width: 100%; min-width: 0; }
+    html, body { margin: 0; width: 100%; overflow-x: hidden; background: var(--bg); }
+    h1, h3 { margin: 0; color: var(--navy); }
 
-    h1, h2, h3 { color: var(--navy); }
-    button { background: var(--navy); color: #fff; border: 0; padding: 11px 18px; border-radius: 7px; cursor: pointer; font-weight: 600; }
+    button { background: var(--navy); color: #fff; border: 0; padding: 10px 16px; border-radius: 7px; cursor: pointer; font-weight: 600; }
     button.secondary { background: var(--blue); }
     button.ghost { background: #eef3f8; color: var(--navy); }
     button:disabled { opacity: 0.6; cursor: not-allowed; }
 
-    .admin-shell {
+    .shell {
       display: grid;
-      grid-template-columns: 250px minmax(0, 1fr);
+      grid-template-columns: 245px minmax(0, 1fr);
       gap: 14px;
-      max-width: 1360px;
-      margin: 10px auto;
-      padding: 8px 12px 24px;
+      max-width: 1280px;
+      margin: 12px auto;
+      padding: 0 12px 24px;
       align-items: start;
     }
 
-    /* Sidebar */
-    .sidebar { background: var(--card); border: 1px solid var(--border); border-radius: 13px; padding: 14px; position: sticky; top: 12px; box-shadow: var(--shadow); }
-    .sidebar-brand { font-size: 13px; font-weight: 800; color: var(--navy); padding: 4px 6px 12px; border-bottom: 1px solid #eef3f8; margin-bottom: 10px; }
+    /* Left Sidebar */
+    .sidebar { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 14px; position: sticky; top: 12px; }
+    .brand { font-size: 13px; font-weight: 800; color: var(--navy); padding-bottom: 10px; margin-bottom: 10px; border-bottom: 1px solid #eef3f8; }
     .menu-group { display: grid; gap: 6px; margin-bottom: 8px; }
     .nav-link, .menu-title {
       width: 100%; display: flex; justify-content: space-between; align-items: center;
@@ -55,64 +52,46 @@
     .submenu a:hover { background: #f1f6fb; color: var(--navy); }
     .sidebar-create-btn { color: var(--blue) !important; background: #eaf5fc; }
 
-    /* Main */
-    .admin { min-width: 0; }
-    .admin > header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 15px; padding: 17px 22px; background: var(--card); border: 1px solid var(--border); border-radius: 13px; }
-    .admin > header h1 { margin: 0; font-size: clamp(23px, 2.5vw, 30px); letter-spacing: -0.5px; }
-    .header-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-    #message { padding: 20px; background: var(--card); border: 1px solid var(--border); border-radius: 13px; margin-top: 14px; }
+    /* Clean Dashboard */
+    .main { min-width: 0; display: grid; gap: 14px; }
+    .topbar { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; padding: 16px 20px; background: var(--card); border: 1px solid var(--border); border-radius: 12px; }
+    .topbar h1 { font-size: clamp(22px, 2.4vw, 28px); }
+    .actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    #message { padding: 18px 20px; background: var(--card); border: 1px solid var(--border); border-radius: 12px; }
 
-    .kpi-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-top: 16px; }
-    .analytics-grid { display: grid; grid-template-columns: 2fr 1fr; gap: 14px; margin-top: 16px; }
-    .panel, .kpi-card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 20px; box-shadow: var(--shadow); }
-
-    .kpi-label { font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; color: #68788b; font-weight: 700; margin-bottom: 8px; }
-    .kpi-value { font-size: 25px; font-weight: 800; color: var(--navy); line-height: 1.2; word-break: break-word; }
+    .kpi-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+    .kpi-card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 18px; }
+    .kpi-label { font-size: 12px; font-weight: 700; color: #68788b; margin-bottom: 8px; }
+    .kpi-value { font-size: 24px; font-weight: 800; color: var(--navy); word-break: break-word; }
     .kpi-sub { font-size: 13px; color: var(--muted); margin-top: 6px; }
-
-    .panel-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 14px; flex-wrap: wrap; }
-    .panel-head h3 { margin: 0; font-size: 16px; }
-    .badge { font-size: 12px; font-weight: 700; color: var(--blue); background: #eaf5fc; padding: 5px 10px; border-radius: 999px; }
-    .chart-wrap { width: 100%; overflow-x: auto; }
-    svg.chart { width: 100%; min-width: 460px; height: 230px; display: block; }
-
-    .static-list { display: grid; gap: 10px; }
-    .static-row { display: flex; justify-content: space-between; align-items: center; padding: 12px 14px; border-radius: 10px; background: #f8fbfe; border: 1px solid #e8eff6; font-size: 14px; }
-    .static-row span { color: var(--muted); }
-    .static-row strong { color: var(--navy); }
 
     /* Modal */
     .modal-backdrop[hidden] { display: none; }
     .modal-backdrop { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.5); display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 999; }
-    .modal { width: 100%; max-width: 470px; background: var(--card); border-radius: 14px; border: 1px solid var(--border); padding: 22px; box-shadow: 0 18px 40px rgba(15, 23, 42, 0.2); }
+    .modal { width: 100%; max-width: 450px; background: var(--card); border-radius: 14px; border: 1px solid var(--border); padding: 20px; }
     .modal-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
-    .modal-head h3 { margin: 0; font-size: 18px; }
-    .field { margin-bottom: 13px; }
+    .field { margin-bottom: 12px; }
     .field label { display: block; font-size: 13px; font-weight: 600; color: var(--navy); margin-bottom: 5px; }
-    .field input, .field select { width: 100%; padding: 10px 12px; border: 1px solid #cfdbe7; border-radius: 8px; font-size: 14px; background: #fff; }
-    .modal-status { font-size: 13px; margin-bottom: 12px; min-height: 18px; }
+    .field input, .field select { width: 100%; padding: 10px 12px; border: 1px solid #cfdbe7; border-radius: 8px; font-size: 14px; }
+    .modal-status { font-size: 13px; min-height: 18px; margin-bottom: 10px; }
     .modal-status.ok { color: #0f766e; }
     .modal-status.err { color: #b91c1c; }
-    .modal-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 8px; }
+    .modal-actions { display: flex; justify-content: flex-end; gap: 10px; }
 
-    @media (max-width: 1050px) {
-      .admin-shell { grid-template-columns: 1fr; }
+    @media (max-width: 980px) {
+      .shell { grid-template-columns: 1fr; }
       .sidebar { position: static; }
       .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-      .analytics-grid { grid-template-columns: 1fr; }
     }
-    @media (max-width: 650px) {
-      body { font-size: 14px; }
-      .admin-shell { padding: 8px 14px 18px; }
-      .admin > header { padding: 14px; }
-      .kpi-grid, .analytics-grid { grid-template-columns: minmax(0, 1fr); }
+    @media (max-width: 560px) {
+      .kpi-grid { grid-template-columns: 1fr; }
     }
   </style>
 </head>
 <body>
-  <div class="admin-shell">
+  <div class="shell">
     <aside class="sidebar" aria-label="Admin Sidebar Navigation">
-      <div class="sidebar-brand">Exam Decode Admin</div>
+      <div class="brand">Exam Decode Admin</div>
 
       <div class="menu-group" id="staffMenuGroup" hidden>
         <button type="button" class="menu-title" data-toggle="staff-menu" aria-expanded="false" aria-controls="staff-menu">
@@ -132,10 +111,10 @@
       </div>
     </aside>
 
-    <main class="admin">
-      <header>
+    <main class="main">
+      <header class="topbar">
         <h1>Admin Dashboard</h1>
-        <div class="header-actions">
+        <div class="actions">
           <button type="button" class="secondary" id="openCreateTeacherBtn" hidden>+ Create Teacher</button>
           <button type="button" id="logoutBtn">Logout</button>
         </div>
@@ -143,54 +122,27 @@
 
       <div id="message">Checking administrator access...</div>
 
-      <section id="adminContent" hidden>
-        <section class="kpi-grid" aria-label="Core Admin Summary">
-          <div class="kpi-card">
-            <div class="kpi-label">নতুন রেজিস্ট্রেশন (New Registrations)</div>
-            <div class="kpi-value" id="newRegistrations">—</div>
-            <div class="kpi-sub" id="regSubtext">Recent signups</div>
-          </div>
-          <div class="kpi-card">
-            <div class="kpi-label">আয়ের অবস্থা (Earning Status)</div>
-            <div class="kpi-value" id="earningStatus">—</div>
-            <div class="kpi-sub" id="earningSubtext">Payment status</div>
-          </div>
-          <div class="kpi-card">
-            <div class="kpi-label">তারিখ ও লাইভ সময় (Date &amp; Live Time)</div>
-            <div class="kpi-value" id="liveTime">--:--:--</div>
-            <div class="kpi-sub" id="liveDate">---</div>
-          </div>
-          <div class="kpi-card">
-            <div class="kpi-label">লগইন করা নাম ও রোল (Logged-in Account)</div>
-            <div class="kpi-value" id="loggedName" style="font-size:20px;">—</div>
-            <div class="kpi-sub" id="loggedRole">Role: —</div>
-          </div>
-        </section>
-
-        <section class="analytics-grid">
-          <div class="panel">
-            <div class="panel-head">
-              <h3>Registrations &amp; Earnings Graph</h3>
-              <span class="badge" id="chartModeBadge">Static Baseline</span>
-            </div>
-            <div class="chart-wrap">
-              <svg class="chart" id="overviewChart" viewBox="0 0 640 230" role="img" aria-label="Registrations and earnings overview chart"></svg>
-            </div>
-          </div>
-
-          <div class="panel">
-            <div class="panel-head">
-              <h3>Static Overview</h3>
-              <span class="badge">Fixed</span>
-            </div>
-            <div class="static-list">
-              <div class="static-row"><span>Platform</span><strong>Exam Decode Bangla</strong></div>
-              <div class="static-row"><span>Timezone</span><strong>IST (UTC+5:30)</strong></div>
-              <div class="static-row"><span>Currency</span><strong>INR (₹)</strong></div>
-              <div class="static-row"><span>Session Mode</span><strong>Bearer Token</strong></div>
-            </div>
-          </div>
-        </section>
+      <section class="kpi-grid" id="adminContent" hidden>
+        <div class="kpi-card">
+          <div class="kpi-label">নতুন রেজিস্ট্রেশন</div>
+          <div class="kpi-value" id="newRegistrations">—</div>
+          <div class="kpi-sub" id="regSubtext">Recent signups</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">আয়ের অবস্থা</div>
+          <div class="kpi-value" id="earningStatus">—</div>
+          <div class="kpi-sub" id="earningSubtext">Payment status</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">তারিখ ও লাইভ সময়</div>
+          <div class="kpi-value" id="liveTime">--:--:--</div>
+          <div class="kpi-sub" id="liveDate">---</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">লগইন করা অ্যাকাউন্ট</div>
+          <div class="kpi-value" id="loggedName" style="font-size:20px;">—</div>
+          <div class="kpi-sub" id="loggedRole">Role: —</div>
+        </div>
       </section>
     </main>
   </div>
@@ -204,19 +156,19 @@
       <form id="createTeacherForm">
         <div class="field">
           <label for="teacherName">Teacher Name</label>
-          <input id="teacherName" name="name" type="text" required placeholder="Enter teacher full name">
+          <input id="teacherName" name="name" type="text" required>
         </div>
         <div class="field">
           <label for="teacherEmail">Email</label>
-          <input id="teacherEmail" name="email" type="email" required placeholder="teacher@example.com">
+          <input id="teacherEmail" name="email" type="email" required>
         </div>
         <div class="field">
           <label for="teacherPassword">Password</label>
-          <input id="teacherPassword" name="password" type="password" minlength="6" required placeholder="Minimum 6 characters">
+          <input id="teacherPassword" name="password" type="password" minlength="6" required>
         </div>
         <div class="field">
           <label for="teacherSubject">Subject / Department</label>
-          <input id="teacherSubject" name="subject" type="text" placeholder="e.g. General Studies, Mathematics">
+          <input id="teacherSubject" name="subject" type="text">
         </div>
         <div class="field">
           <label for="teacherRole">Role</label>
@@ -241,16 +193,6 @@
     const $ = (id) => document.getElementById(id);
     let currentRole = null;
 
-    const STATIC_SERIES = [
-      { label: "Mon", reg: 12, earn: 1800 },
-      { label: "Tue", reg: 19, earn: 2600 },
-      { label: "Wed", reg: 15, earn: 2100 },
-      { label: "Thu", reg: 24, earn: 3900 },
-      { label: "Fri", reg: 21, earn: 3400 },
-      { label: "Sat", reg: 30, earn: 5200 },
-      { label: "Sun", reg: 27, earn: 4700 }
-    ];
-
     const apiFetch = (url, options = {}) => fetch(url, {
       ...options,
       headers: {
@@ -267,41 +209,6 @@
     function redirectLogin(clear = false) {
       if (clear) sessionStorage.removeItem(TOKEN_KEY);
       window.location.replace("/login.html");
-    }
-
-    function renderChart(series) {
-      const svg = $("overviewChart");
-      if (!svg) return;
-      const maxReg = Math.max(...series.map(d => Number(d.reg) || 0), 1);
-      const pad = { left: 42, right: 24, top: 24, bottom: 38 };
-      const W = 640, H = 230;
-      const plotW = W - pad.left - pad.right;
-      const plotH = H - pad.top - pad.bottom;
-      const stepX = plotW / series.length;
-
-      const axis = `
-        <line x1="${pad.left}" y1="${pad.top + plotH}" x2="${W - pad.right}" y2="${pad.top + plotH}" stroke="#d7e3ef" stroke-width="1.5"/>
-        <line x1="${pad.left}" y1="${pad.top}" x2="${pad.left}" y2="${pad.top + plotH}" stroke="#d7e3ef" stroke-width="1.5"/>
-      `;
-
-      const points = [];
-      const bars = series.map((d, i) => {
-        const regVal = Number(d.reg) || 0;
-        const barH = Math.round((regVal / maxReg) * (plotH - 16));
-        const barW = Math.max(18, stepX * 0.56);
-        const x = pad.left + i * stepX + stepX * 0.22;
-        const y = pad.top + plotH - barH;
-        const cx = x + barW / 2;
-        const py = pad.top + plotH - Math.min(plotH - 10, (Number(d.earn) || 0) / 120);
-        points.push(`${cx.toFixed(1)},${py.toFixed(1)}`);
-        return `
-          <rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW.toFixed(1)}" height="${barH}" rx="5" fill="#168bd2" opacity="0.88"/>
-          <text x="${cx.toFixed(1)}" y="${(y - 6).toFixed(1)}" text-anchor="middle" font-size="11" fill="#17365d" font-weight="700">${regVal}</text>
-          <text x="${cx.toFixed(1)}" y="${H - 14}" text-anchor="middle" font-size="11" fill="#667085">${d.label}</text>
-        `;
-      }).join("");
-
-      svg.innerHTML = `${axis}${bars}<polyline fill="none" stroke="#17365d" stroke-width="2.5" points="${points.join(" ")}"/>`;
     }
 
     function updateClock() {
@@ -332,18 +239,12 @@
       const s = res.data || {};
       const reg = s.newRegistrations ?? s.new_registrations ?? s.registrationsToday ?? s.totalStudents;
       const earn = s.totalEarnings ?? s.total_earnings ?? s.earnings ?? s.revenue;
-
       if (reg !== undefined) $("newRegistrations").textContent = String(reg);
       if (s.registrationNote || s.registrations_note) $("regSubtext").textContent = s.registrationNote || s.registrations_note;
       if (earn !== undefined) $("earningStatus").textContent = formatINR(earn);
       if (s.earningStatus || s.earning_status) $("earningSubtext").textContent = "Status: " + (s.earningStatus || s.earning_status);
-      if (Array.isArray(s.series) && s.series.length) {
-        renderChart(s.series);
-        $("chartModeBadge").textContent = "Live Data";
-      }
     }
 
-    // Sidebar submenu toggle
     document.querySelectorAll("[data-toggle]").forEach((btn) => {
       btn.addEventListener("click", () => {
         const menu = $(btn.dataset.toggle);
@@ -354,7 +255,6 @@
       });
     });
 
-    // Create Teacher Modal
     const modal = $("createTeacherModal");
     const form = $("createTeacherForm");
     const statusEl = $("createTeacherStatus");
@@ -416,8 +316,6 @@
 
     $("logoutBtn").addEventListener("click", () => redirectLogin(true));
 
-    // Boot
-    renderChart(STATIC_SERIES);
     updateClock();
     setInterval(updateClock, 1000);
 
