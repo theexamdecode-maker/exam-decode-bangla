@@ -5,124 +5,130 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Admin Dashboard | Exam Decode Bangla</title>
   <link rel="stylesheet" href="/assets/styles.css">
-  <style>
-    body { background:#f5f9fc; }
-    .admin-shell { display:grid; grid-template-columns:250px minmax(0,1fr); gap:14px; max-width:1360px; margin:10px auto; padding:8px 12px 24px; align-items:start; }
-
-    /* Left Sidebar */
-    .sidebar { background:#fff; border:1px solid #e7edf4; border-radius:13px; padding:14px; position:sticky; top:12px; box-shadow:0 2px 8px rgba(23,54,93,.04); }
-    .sidebar-brand { font-size:13px; font-weight:800; color:#17365d; padding:4px 6px 12px; border-bottom:1px solid #eef3f8; margin-bottom:10px; }
-    .menu-group { margin-bottom:8px; }
-    .menu-title { width:100%; display:flex; justify-content:space-between; align-items:center; background:#f8fbfe; color:#17365d; border:1px solid #e5edf5; padding:10px 12px; border-radius:8px; font-size:14px; font-weight:700; cursor:pointer; }
-    .menu-title:hover { background:#eef5fc; }
-    .submenu { list-style:none; margin:6px 0 0; padding:0 0 0 6px; display:grid; gap:4px; }
-    .submenu[hidden] { display:none; }
-    .submenu a { display:block; padding:8px 10px; border-radius:7px; color:#334155; text-decoration:none; font-size:13px; font-weight:600; }
-    .submenu a:hover { background:#f1f6fb; color:#17365d; }
-    .sidebar-create-btn { color:#168bd2 !important; background:#eaf5fc; }
-
-    .admin { min-width:0; }
-    .admin>header { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:15px; padding:17px 22px; background:#fff; border:1px solid #e7edf4; border-radius:13px; }
-    h1,h2,h3 { color:#17365d; }
-    .admin>header h1 { margin:0; font-size:clamp(23px,2.5vw,30px); letter-spacing:-.5px; }
-    .header-actions { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
-
-    .kpi-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:14px; margin-top:16px; }
-    .kpi-card { background:#fff; border:1px solid #e5edf5; border-radius:12px; padding:20px; box-shadow:0 2px 8px rgba(23,54,93,.04); }
-    .kpi-label { font-size:12px; text-transform:uppercase; letter-spacing:.04em; color:#68788b; font-weight:700; margin-bottom:8px; }
-    .kpi-value { font-size:25px; font-weight:800; color:#17365d; line-height:1.2; word-break:break-word; }
-    .kpi-sub { font-size:13px; color:#667085; margin-top:6px; }
-
-    .analytics-grid { display:grid; grid-template-columns:2fr 1fr; gap:14px; margin-top:16px; }
-    .panel { background:#fff; border:1px solid #e5edf5; border-radius:12px; padding:20px; box-shadow:0 2px 8px rgba(23,54,93,.04); }
-    .panel-head { display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:14px; flex-wrap:wrap; }
-    .panel-head h3 { margin:0; font-size:16px; }
-    .badge { font-size:12px; font-weight:700; color:#168bd2; background:#eaf5fc; padding:5px 10px; border-radius:999px; }
-
-    .chart-wrap { width:100%; overflow-x:auto; }
-    svg.chart { width:100%; min-width:460px; height:230px; display:block; }
-
-    .static-list { display:grid; gap:10px; }
-    .static-row { display:flex; justify-content:space-between; align-items:center; padding:12px 14px; border-radius:10px; background:#f8fbfe; border:1px solid #e8eff6; font-size:14px; }
-    .static-row span { color:#667085; }
-    .static-row strong { color:#17365d; }
-
-    button { background:#17365d; color:white; border:0; padding:11px 18px; border-radius:7px; cursor:pointer; font-weight:600; }
-    button.secondary { background:#168bd2; }
-    button.ghost { background:#eef3f8; color:#17365d; }
-    button:disabled { opacity:.6; cursor:not-allowed; }
-    #message { padding:20px; background:#fff; border:1px solid #e7edf4; border-radius:13px; margin-top:14px; }
-
-    /* Create Teacher Modal */
-    .modal-backdrop[hidden] { display:none; }
-    .modal-backdrop { position:fixed; inset:0; background:rgba(15,23,42,.5); display:flex; align-items:center; justify-content:center; padding:16px; z-index:999; }
-    .modal { width:100%; max-width:470px; background:#fff; border-radius:14px; border:1px solid #e5edf5; padding:22px; box-shadow:0 18px 40px rgba(15,23,42,.2); }
-    .modal-head { display:flex; justify-content:space-between; align-items:center; margin-bottom:14px; }
-    .modal-head h3 { margin:0; font-size:18px; }
-    .field { margin-bottom:13px; }
-    .field label { display:block; font-size:13px; font-weight:600; color:#17365d; margin-bottom:5px; }
-    .field input, .field select { width:100%; padding:10px 12px; border:1px solid #cfdbe7; border-radius:8px; font-size:14px; background:#fff; }
-    .modal-status { font-size:13px; margin-bottom:12px; min-height:18px; }
-    .modal-status.ok { color:#0f766e; }
-    .modal-status.err { color:#b91c1c; }
-    .modal-actions { display:flex; justify-content:flex-end; gap:10px; margin-top:8px; }
-
-    @media(max-width:1050px){
-      .admin-shell{grid-template-columns:1fr;}
-      .sidebar{position:static;}
-      .kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr));}
-      .analytics-grid{grid-template-columns:1fr;}
-    }
-    @media(max-width:650px){
-      .admin-shell{padding:8px 0 18px;}
-      .admin>header{padding:14px;}
-      .kpi-grid{grid-template-columns:1fr;}
-    }
-  </style>
-  <style id="edb-responsive-safety">
-    /* EDB RESPONSIVE SAFETY */
-    *,*::before,*::after{box-sizing:border-box}
-    html,body{width:100%;max-width:100%;min-width:320px;overflow-x:hidden}
-    img,video,iframe{max-width:100%;height:auto}
-    button,input,select,textarea{max-width:100%;min-width:0}
-    @media(max-width:760px){body{font-size:14px} header,.top,.dash-header{flex-wrap:wrap;gap:10px} main,.container,.admin,.dashboard,.wrap{width:100%;max-width:100%;margin-left:auto;margin-right:auto;padding-left:14px;padding-right:14px} .kpi-grid,.analytics-grid{grid-template-columns:minmax(0,1fr)!important} .panel,.kpi-card{max-width:100%;padding:18px} }
-  </style>
   <link rel="stylesheet" href="/assets/global-chrome.css">
+  <style>
+    :root {
+      --navy: #17365d;
+      --blue: #168bd2;
+      --bg: #f5f9fc;
+      --card: #ffffff;
+      --border: #e5edf5;
+      --muted: #667085;
+      --shadow: 0 2px 8px rgba(23, 54, 93, 0.04);
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body { width: 100%; max-width: 100%; min-width: 320px; overflow-x: hidden; background: var(--bg); }
+    img, video, iframe { max-width: 100%; height: auto; }
+    button, input, select, textarea { max-width: 100%; min-width: 0; }
+
+    h1, h2, h3 { color: var(--navy); }
+    button { background: var(--navy); color: #fff; border: 0; padding: 11px 18px; border-radius: 7px; cursor: pointer; font-weight: 600; }
+    button.secondary { background: var(--blue); }
+    button.ghost { background: #eef3f8; color: var(--navy); }
+    button:disabled { opacity: 0.6; cursor: not-allowed; }
+
+    .admin-shell {
+      display: grid;
+      grid-template-columns: 250px minmax(0, 1fr);
+      gap: 14px;
+      max-width: 1360px;
+      margin: 10px auto;
+      padding: 8px 12px 24px;
+      align-items: start;
+    }
+
+    /* Sidebar */
+    .sidebar { background: var(--card); border: 1px solid var(--border); border-radius: 13px; padding: 14px; position: sticky; top: 12px; box-shadow: var(--shadow); }
+    .sidebar-brand { font-size: 13px; font-weight: 800; color: var(--navy); padding: 4px 6px 12px; border-bottom: 1px solid #eef3f8; margin-bottom: 10px; }
+    .menu-group { display: grid; gap: 6px; margin-bottom: 8px; }
+    .nav-link, .menu-title {
+      width: 100%; display: flex; justify-content: space-between; align-items: center;
+      background: #f8fbfe; color: var(--navy); border: 1px solid var(--border);
+      padding: 10px 12px; border-radius: 8px; font-size: 14px; font-weight: 700;
+      text-decoration: none; cursor: pointer;
+    }
+    .nav-link:hover, .menu-title:hover { background: #eef5fc; }
+    .submenu { list-style: none; margin: 0; padding: 0 0 0 6px; display: grid; gap: 4px; }
+    .submenu[hidden] { display: none; }
+    .submenu a { display: block; padding: 8px 10px; border-radius: 7px; color: #334155; text-decoration: none; font-size: 13px; font-weight: 600; }
+    .submenu a:hover { background: #f1f6fb; color: var(--navy); }
+    .sidebar-create-btn { color: var(--blue) !important; background: #eaf5fc; }
+
+    /* Main */
+    .admin { min-width: 0; }
+    .admin > header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 15px; padding: 17px 22px; background: var(--card); border: 1px solid var(--border); border-radius: 13px; }
+    .admin > header h1 { margin: 0; font-size: clamp(23px, 2.5vw, 30px); letter-spacing: -0.5px; }
+    .header-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    #message { padding: 20px; background: var(--card); border: 1px solid var(--border); border-radius: 13px; margin-top: 14px; }
+
+    .kpi-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-top: 16px; }
+    .analytics-grid { display: grid; grid-template-columns: 2fr 1fr; gap: 14px; margin-top: 16px; }
+    .panel, .kpi-card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 20px; box-shadow: var(--shadow); }
+
+    .kpi-label { font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; color: #68788b; font-weight: 700; margin-bottom: 8px; }
+    .kpi-value { font-size: 25px; font-weight: 800; color: var(--navy); line-height: 1.2; word-break: break-word; }
+    .kpi-sub { font-size: 13px; color: var(--muted); margin-top: 6px; }
+
+    .panel-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 14px; flex-wrap: wrap; }
+    .panel-head h3 { margin: 0; font-size: 16px; }
+    .badge { font-size: 12px; font-weight: 700; color: var(--blue); background: #eaf5fc; padding: 5px 10px; border-radius: 999px; }
+    .chart-wrap { width: 100%; overflow-x: auto; }
+    svg.chart { width: 100%; min-width: 460px; height: 230px; display: block; }
+
+    .static-list { display: grid; gap: 10px; }
+    .static-row { display: flex; justify-content: space-between; align-items: center; padding: 12px 14px; border-radius: 10px; background: #f8fbfe; border: 1px solid #e8eff6; font-size: 14px; }
+    .static-row span { color: var(--muted); }
+    .static-row strong { color: var(--navy); }
+
+    /* Modal */
+    .modal-backdrop[hidden] { display: none; }
+    .modal-backdrop { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.5); display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 999; }
+    .modal { width: 100%; max-width: 470px; background: var(--card); border-radius: 14px; border: 1px solid var(--border); padding: 22px; box-shadow: 0 18px 40px rgba(15, 23, 42, 0.2); }
+    .modal-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
+    .modal-head h3 { margin: 0; font-size: 18px; }
+    .field { margin-bottom: 13px; }
+    .field label { display: block; font-size: 13px; font-weight: 600; color: var(--navy); margin-bottom: 5px; }
+    .field input, .field select { width: 100%; padding: 10px 12px; border: 1px solid #cfdbe7; border-radius: 8px; font-size: 14px; background: #fff; }
+    .modal-status { font-size: 13px; margin-bottom: 12px; min-height: 18px; }
+    .modal-status.ok { color: #0f766e; }
+    .modal-status.err { color: #b91c1c; }
+    .modal-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 8px; }
+
+    @media (max-width: 1050px) {
+      .admin-shell { grid-template-columns: 1fr; }
+      .sidebar { position: static; }
+      .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .analytics-grid { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 650px) {
+      body { font-size: 14px; }
+      .admin-shell { padding: 8px 14px 18px; }
+      .admin > header { padding: 14px; }
+      .kpi-grid, .analytics-grid { grid-template-columns: minmax(0, 1fr); }
+    }
+  </style>
 </head>
 <body>
   <div class="admin-shell">
-    <!-- Left Sidebar: Staff Dropdown Section -->
     <aside class="sidebar" aria-label="Admin Sidebar Navigation">
       <div class="sidebar-brand">Exam Decode Admin</div>
 
       <div class="menu-group" id="staffMenuGroup" hidden>
-        <button type="button" class="menu-title" onclick="toggleSubmenu('staff-menu')" aria-expanded="false" aria-controls="staff-menu">
+        <button type="button" class="menu-title" data-toggle="staff-menu" aria-expanded="false" aria-controls="staff-menu">
           <span>♧ Staff</span>
           <span>⌄</span>
         </button>
-
         <ul id="staff-menu" class="submenu" hidden>
-          <li>
-            <a href="/admin-students.html">• Staff & Students</a>
-          </li>
-          <li>
-            <a href="#create-teacher" id="sidebarCreateTeacherLink" class="sidebar-create-btn">
-              • + Create Teacher
-            </a>
-          </li>
+          <li><a href="/admin-students.html">• Staff &amp; Students</a></li>
+          <li><a href="#create-teacher" id="sidebarCreateTeacherLink" class="sidebar-create-btn">• + Create Teacher</a></li>
         </ul>
       </div>
 
       <div class="menu-group">
-        <a href="/admin-courses.html" class="menu-title" style="text-decoration:none;margin-bottom:6px;">
-          <span>Courses</span>
-        </a>
-        <a href="/admin-payments.html" class="menu-title" style="text-decoration:none;margin-bottom:6px;">
-          <span>Payments</span>
-        </a>
-        <a href="/admin-mock-tests.html" class="menu-title" style="text-decoration:none;">
-          <span>Mock Tests</span>
-        </a>
+        <a href="/admin-courses.html" class="nav-link"><span>Courses</span></a>
+        <a href="/admin-payments.html" class="nav-link"><span>Payments</span></a>
+        <a href="/admin-mock-tests.html" class="nav-link"><span>Mock Tests</span></a>
       </div>
     </aside>
 
@@ -130,14 +136,14 @@
       <header>
         <h1>Admin Dashboard</h1>
         <div class="header-actions">
-          <button class="secondary" id="openCreateTeacherBtn" hidden>+ Create Teacher</button>
-          <button id="logoutBtn">Logout</button>
+          <button type="button" class="secondary" id="openCreateTeacherBtn" hidden>+ Create Teacher</button>
+          <button type="button" id="logoutBtn">Logout</button>
         </div>
       </header>
+
       <div id="message">Checking administrator access...</div>
 
       <section id="adminContent" hidden>
-        <!-- 1. শুধুমাত্র ৪টি নির্ধারিত কার্ড -->
         <section class="kpi-grid" aria-label="Core Admin Summary">
           <div class="kpi-card">
             <div class="kpi-label">নতুন রেজিস্ট্রেশন (New Registrations)</div>
@@ -150,7 +156,7 @@
             <div class="kpi-sub" id="earningSubtext">Payment status</div>
           </div>
           <div class="kpi-card">
-            <div class="kpi-label">তারিখ ও লাইভ সময় (Date & Live Time)</div>
+            <div class="kpi-label">তারিখ ও লাইভ সময় (Date &amp; Live Time)</div>
             <div class="kpi-value" id="liveTime">--:--:--</div>
             <div class="kpi-sub" id="liveDate">---</div>
           </div>
@@ -161,11 +167,10 @@
           </div>
         </section>
 
-        <!-- 2. Graph + Static Summary -->
         <section class="analytics-grid">
           <div class="panel">
             <div class="panel-head">
-              <h3>Registrations & Earnings Graph</h3>
+              <h3>Registrations &amp; Earnings Graph</h3>
               <span class="badge" id="chartModeBadge">Static Baseline</span>
             </div>
             <div class="chart-wrap">
@@ -190,7 +195,6 @@
     </main>
   </div>
 
-  <!-- Create Teacher Modal -->
   <div class="modal-backdrop" id="createTeacherModal" hidden role="dialog" aria-modal="true" aria-labelledby="createTeacherTitle">
     <div class="modal">
       <div class="modal-head">
@@ -232,21 +236,12 @@
   </div>
 
   <script>
-    const token = sessionStorage.getItem("edb_token");
-    const message = document.getElementById("message");
-    const staffMenuGroup = document.getElementById("staffMenuGroup");
+    const TOKEN_KEY = "edb_token";
+    const token = sessionStorage.getItem(TOKEN_KEY);
+    const $ = (id) => document.getElementById(id);
     let currentRole = null;
 
-    function toggleSubmenu(id) {
-      const menu = document.getElementById(id);
-      if (!menu) return;
-      const nextHidden = !menu.hidden;
-      menu.hidden = nextHidden;
-      const btn = menu.previousElementSibling;
-      if (btn) btn.setAttribute("aria-expanded", String(!nextHidden));
-    }
-
-    const staticSeries = [
+    const STATIC_SERIES = [
       { label: "Mon", reg: 12, earn: 1800 },
       { label: "Tue", reg: 19, earn: 2600 },
       { label: "Wed", reg: 15, earn: 2100 },
@@ -256,222 +251,201 @@
       { label: "Sun", reg: 27, earn: 4700 }
     ];
 
+    const apiFetch = (url, options = {}) => fetch(url, {
+      ...options,
+      headers: {
+        Authorization: "Bearer " + token,
+        ...(options.body ? { "Content-Type": "application/json" } : {}),
+        ...(options.headers || {})
+      }
+    });
+
+    const formatINR = (amount) => Number.isFinite(Number(amount))
+      ? new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 }).format(Number(amount))
+      : "₹0";
+
+    function redirectLogin(clear = false) {
+      if (clear) sessionStorage.removeItem(TOKEN_KEY);
+      window.location.replace("/login.html");
+    }
+
     function renderChart(series) {
-      const svg = document.getElementById("overviewChart");
+      const svg = $("overviewChart");
       if (!svg) return;
       const maxReg = Math.max(...series.map(d => Number(d.reg) || 0), 1);
-      const padLeft = 42, padRight = 24, padTop = 24, padBottom = 38;
-      const width = 640, height = 230;
-      const plotW = width - padLeft - padRight;
-      const plotH = height - padTop - padBottom;
+      const pad = { left: 42, right: 24, top: 24, bottom: 38 };
+      const W = 640, H = 230;
+      const plotW = W - pad.left - pad.right;
+      const plotH = H - pad.top - pad.bottom;
       const stepX = plotW / series.length;
 
-      let out = `
-        <line x1="${padLeft}" y1="${padTop + plotH}" x2="${width - padRight}" y2="${padTop + plotH}" stroke="#d7e3ef" stroke-width="1.5"/>
-        <line x1="${padLeft}" y1="${padTop}" x2="${padLeft}" y2="${padTop + plotH}" stroke="#d7e3ef" stroke-width="1.5"/>
+      const axis = `
+        <line x1="${pad.left}" y1="${pad.top + plotH}" x2="${W - pad.right}" y2="${pad.top + plotH}" stroke="#d7e3ef" stroke-width="1.5"/>
+        <line x1="${pad.left}" y1="${pad.top}" x2="${pad.left}" y2="${pad.top + plotH}" stroke="#d7e3ef" stroke-width="1.5"/>
       `;
 
       const points = [];
-      series.forEach((item, i) => {
-        const regVal = Number(item.reg) || 0;
+      const bars = series.map((d, i) => {
+        const regVal = Number(d.reg) || 0;
         const barH = Math.round((regVal / maxReg) * (plotH - 16));
-        const x = padLeft + i * stepX + stepX * 0.22;
         const barW = Math.max(18, stepX * 0.56);
-        const y = padTop + plotH - barH;
+        const x = pad.left + i * stepX + stepX * 0.22;
+        const y = pad.top + plotH - barH;
         const cx = x + barW / 2;
+        const py = pad.top + plotH - Math.min(plotH - 10, (Number(d.earn) || 0) / 120);
+        points.push(`${cx.toFixed(1)},${py.toFixed(1)}`);
+        return `
+          <rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW.toFixed(1)}" height="${barH}" rx="5" fill="#168bd2" opacity="0.88"/>
+          <text x="${cx.toFixed(1)}" y="${(y - 6).toFixed(1)}" text-anchor="middle" font-size="11" fill="#17365d" font-weight="700">${regVal}</text>
+          <text x="${cx.toFixed(1)}" y="${H - 14}" text-anchor="middle" font-size="11" fill="#667085">${d.label}</text>
+        `;
+      }).join("");
 
-        out += `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW.toFixed(1)}" height="${barH}" rx="5" fill="#168bd2" opacity="0.88"/>`;
-        out += `<text x="${cx.toFixed(1)}" y="${(y - 6).toFixed(1)}" text-anchor="middle" font-size="11" fill="#17365d" font-weight="700">${regVal}</text>`;
-        out += `<text x="${cx.toFixed(1)}" y="${height - 14}" text-anchor="middle" font-size="11" fill="#667085">${item.label}</text>`;
-        points.push(`${cx.toFixed(1)},${(padTop + plotH - Math.min(plotH - 10, (Number(item.earn) || 0) / 120)).toFixed(1)}`);
-      });
-
-      out += `<polyline fill="none" stroke="#17365d" stroke-width="2.5" points="${points.join(" ")}"/>`;
-      svg.innerHTML = out;
+      svg.innerHTML = `${axis}${bars}<polyline fill="none" stroke="#17365d" stroke-width="2.5" points="${points.join(" ")}"/>`;
     }
 
     function updateClock() {
       const now = new Date();
-      const dateStr = now.toLocaleDateString("en-IN", {
-        day: "2-digit", month: "short", year: "numeric", weekday: "short"
-      });
-      const timeStr = now.toLocaleTimeString("en-IN", {
-        hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: true
-      });
-      document.getElementById("liveDate").textContent = dateStr;
-      document.getElementById("liveTime").textContent = timeStr;
+      $("liveDate").textContent = now.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric", weekday: "short" });
+      $("liveTime").textContent = now.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: true });
     }
 
-    function formatCurrency(amount) {
-      const num = Number(amount);
-      if (!Number.isFinite(num)) return "₹0";
-      return new Intl.NumberFormat("en-IN", {
-        style: "currency", currency: "INR", maximumFractionDigits: 0
-      }).format(num);
-    }
-
-    async function loadStats(authToken) {
-      const endpoints = ["/api/admin/overview", "/api/admin/stats", "/api/admin/dashboard"];
-      for (const url of endpoints) {
+    async function firstOkJson(urls, options) {
+      let last = { status: 500, data: {} };
+      for (const url of urls) {
         try {
-          const res = await fetch(url, { headers: { "Authorization": "Bearer " + authToken } });
-          if (!res.ok) continue;
-          const stats = await res.json();
+          const res = await apiFetch(url, options);
+          const data = await res.json().catch(() => ({}));
+          last = { status: res.status, data };
+          if (res.ok) return { ok: true, ...last };
+          if (res.status !== 404) return { ok: false, ...last };
+        } catch {
+          last = { status: 0, data: { error: "Network error." } };
+        }
+      }
+      return { ok: false, ...last };
+    }
 
-          const regCount = stats.newRegistrations ?? stats.new_registrations ?? stats.registrationsToday ?? stats.totalStudents;
-          const earnings = stats.totalEarnings ?? stats.total_earnings ?? stats.earnings ?? stats.revenue;
+    async function loadStats() {
+      const res = await firstOkJson(["/api/admin/overview", "/api/admin/stats", "/api/admin/dashboard"]);
+      if (!res.ok) return;
+      const s = res.data || {};
+      const reg = s.newRegistrations ?? s.new_registrations ?? s.registrationsToday ?? s.totalStudents;
+      const earn = s.totalEarnings ?? s.total_earnings ?? s.earnings ?? s.revenue;
 
-          if (regCount !== undefined) document.getElementById("newRegistrations").textContent = String(regCount);
-          if (stats.registrationNote || stats.registrations_note) {
-            document.getElementById("regSubtext").textContent = stats.registrationNote || stats.registrations_note;
-          }
-          if (earnings !== undefined) document.getElementById("earningStatus").textContent = formatCurrency(earnings);
-          if (stats.earningStatus || stats.earning_status) {
-            document.getElementById("earningSubtext").textContent = "Status: " + (stats.earningStatus || stats.earning_status);
-          }
-          if (Array.isArray(stats.series) && stats.series.length) {
-            renderChart(stats.series);
-            document.getElementById("chartModeBadge").textContent = "Live Data";
-          }
-          return;
-        } catch (_) {}
+      if (reg !== undefined) $("newRegistrations").textContent = String(reg);
+      if (s.registrationNote || s.registrations_note) $("regSubtext").textContent = s.registrationNote || s.registrations_note;
+      if (earn !== undefined) $("earningStatus").textContent = formatINR(earn);
+      if (s.earningStatus || s.earning_status) $("earningSubtext").textContent = "Status: " + (s.earningStatus || s.earning_status);
+      if (Array.isArray(s.series) && s.series.length) {
+        renderChart(s.series);
+        $("chartModeBadge").textContent = "Live Data";
       }
     }
 
-    // Create Teacher Modal controls
-    const modal = document.getElementById("createTeacherModal");
-    const openBtn = document.getElementById("openCreateTeacherBtn");
-    const sidebarCreateLink = document.getElementById("sidebarCreateTeacherLink");
-    const closeBtn = document.getElementById("closeCreateTeacherBtn");
-    const cancelBtn = document.getElementById("cancelCreateTeacherBtn");
-    const form = document.getElementById("createTeacherForm");
-    const statusEl = document.getElementById("createTeacherStatus");
-    const submitBtn = document.getElementById("submitCreateTeacherBtn");
+    // Sidebar submenu toggle
+    document.querySelectorAll("[data-toggle]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const menu = $(btn.dataset.toggle);
+        if (!menu) return;
+        const nextHidden = !menu.hidden;
+        menu.hidden = nextHidden;
+        btn.setAttribute("aria-expanded", String(!nextHidden));
+      });
+    });
+
+    // Create Teacher Modal
+    const modal = $("createTeacherModal");
+    const form = $("createTeacherForm");
+    const statusEl = $("createTeacherStatus");
+
+    function setModalStatus(text = "", cls = "") {
+      statusEl.textContent = text;
+      statusEl.className = cls ? `modal-status ${cls}` : "modal-status";
+    }
 
     function openModal() {
-      statusEl.textContent = "";
-      statusEl.className = "modal-status";
+      setModalStatus();
       form.reset();
-      document.getElementById("teacherRole").value = "teacher";
-      const roleSelect = document.getElementById("teacherRole");
+      const roleSelect = $("teacherRole");
+      roleSelect.value = "teacher";
       if (currentRole === "super_admin" && !roleSelect.querySelector('option[value="super_admin"]')) {
-        const opt = document.createElement("option");
-        opt.value = "super_admin";
-        opt.textContent = "super_admin";
-        roleSelect.appendChild(opt);
+        roleSelect.add(new Option("super_admin", "super_admin"));
       }
       modal.hidden = false;
     }
 
-    function openCreateTeacherModal() {
-      openModal();
-    }
+    const closeModal = () => { modal.hidden = true; };
 
-    function closeModal() {
-      modal.hidden = true;
-    }
-
-    openBtn.addEventListener("click", openModal);
-    sidebarCreateLink?.addEventListener("click", (e) => {
-      e.preventDefault();
-      openCreateTeacherModal();
-    });
-    closeBtn.addEventListener("click", closeModal);
-    cancelBtn.addEventListener("click", closeModal);
+    $("openCreateTeacherBtn").addEventListener("click", openModal);
+    $("sidebarCreateTeacherLink").addEventListener("click", (e) => { e.preventDefault(); openModal(); });
+    $("closeCreateTeacherBtn").addEventListener("click", closeModal);
+    $("cancelCreateTeacherBtn").addEventListener("click", closeModal);
     modal.addEventListener("click", (e) => { if (e.target === modal) closeModal(); });
 
     form.addEventListener("submit", async (e) => {
       e.preventDefault();
       if (!token) return;
+      const submitBtn = $("submitCreateTeacherBtn");
+      submitBtn.disabled = true;
+      setModalStatus("Creating teacher account...");
 
       const payload = {
-        name: document.getElementById("teacherName").value.trim(),
-        email: document.getElementById("teacherEmail").value.trim(),
-        password: document.getElementById("teacherPassword").value,
-        subject: document.getElementById("teacherSubject").value.trim(),
-        role: document.getElementById("teacherRole").value
+        name: $("teacherName").value.trim(),
+        email: $("teacherEmail").value.trim(),
+        password: $("teacherPassword").value,
+        subject: $("teacherSubject").value.trim(),
+        role: $("teacherRole").value
       };
 
-      submitBtn.disabled = true;
-      statusEl.textContent = "Creating teacher account...";
-      statusEl.className = "modal-status";
+      const res = await firstOkJson(["/api/admin/teachers", "/api/admin/users", "/api/users"], {
+        method: "POST",
+        body: JSON.stringify(payload)
+      });
 
-      const endpoints = ["/api/admin/teachers", "/api/admin/users", "/api/users"];
-      let created = false;
-      let lastError = "Failed to create teacher account.";
-
-      for (const url of endpoints) {
-        try {
-          const res = await fetch(url, {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              "Authorization": "Bearer " + token
-            },
-            body: JSON.stringify(payload)
-          });
-          const data = await res.json().catch(() => ({}));
-          if (res.ok) {
-            created = true;
-            statusEl.textContent = data.message || "Teacher account created successfully.";
-            statusEl.className = "modal-status ok";
-            form.reset();
-            document.getElementById("teacherRole").value = "teacher";
-            loadStats(token);
-            break;
-          }
-          lastError = data.error || data.message || lastError;
-          if (res.status !== 404) break;
-        } catch (_) {
-          lastError = "Network error while creating teacher account.";
-        }
-      }
-
-      if (!created) {
-        statusEl.textContent = lastError;
-        statusEl.className = "modal-status err";
+      if (res.ok) {
+        setModalStatus(res.data.message || "Teacher account created successfully.", "ok");
+        form.reset();
+        $("teacherRole").value = "teacher";
+        loadStats();
+      } else {
+        setModalStatus(res.data.error || res.data.message || "Failed to create teacher account.", "err");
       }
       submitBtn.disabled = false;
     });
 
-    renderChart(staticSeries);
+    $("logoutBtn").addEventListener("click", () => redirectLogin(true));
+
+    // Boot
+    renderChart(STATIC_SERIES);
     updateClock();
     setInterval(updateClock, 1000);
 
     if (!token) {
-      window.location.replace("/login.html");
+      redirectLogin(false);
     } else {
-      fetch("/api/me", { headers: { "Authorization": "Bearer " + token } })
-        .then(r => { if (!r.ok) throw new Error("Access denied"); return r.json(); })
+      apiFetch("/api/me")
+        .then(r => { if (!r.ok) throw new Error("Unauthorized"); return r.json(); })
         .then(data => {
-          const user = data.user || {};
-          const role = user.role;
-          const name = user.name || "Admin";
+          const { role, name } = data.user || {};
           if (!["super_admin", "admin"].includes(role)) {
             window.location.replace("/student.html");
             return;
           }
           currentRole = role;
-          document.getElementById("loggedName").textContent = name;
-          document.getElementById("loggedRole").textContent = "Role: " + role;
-          openBtn.hidden = false;
-          if (staffMenuGroup) staffMenuGroup.hidden = false;
-          message.hidden = true;
-          document.getElementById("adminContent").hidden = false;
-          loadStats(token);
+          $("loggedName").textContent = name || "Admin";
+          $("loggedRole").textContent = "Role: " + role;
+          $("openCreateTeacherBtn").hidden = false;
+          $("staffMenuGroup").hidden = false;
+          $("message").hidden = true;
+          $("adminContent").hidden = false;
+          loadStats();
         })
         .catch(() => {
-          message.textContent = "Unable to verify your account. Please login again.";
-          sessionStorage.removeItem("edb_token");
-          setTimeout(() => { window.location.replace("/login.html"); }, 1500);
+          $("message").textContent = "Unable to verify your account. Please login again.";
+          setTimeout(() => redirectLogin(true), 1500);
         });
     }
-
-    document.getElementById("logoutBtn").addEventListener("click", () => {
-      sessionStorage.removeItem("edb_token");
-      window.location.replace("/login.html");
-    });
   </script>
-  <script src="/assets/global-chrome.js"></script>
 </body>
 </html>
