@@ -7,7 +7,21 @@
   <link rel="stylesheet" href="/assets/styles.css">
   <style>
     body { background:#f5f9fc; }
-    .admin { max-width:1280px; margin:10px auto; padding:8px 12px 24px; }
+    .admin-shell { display:grid; grid-template-columns:250px minmax(0,1fr); gap:14px; max-width:1360px; margin:10px auto; padding:8px 12px 24px; align-items:start; }
+
+    /* Left Sidebar */
+    .sidebar { background:#fff; border:1px solid #e7edf4; border-radius:13px; padding:14px; position:sticky; top:12px; box-shadow:0 2px 8px rgba(23,54,93,.04); }
+    .sidebar-brand { font-size:13px; font-weight:800; color:#17365d; padding:4px 6px 12px; border-bottom:1px solid #eef3f8; margin-bottom:10px; }
+    .menu-group { margin-bottom:8px; }
+    .menu-title { width:100%; display:flex; justify-content:space-between; align-items:center; background:#f8fbfe; color:#17365d; border:1px solid #e5edf5; padding:10px 12px; border-radius:8px; font-size:14px; font-weight:700; cursor:pointer; }
+    .menu-title:hover { background:#eef5fc; }
+    .submenu { list-style:none; margin:6px 0 0; padding:0 0 0 6px; display:grid; gap:4px; }
+    .submenu[hidden] { display:none; }
+    .submenu a { display:block; padding:8px 10px; border-radius:7px; color:#334155; text-decoration:none; font-size:13px; font-weight:600; }
+    .submenu a:hover { background:#f1f6fb; color:#17365d; }
+    .sidebar-create-btn { color:#168bd2 !important; background:#eaf5fc; }
+
+    .admin { min-width:0; }
     .admin>header { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:15px; padding:17px 22px; background:#fff; border:1px solid #e7edf4; border-radius:13px; }
     h1,h2,h3 { color:#17365d; }
     .admin>header h1 { margin:0; font-size:clamp(23px,2.5vw,30px); letter-spacing:-.5px; }
@@ -37,7 +51,7 @@
     button.secondary { background:#168bd2; }
     button.ghost { background:#eef3f8; color:#17365d; }
     button:disabled { opacity:.6; cursor:not-allowed; }
-    #message { padding:20px; }
+    #message { padding:20px; background:#fff; border:1px solid #e7edf4; border-radius:13px; margin-top:14px; }
 
     /* Create Teacher Modal */
     .modal-backdrop[hidden] { display:none; }
@@ -53,8 +67,17 @@
     .modal-status.err { color:#b91c1c; }
     .modal-actions { display:flex; justify-content:flex-end; gap:10px; margin-top:8px; }
 
-    @media(max-width:1050px){ .kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr));} .analytics-grid{grid-template-columns:1fr;} }
-    @media(max-width:650px){ .admin{padding:8px 0 18px}.admin>header{padding:14px}.kpi-grid{grid-template-columns:1fr;} }
+    @media(max-width:1050px){
+      .admin-shell{grid-template-columns:1fr;}
+      .sidebar{position:static;}
+      .kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr));}
+      .analytics-grid{grid-template-columns:1fr;}
+    }
+    @media(max-width:650px){
+      .admin-shell{padding:8px 0 18px;}
+      .admin>header{padding:14px;}
+      .kpi-grid{grid-template-columns:1fr;}
+    }
   </style>
   <style id="edb-responsive-safety">
     /* EDB RESPONSIVE SAFETY */
@@ -67,68 +90,105 @@
   <link rel="stylesheet" href="/assets/global-chrome.css">
 </head>
 <body>
-  <main class="admin">
-    <header>
-      <h1>Admin Dashboard</h1>
-      <div class="header-actions">
-        <button class="secondary" id="openCreateTeacherBtn" hidden>+ Create Teacher</button>
-        <button id="logoutBtn">Logout</button>
+  <div class="admin-shell">
+    <!-- Left Sidebar: Staff Dropdown Section -->
+    <aside class="sidebar" aria-label="Admin Sidebar Navigation">
+      <div class="sidebar-brand">Exam Decode Admin</div>
+
+      <div class="menu-group" id="staffMenuGroup" hidden>
+        <button type="button" class="menu-title" onclick="toggleSubmenu('staff-menu')" aria-expanded="false" aria-controls="staff-menu">
+          <span>♧ Staff</span>
+          <span>⌄</span>
+        </button>
+
+        <ul id="staff-menu" class="submenu" hidden>
+          <li>
+            <a href="/admin-students.html">• Staff & Students</a>
+          </li>
+          <li>
+            <a href="#create-teacher" id="sidebarCreateTeacherLink" class="sidebar-create-btn">
+              • + Create Teacher
+            </a>
+          </li>
+        </ul>
       </div>
-    </header>
-    <div id="message">Checking administrator access...</div>
 
-    <section id="adminContent" hidden>
-      <!-- 1. শুধুমাত্র ৪টি নির্ধারিত কার্ড -->
-      <section class="kpi-grid" aria-label="Core Admin Summary">
-        <div class="kpi-card">
-          <div class="kpi-label">নতুন রেজিস্ট্রেশন (New Registrations)</div>
-          <div class="kpi-value" id="newRegistrations">—</div>
-          <div class="kpi-sub" id="regSubtext">Recent signups</div>
+      <div class="menu-group">
+        <a href="/admin-courses.html" class="menu-title" style="text-decoration:none;margin-bottom:6px;">
+          <span>Courses</span>
+        </a>
+        <a href="/admin-payments.html" class="menu-title" style="text-decoration:none;margin-bottom:6px;">
+          <span>Payments</span>
+        </a>
+        <a href="/admin-mock-tests.html" class="menu-title" style="text-decoration:none;">
+          <span>Mock Tests</span>
+        </a>
+      </div>
+    </aside>
+
+    <main class="admin">
+      <header>
+        <h1>Admin Dashboard</h1>
+        <div class="header-actions">
+          <button class="secondary" id="openCreateTeacherBtn" hidden>+ Create Teacher</button>
+          <button id="logoutBtn">Logout</button>
         </div>
-        <div class="kpi-card">
-          <div class="kpi-label">আয়ের অবস্থা (Earning Status)</div>
-          <div class="kpi-value" id="earningStatus">—</div>
-          <div class="kpi-sub" id="earningSubtext">Payment status</div>
-        </div>
-        <div class="kpi-card">
-          <div class="kpi-label">তারিখ ও লাইভ সময় (Date & Live Time)</div>
-          <div class="kpi-value" id="liveTime">--:--:--</div>
-          <div class="kpi-sub" id="liveDate">---</div>
-        </div>
-        <div class="kpi-card">
-          <div class="kpi-label">লগইন করা নাম ও রোল (Logged-in Account)</div>
-          <div class="kpi-value" id="loggedName" style="font-size:20px;">—</div>
-          <div class="kpi-sub" id="loggedRole">Role: —</div>
-        </div>
+      </header>
+      <div id="message">Checking administrator access...</div>
+
+      <section id="adminContent" hidden>
+        <!-- 1. শুধুমাত্র ৪টি নির্ধারিত কার্ড -->
+        <section class="kpi-grid" aria-label="Core Admin Summary">
+          <div class="kpi-card">
+            <div class="kpi-label">নতুন রেজিস্ট্রেশন (New Registrations)</div>
+            <div class="kpi-value" id="newRegistrations">—</div>
+            <div class="kpi-sub" id="regSubtext">Recent signups</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">আয়ের অবস্থা (Earning Status)</div>
+            <div class="kpi-value" id="earningStatus">—</div>
+            <div class="kpi-sub" id="earningSubtext">Payment status</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">তারিখ ও লাইভ সময় (Date & Live Time)</div>
+            <div class="kpi-value" id="liveTime">--:--:--</div>
+            <div class="kpi-sub" id="liveDate">---</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">লগইন করা নাম ও রোল (Logged-in Account)</div>
+            <div class="kpi-value" id="loggedName" style="font-size:20px;">—</div>
+            <div class="kpi-sub" id="loggedRole">Role: —</div>
+          </div>
+        </section>
+
+        <!-- 2. Graph + Static Summary -->
+        <section class="analytics-grid">
+          <div class="panel">
+            <div class="panel-head">
+              <h3>Registrations & Earnings Graph</h3>
+              <span class="badge" id="chartModeBadge">Static Baseline</span>
+            </div>
+            <div class="chart-wrap">
+              <svg class="chart" id="overviewChart" viewBox="0 0 640 230" role="img" aria-label="Registrations and earnings overview chart"></svg>
+            </div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-head">
+              <h3>Static Overview</h3>
+              <span class="badge">Fixed</span>
+            </div>
+            <div class="static-list">
+              <div class="static-row"><span>Platform</span><strong>Exam Decode Bangla</strong></div>
+              <div class="static-row"><span>Timezone</span><strong>IST (UTC+5:30)</strong></div>
+              <div class="static-row"><span>Currency</span><strong>INR (₹)</strong></div>
+              <div class="static-row"><span>Session Mode</span><strong>Bearer Token</strong></div>
+            </div>
+          </div>
+        </section>
       </section>
-
-      <!-- 2. Graph + Static Summary -->
-      <section class="analytics-grid">
-        <div class="panel">
-          <div class="panel-head">
-            <h3>Registrations & Earnings Graph</h3>
-            <span class="badge" id="chartModeBadge">Static Baseline</span>
-          </div>
-          <div class="chart-wrap">
-            <svg class="chart" id="overviewChart" viewBox="0 0 640 230" role="img" aria-label="Registrations and earnings overview chart"></svg>
-          </div>
-        </div>
-
-        <div class="panel">
-          <div class="panel-head">
-            <h3>Static Overview</h3>
-            <span class="badge">Fixed</span>
-          </div>
-          <div class="static-list">
-            <div class="static-row"><span>Platform</span><strong>Exam Decode Bangla</strong></div>
-            <div class="static-row"><span>Timezone</span><strong>IST (UTC+5:30)</strong></div>
-            <div class="static-row"><span>Currency</span><strong>INR (₹)</strong></div>
-            <div class="static-row"><span>Session Mode</span><strong>Bearer Token</strong></div>
-          </div>
-        </div>
-      </section>
-    </section>
-  </main>
+    </main>
+  </div>
 
   <!-- Create Teacher Modal -->
   <div class="modal-backdrop" id="createTeacherModal" hidden role="dialog" aria-modal="true" aria-labelledby="createTeacherTitle">
@@ -174,7 +234,17 @@
   <script>
     const token = sessionStorage.getItem("edb_token");
     const message = document.getElementById("message");
+    const staffMenuGroup = document.getElementById("staffMenuGroup");
     let currentRole = null;
+
+    function toggleSubmenu(id) {
+      const menu = document.getElementById(id);
+      if (!menu) return;
+      const nextHidden = !menu.hidden;
+      menu.hidden = nextHidden;
+      const btn = menu.previousElementSibling;
+      if (btn) btn.setAttribute("aria-expanded", String(!nextHidden));
+    }
 
     const staticSeries = [
       { label: "Mon", reg: 12, earn: 1800 },
@@ -271,6 +341,7 @@
     // Create Teacher Modal controls
     const modal = document.getElementById("createTeacherModal");
     const openBtn = document.getElementById("openCreateTeacherBtn");
+    const sidebarCreateLink = document.getElementById("sidebarCreateTeacherLink");
     const closeBtn = document.getElementById("closeCreateTeacherBtn");
     const cancelBtn = document.getElementById("cancelCreateTeacherBtn");
     const form = document.getElementById("createTeacherForm");
@@ -292,11 +363,19 @@
       modal.hidden = false;
     }
 
+    function openCreateTeacherModal() {
+      openModal();
+    }
+
     function closeModal() {
       modal.hidden = true;
     }
 
     openBtn.addEventListener("click", openModal);
+    sidebarCreateLink?.addEventListener("click", (e) => {
+      e.preventDefault();
+      openCreateTeacherModal();
+    });
     closeBtn.addEventListener("click", closeModal);
     cancelBtn.addEventListener("click", closeModal);
     modal.addEventListener("click", (e) => { if (e.target === modal) closeModal(); });
@@ -360,7 +439,7 @@
     setInterval(updateClock, 1000);
 
     if (!token) {
-      window.location.href = "/login.html";
+      window.location.replace("/login.html");
     } else {
       fetch("/api/me", { headers: { "Authorization": "Bearer " + token } })
         .then(r => { if (!r.ok) throw new Error("Access denied"); return r.json(); })
@@ -369,13 +448,14 @@
           const role = user.role;
           const name = user.name || "Admin";
           if (!["super_admin", "admin"].includes(role)) {
-            message.textContent = "Access denied. Administrator permission required.";
+            window.location.replace("/student.html");
             return;
           }
           currentRole = role;
           document.getElementById("loggedName").textContent = name;
           document.getElementById("loggedRole").textContent = "Role: " + role;
           openBtn.hidden = false;
+          if (staffMenuGroup) staffMenuGroup.hidden = false;
           message.hidden = true;
           document.getElementById("adminContent").hidden = false;
           loadStats(token);
@@ -383,13 +463,13 @@
         .catch(() => {
           message.textContent = "Unable to verify your account. Please login again.";
           sessionStorage.removeItem("edb_token");
-          setTimeout(() => { window.location.href = "/login.html"; }, 1500);
+          setTimeout(() => { window.location.replace("/login.html"); }, 1500);
         });
     }
 
     document.getElementById("logoutBtn").addEventListener("click", () => {
       sessionStorage.removeItem("edb_token");
-      window.location.href = "/login.html";
+      window.location.replace("/login.html");
     });
   </script>
   <script src="/assets/global-chrome.js"></script>
