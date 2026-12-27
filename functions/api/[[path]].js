@@ -1,7 +1,15 @@
 // =====================================================
-// EXAM DECODE BANGLA - AUTHENTICATION API
+// EXAM DECODE BANGLA - AUTHENTICATION + ADMIN WORKSPACE API
 // Cloudflare Pages Functions + D1 + Brevo
 //
+// Replace the source of your current Cloudflare Pages catch-all API file (keep its existing path).
+// Uses your existing D1 DB and creates four additive edb_workspace_* tables automatically.
+// Back up D1 and test against your actual schema before production deployment.
+// Teacher creation requires users.role to support 'teacher'; no existing tables are dropped.
+// Admin-created students complete the existing registration + email OTP flow before login.
+// DELETE on a user/manual payment archives the record; settled payments are retained.
+// Refund status is a ledger update only, not a bank transfer or payment gateway.
+// New workspace lists use display-case status; ?legacy=1 returns old student/payment list format.
 // Required bindings:
 // DB             : D1 Database (exam-decode-lms)
 // BREVO_API_KEY  : Secret
@@ -253,7 +261,7 @@ async function sendOTP(env, email, code) {
 // CREATE AND SEND OTP
 // =====================================================
 
-async function createOTP(env, user) {
+async function createOTP(env, user, claim = null) {
   const code = randomOTP();
 
   const now = new Date();
@@ -270,7 +278,8 @@ async function createOTP(env, user) {
   // Send email before storing a usable OTP.
   await sendOTP(env, user.email, code);
 
-  await env.DB.prepare(`
+  const codeId = randomHex(16);
+  const codeInsert = env.DB.prepare(`
     INSERT INTO email_verification_codes
     (
       id,
@@ -282,12 +291,25 @@ async function createOTP(env, user) {
     )
     VALUES (?, ?, ?, ?, 0, ?)
   `).bind(
-    randomHex(16),
+    codeId,
     user.id,
     codeHash,
     expires.toISOString(),
     now.toISOString()
-  ).run();
+  );
+  if (claim) {
+    const result = await env.DB.batch([
+      codeInsert,
+      env.DB.prepare(`UPDATE edb_workspace_users
+        SET pending_password_hash=?,pending_phone=?,pending_code_id=?
+        WHERE user_id=? AND claimable=1 AND disabled=0 AND hidden=0
+          AND EXISTS (SELECT 1 FROM users WHERE id=? AND email_verified=0)`)
+        .bind(claim.passwordHash,claim.phone,codeId,user.id,user.id)
+    ]);
+    if (!result[1]?.meta?.changes) throw new Error("Student registration is unavailable.");
+  } else {
+    await codeInsert.run();
+  }
 }
 
 // =====================================================
@@ -341,13 +363,31 @@ async function handleRegister(request, env) {
   }
 
   const existing = await env.DB.prepare(`
-    SELECT id
+    SELECT id,name,email,phone,role,status,email_verified
     FROM users
-    WHERE email = ? OR phone = ?
+    WHERE lower(email) = ? OR phone = ?
+    ORDER BY CASE WHEN lower(email)=? THEN 0 ELSE 1 END
     LIMIT 1
-  `).bind(email, phone).first();
+  `).bind(email, phone, email).first();
 
   if (existing) {
+    const profile = await workspaceUserMeta(env, existing.id);
+    if (profile?.claimable === 1 && profile.disabled === 0 && profile.hidden === 0 &&
+        existing.role === "student" && existing.email_verified === 0 &&
+        String(existing.email).toLowerCase() === email &&
+        (existing.phone === phone || !workspaceDisplayPhone(existing.phone))) {
+      await workspaceEmailAvailable(env,email,phone,existing.id);
+      const latest=await env.DB.prepare("SELECT last_sent_at FROM email_verification_codes WHERE user_id=? ORDER BY created_at DESC LIMIT 1").bind(existing.id).first();
+      if(latest && Date.now()-Date.parse(latest.last_sent_at)<60000)
+        return json({error:"Please wait 60 seconds before requesting another code."},429);
+      try {
+        await createOTP(env,existing,{passwordHash:await hashPassword(password),phone});
+        return json({success:true,email,message:"Your student account is ready. Check your email for the verification code."},201);
+      } catch(error) {
+        console.error("Student activation OTP failed:",error.message);
+        return json({success:false,error:"Unable to send activation code. Please try again later."},502);
+      }
+    }
     return json({
       error: "An account with this email or mobile number already exists."
     }, 409);
@@ -440,6 +480,10 @@ async function handleVerify(request, env) {
     });
   }
 
+  const profile=await workspaceUserMeta(env,user.id);
+  if(profile?.disabled||profile?.hidden)
+    return json({error:"This account is not active. Please contact the administrator."},403);
+
   const record = await env.DB.prepare(`
     SELECT id, code_hash, expires_at, attempts
     FROM email_verification_codes
@@ -484,23 +528,37 @@ async function handleVerify(request, env) {
     }, 400);
   }
 
-  await env.DB.batch([
-    env.DB.prepare(`
-      UPDATE users
-      SET email_verified = 1,
-          status = 'active'
-      WHERE id = ?
-    `).bind(user.id),
-
-    env.DB.prepare(`
-      UPDATE email_verification_codes
-      SET verified_at = ?
-      WHERE id = ?
-    `).bind(
-      new Date().toISOString(),
-      record.id
-    )
-  ]);
+  if(profile?.claimable===1) {
+    if(profile.pending_code_id!==record.id||!profile.pending_password_hash||!profile.pending_phone)
+      return json({error:"Register with the assigned email before verifying your account."},409);
+    await workspaceEmailAvailable(env,email,profile.pending_phone,user.id);
+    const now=new Date().toISOString();
+    const result=await env.DB.batch([
+      env.DB.prepare(`UPDATE users SET password_hash=?,phone=?,email_verified=1,status='active'
+        WHERE id=? AND email_verified=0 AND EXISTS
+        (SELECT 1 FROM edb_workspace_users WHERE user_id=? AND claimable=1 AND disabled=0 AND hidden=0 AND pending_code_id=?)
+        AND EXISTS (SELECT 1 FROM email_verification_codes WHERE id=? AND verified_at IS NULL AND attempts<5 AND expires_at>?)`)
+        .bind(profile.pending_password_hash,profile.pending_phone,user.id,user.id,record.id,record.id,now),
+      env.DB.prepare(`UPDATE email_verification_codes SET verified_at=? WHERE id=? AND verified_at IS NULL
+        AND EXISTS (SELECT 1 FROM users WHERE id=? AND email_verified=1)`).bind(now,record.id,user.id),
+      env.DB.prepare(`UPDATE edb_workspace_users SET claimable=0,pending_password_hash=NULL,pending_phone=NULL,pending_code_id=NULL
+        WHERE user_id=? AND pending_code_id=? AND EXISTS (SELECT 1 FROM users WHERE id=? AND email_verified=1)`).bind(user.id,record.id,user.id)
+    ]);
+    if(!result[0]?.meta?.changes)return json({error:"Verification request expired or changed. Please try again."},409);
+  } else {
+    await ensureWorkspaceSchema(env);
+    const now=new Date().toISOString();
+    const result=await env.DB.batch([
+      env.DB.prepare(`UPDATE users SET email_verified=1,status='active'
+        WHERE id=? AND email_verified=0 AND EXISTS
+        (SELECT 1 FROM email_verification_codes WHERE id=? AND verified_at IS NULL AND attempts<5 AND expires_at>?)
+        AND NOT EXISTS (SELECT 1 FROM edb_workspace_users WHERE user_id=users.id AND (disabled=1 OR hidden=1 OR claimable=1))`)
+        .bind(user.id,record.id,now),
+      env.DB.prepare(`UPDATE email_verification_codes SET verified_at=? WHERE id=? AND verified_at IS NULL
+        AND EXISTS (SELECT 1 FROM users WHERE id=? AND email_verified=1)`).bind(now,record.id,user.id)
+    ]);
+    if(!result[0]?.meta?.changes)return json({error:"Verification request expired or changed. Please try again."},409);
+  }
 
   return json({
     success: true,
@@ -543,6 +601,11 @@ async function handleResend(request, env) {
     }, 400);
   }
 
+  const profile=await workspaceUserMeta(env,user.id);
+  if(profile?.disabled||profile?.hidden)
+    return json({error:"This account is not active. Please contact the administrator."},403);
+  if(profile?.claimable===1 && (!profile.pending_password_hash || !profile.pending_phone))
+    return json({error:"Register with the assigned email before requesting a verification code."},409);
   const latest = await env.DB.prepare(`
     SELECT last_sent_at
     FROM email_verification_codes
@@ -561,7 +624,7 @@ async function handleResend(request, env) {
   }
 
   try {
-    await createOTP(env, user);
+    await createOTP(env,user,profile?.claimable===1?{passwordHash:profile.pending_password_hash,phone:profile.pending_phone}:null);
 
     return json({
       success: true,
@@ -727,7 +790,8 @@ async function handleLogin(request, env) {
 async function authenticateUser(request, env) {
   const authorization = request.headers.get("Authorization") || "";
 
-  const token = authorization.replace(/^Bearer\s+/i, "").trim();
+  const tokenMatch = authorization.match(/^Bearer\s+([a-f0-9]{64})$/i);
+  const token = tokenMatch?.[1];
 
   if (!token) {
     return null;
@@ -1080,6 +1144,8 @@ async function handleUpdateCourse(request, env, courseId) {
     courseId
   ).run();
 
+  const metaTable = await env.DB.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='edb_workspace_courses'").first();
+  if(metaTable) await env.DB.prepare("UPDATE edb_workspace_courses SET archived=0 WHERE course_id=?").bind(courseId).run();
   return json({
     success: true,
     message: "Course updated successfully."
@@ -1118,25 +1184,8 @@ async function handleDeleteCourse(request, env, courseId) {
     }, 404);
   }
 
-  const enrollment = await env.DB.prepare(
-    "SELECT id FROM enrollments WHERE course_id = ? LIMIT 1"
-  ).bind(courseId).first();
-
-  if (enrollment) {
-    return json({
-      success: false,
-      error: "This course has student enrollments and cannot be deleted."
-    }, 409);
-  }
-
-  await env.DB.prepare(
-    "DELETE FROM courses WHERE id = ?"
-  ).bind(courseId).run();
-
-  return json({
-    success: true,
-    message: "Course deleted successfully."
-  });
+  await ensureWorkspaceSchema(env);
+  return await workspaceDeleteCourse(env,user,courseId);
 }
 
 // =====================================================
@@ -1430,7 +1479,7 @@ async function handleStudentCourseContent(request, env, courseId) {
   const user = await authenticateUser(request, env);
   if (!user) return json({ success: false, error: "Please login to access course lessons." }, 401);
   const course = await env.DB.prepare(
-    "SELECT c.id, c.name, c.description, c.thumbnail_url FROM courses c JOIN enrollments e ON e.course_id = c.id WHERE c.id = ? AND e.student_id = ? AND e.status = 'active' LIMIT 1"
+    "SELECT c.id, c.name, c.description, c.thumbnail_url FROM courses c JOIN enrollments e ON e.course_id = c.id WHERE c.id = ? AND e.student_id = ? AND e.status = 'active' AND c.status='published' LIMIT 1"
   ).bind(courseId, user.id).first();
   if (!course) return json({ success: false, error: "You do not have active access to this course." }, 403);
   const result = await env.DB.prepare(`
@@ -1468,12 +1517,15 @@ async function handleStudentCourseContent(request, env, courseId) {
 async function handleGetCourseCatalog(request, env) {
   const user = await authenticateUser(request, env);
   if (!user) return json({ success:false, error:"Please login to view courses." },401);
+  await ensureWorkspaceSchema(env);
   const result = await env.DB.prepare(`
     SELECT c.id,c.name,c.description,c.fee,c.thumbnail_url,c.qr_image_url,
       CASE WHEN EXISTS (
         SELECT 1 FROM enrollments e WHERE e.course_id=c.id AND e.student_id=? AND e.status='active'
       ) THEN 1 ELSE 0 END AS is_enrolled,
-      (SELECT p.status FROM payment_requests p WHERE p.course_id=c.id AND p.student_id=? ORDER BY p.submitted_at DESC LIMIT 1) AS payment_status
+      (SELECT CASE WHEN COALESCE(w.refunded,0)=1 THEN 'refunded' ELSE p.status END
+       FROM payment_requests p LEFT JOIN edb_workspace_payments w ON w.payment_id=p.id
+       WHERE p.course_id=c.id AND p.student_id=? AND COALESCE(w.hidden,0)=0 ORDER BY p.submitted_at DESC LIMIT 1) AS payment_status
     FROM courses c WHERE c.status='published' ORDER BY c.created_at DESC
   `).bind(user.id,user.id).all();
   return json({ success:true, courses:result.results||[] });
@@ -1482,6 +1534,7 @@ async function handleGetCourseCatalog(request, env) {
 async function handleFreeCourseEnrolment(request, env, courseId) {
   const user=await authenticateUser(request,env);
   if(!user) return json({success:false,error:"Please login to enrol."},401);
+  if(user.role!=="student")return json({success:false,error:"Student account required."},403);
   const course=await env.DB.prepare("SELECT id,name,fee,status FROM courses WHERE id=?").bind(courseId).first();
   if(!course || course.status!=='published') return json({success:false,error:"Course not found or not available."},404);
   if(Number(course.fee)!==0) return json({success:false,error:"This is a paid course. Please use Buy Now."},400);
@@ -1496,6 +1549,7 @@ async function handleFreeCourseEnrolment(request, env, courseId) {
 async function handleSubmitCoursePayment(request, env) {
   const user=await authenticateUser(request,env);
   if(!user) return json({success:false,error:"Please login to submit payment."},401);
+  if(user.role!=="student")return json({success:false,error:"Student account required."},403);
   let data={}; try{data=await request.json();}catch{return json({success:false,error:"Invalid payment details."},400);}
   const courseId=String(data.course_id||'').trim();
   const utr=String(data.utr_number||'').trim().replace(/\s+/g,'').toUpperCase();
@@ -1513,7 +1567,9 @@ async function handleSubmitCoursePayment(request, env) {
   if(enrolled) return json({success:false,error:"You are already enrolled in this course."},409);
   const duplicate=await env.DB.prepare("SELECT id FROM payment_requests WHERE upper(utr_number)=? LIMIT 1").bind(utr).first();
   if(duplicate) return json({success:false,error:"This UTR / transaction reference has already been submitted."},409);
-  const pending=await env.DB.prepare("SELECT id FROM payment_requests WHERE student_id=? AND course_id=? AND status='pending' LIMIT 1").bind(user.id,courseId).first();
+  await ensureWorkspaceSchema(env);
+  const pending=await env.DB.prepare(`SELECT p.id FROM payment_requests p LEFT JOIN edb_workspace_payments w ON w.payment_id=p.id
+    WHERE p.student_id=? AND p.course_id=? AND p.status='pending' AND COALESCE(w.hidden,0)=0 LIMIT 1`).bind(user.id,courseId).first();
   if(pending) return json({success:false,error:"A payment request for this course is already pending approval."},409);
   await env.DB.prepare(`INSERT INTO payment_requests (id,student_id,course_id,amount,utr_number,screenshot_key,status) VALUES (?,?,?,?,?,?,'pending')`)
     .bind(randomHex(16),user.id,courseId,amount,utr,'').run();
@@ -1523,14 +1579,26 @@ async function handleSubmitCoursePayment(request, env) {
 async function handleStudentPaymentHistory(request, env) {
   const user=await authenticateUser(request,env);
   if(!user) return json({success:false,error:"Please login."},401);
-  const result=await env.DB.prepare(`SELECT p.id,p.amount,p.utr_number,p.status,p.submitted_at,p.verified_at,p.rejection_reason,c.name AS course_name FROM payment_requests p JOIN courses c ON c.id=p.course_id WHERE p.student_id=? ORDER BY p.submitted_at DESC`).bind(user.id).all();
+  await ensureWorkspaceSchema(env);
+  const result=await env.DB.prepare(`SELECT p.id,p.amount,p.utr_number,
+    CASE WHEN COALESCE(w.refunded,0)=1 THEN 'refunded' ELSE p.status END AS status,p.submitted_at,p.verified_at,p.rejection_reason,
+    c.name AS course_name,COALESCE(w.method,'UPI') AS method,w.payment_date
+    FROM payment_requests p JOIN courses c ON c.id=p.course_id LEFT JOIN edb_workspace_payments w ON w.payment_id=p.id
+    WHERE p.student_id=? AND COALESCE(w.hidden,0)=0 ORDER BY p.submitted_at DESC`).bind(user.id).all();
   return json({success:true,payments:result.results||[]});
 }
 
 async function handleAdminPaymentList(request,env){
   const auth=await requireStudentAdmin(request,env); if(auth.error)return auth.error;
+  await ensureWorkspaceSchema(env);
   const status=(new URL(request.url).searchParams.get('status')||'').trim();
-  const result=await env.DB.prepare(`SELECT p.id,p.student_id,p.course_id,p.amount,p.utr_number,p.status,p.submitted_at,p.verified_at,p.rejection_reason,u.name AS student_name,u.phone AS mobile,u.email,c.name AS course_name FROM payment_requests p JOIN users u ON u.id=p.student_id JOIN courses c ON c.id=p.course_id WHERE (?='' OR p.status=?) ORDER BY p.submitted_at DESC LIMIT 300`).bind(status,status).all();
+  const result=await env.DB.prepare(`SELECT p.id,p.student_id,p.course_id,p.amount,p.utr_number,
+    CASE WHEN COALESCE(w.refunded,0)=1 THEN 'refunded' ELSE p.status END AS status,
+    p.submitted_at,p.verified_at,p.rejection_reason,u.name AS student_name,u.phone AS mobile,u.email,c.name AS course_name
+    FROM payment_requests p JOIN users u ON u.id=p.student_id JOIN courses c ON c.id=p.course_id
+    LEFT JOIN edb_workspace_payments w ON w.payment_id=p.id
+    WHERE COALESCE(w.hidden,0)=0 AND (?='' OR CASE WHEN COALESCE(w.refunded,0)=1 THEN 'refunded' ELSE p.status END=?)
+    ORDER BY p.submitted_at DESC LIMIT 300`).bind(status,status).all();
   return json({success:true,payments:result.results||[]});
 }
 
@@ -1540,20 +1608,27 @@ async function handleAdminVerifyPayment(request,env,paymentId,decision){
   let data={};try{data=await request.json();}catch{}
   const reason=String(data.reason||'').trim().slice(0,500);
   if(decision==='reject'&&!reason) return json({success:false,error:'Please provide a rejection reason.'},400);
-  const payment=await env.DB.prepare(`SELECT p.*,c.name AS course_name,c.fee,c.status AS course_status FROM payment_requests p JOIN courses c ON c.id=p.course_id WHERE p.id=?`).bind(paymentId).first();
-  if(!payment) return json({success:false,error:'Payment request not found.'},404);
-  if(payment.status!=='pending') return json({success:false,error:'This payment request has already been reviewed.'},409);
-  const now=new Date().toISOString();
+  await ensureWorkspaceSchema(env);
+  const payment=await workspaceGetPayment(env,paymentId);
+  if(payment.manual)return json({success:false,error:"Review manual payment records in the admin workspace."},409);
+  if(payment.status!=='pending')return json({success:false,error:"This payment request has already been reviewed."},409);
   if(decision==='approve'){
-    if(Number(payment.amount)!==Number(payment.fee)) return json({success:false,error:'Payment amount no longer matches the course fee. Please reject and review manually.'},409);
-    const existing=await env.DB.prepare("SELECT id FROM enrollments WHERE student_id=? AND course_id=? AND status='active' LIMIT 1").bind(payment.student_id,payment.course_id).first();
-    const statements=[env.DB.prepare("UPDATE payment_requests SET status='approved',verified_at=?,verified_by=? WHERE id=? AND status='pending'").bind(now,auth.user.id,paymentId)];
-    if(!existing) statements.push(env.DB.prepare("INSERT INTO enrollments (id,student_id,course_id,status,access_type,approved_at,approved_by) VALUES (?,?,?,'active','lifetime',?,?)").bind(randomHex(16),payment.student_id,payment.course_id,now,auth.user.id));
-    await env.DB.batch(statements);
-    return json({success:true,message:'Payment approved and course access granted.'});
+    const course=await workspaceCourse(env,payment.course_id);
+    if(course.status!=='published'||Number(course.fee)!==Number(payment.amount))
+      return json({success:false,error:"Payment amount must match the published course fee."},409);
+    return await workspaceSavePayment(env,auth.user,paymentId,{
+      studentId:payment.student_id,courseId:payment.course_id,amount:Number(payment.amount),
+      date:payment.payment_date||workspaceDateOf(payment.submitted_at),method:payment.method,status:'Paid'
+    });
   }
-  await env.DB.prepare("UPDATE payment_requests SET status='rejected',verified_at=?,verified_by=?,rejection_reason=? WHERE id=? AND status='pending'").bind(now,auth.user.id,reason,paymentId).run();
-  return json({success:true,message:'Payment rejected.',reason});
+  const now=new Date().toISOString();
+  const result=await env.DB.batch([
+    env.DB.prepare("UPDATE payment_requests SET status='rejected',verified_at=?,verified_by=?,rejection_reason=? WHERE id=? AND status='pending'")
+      .bind(now,auth.user.id,reason,paymentId),
+    workspaceAudit(env,auth.user,"reject","payment",paymentId)
+  ]);
+  if(!result[0]?.meta?.changes)return json({success:false,error:"This payment request has already been reviewed."},409);
+  return json({success:true,message:"Payment rejected.",reason});
 }
 
 // =====================================================
@@ -1653,13 +1728,14 @@ async function handleAdminStudentList(request, env) {
   const search = (url.searchParams.get("q") || "").trim().slice(0, 100);
   const status = (url.searchParams.get("status") || "").trim();
   const like = `%${search}%`;
+  await ensureWorkspaceSchema(env);
   const result = await env.DB.prepare(`
     SELECT u.id, u.name, u.email, u.phone, u.status, u.created_at,
       (SELECT COUNT(*) FROM enrollments e WHERE e.student_id=u.id AND e.status='active') AS active_courses,
       (SELECT COUNT(*) FROM test_attempts a WHERE a.student_id=u.id AND a.status='submitted') AS completed_tests,
       (SELECT MAX(s.created_at) FROM sessions s WHERE s.user_id=u.id) AS last_login
     FROM users u
-    WHERE u.role='student'
+    WHERE u.role='student' AND NOT EXISTS (SELECT 1 FROM edb_workspace_users w WHERE w.user_id=u.id AND w.hidden=1)
       AND (? = '' OR u.name LIKE ? OR u.email LIKE ? OR u.phone LIKE ?)
       AND (? = '' OR u.status = ?)
     ORDER BY u.created_at DESC
@@ -1758,6 +1834,456 @@ async function handlePublicNotifications(request, env) {
 }
 
 // =====================================================
+// ADMIN WORKSPACE v2 (admin.html) — D1, additive schema only
+// Existing users, courses, enrollments and payment_requests remain authoritative.
+// New metadata tables are created on first authenticated workspace request.
+// No DROP TABLE, destructive migration, or external payment processing.
+// Legacy list contracts are available using ?legacy=1 (original lowercase status).
+// =====================================================
+const workspaceSchemaPromises = new WeakMap();
+async function ensureWorkspaceSchema(env) {
+  const db = env.DB;
+  let task = workspaceSchemaPromises.get(db);
+  if (!task) {
+    task = db.batch([
+      db.prepare(`CREATE TABLE IF NOT EXISTS edb_workspace_users (
+        user_id TEXT PRIMARY KEY, subject TEXT NOT NULL DEFAULT '',
+        primary_course_id TEXT, claimable INTEGER NOT NULL DEFAULT 0,
+        disabled INTEGER NOT NULL DEFAULT 0, hidden INTEGER NOT NULL DEFAULT 0,
+        pending_password_hash TEXT, pending_phone TEXT, pending_code_id TEXT
+      )`),
+      db.prepare(`CREATE TABLE IF NOT EXISTS edb_workspace_courses (
+        course_id TEXT PRIMARY KEY, teacher_id TEXT, category TEXT NOT NULL DEFAULT '',
+        archived INTEGER NOT NULL DEFAULT 0
+      )`),
+      db.prepare(`CREATE TABLE IF NOT EXISTS edb_workspace_payments (
+        payment_id TEXT PRIMARY KEY, method TEXT NOT NULL DEFAULT 'UPI',
+        payment_date TEXT, manual INTEGER NOT NULL DEFAULT 0,
+        refunded INTEGER NOT NULL DEFAULT 0, hidden INTEGER NOT NULL DEFAULT 0
+      )`),
+      db.prepare(`CREATE TABLE IF NOT EXISTS edb_workspace_audit (
+        id TEXT PRIMARY KEY, actor_id TEXT NOT NULL, action TEXT NOT NULL,
+        resource TEXT NOT NULL, record_id TEXT NOT NULL, created_at TEXT NOT NULL
+      )`)
+    ]).catch(error => { workspaceSchemaPromises.delete(db); throw error; });
+    workspaceSchemaPromises.set(db, task);
+  }
+  await task;
+}
+
+// Read-only guard for auth flows before the first workspace migration.
+async function workspaceUserMeta(env, id) {
+  const exists = await env.DB.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='edb_workspace_users'").first();
+  if (!exists) return null;
+  return await env.DB.prepare("SELECT * FROM edb_workspace_users WHERE user_id=?").bind(id).first();
+}
+function workspaceFail(message, status=400) {
+  const error = new Error(message); error.workspaceStatus = status; throw error;
+}
+async function workspaceBody(request) {
+  const size = Number(request.headers.get("Content-Length") || 0);
+  if (size > 16384) workspaceFail("Request is too large.",413);
+  let raw;
+  try { raw = await request.text(); } catch { workspaceFail("Invalid request body."); }
+  if (raw.length > 16384) workspaceFail("Request is too large.",413);
+  let body; try { body = JSON.parse(raw); } catch { workspaceFail("Invalid JSON body."); }
+  if (!body || typeof body !== "object" || Array.isArray(body)) workspaceFail("Expected a JSON object.");
+  return body;
+}
+function workspaceText(value, label, max=150, required=true) {
+  if (value == null && !required) return "";
+  if (typeof value !== "string") workspaceFail(label+" must be text.");
+  const s = value.trim();
+  if ((required && !s) || s.length > max) workspaceFail("Enter a valid "+label+".");
+  return s;
+}
+function workspaceEmail(value) {
+  const email = workspaceText(value,"email address",254).toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) workspaceFail("Enter a valid email address.");
+  return email;
+}
+function workspacePhone(value) {
+  const phone = workspaceText(value,"phone number",20,false);
+  if (phone && !/^\+?[0-9]{10,15}$/.test(phone)) workspaceFail("Enter a valid mobile number.");
+  return phone;
+}
+function workspaceId(value, label) {
+  const id = workspaceText(value,label,128);
+  if (!/^[a-zA-Z0-9_-]+$/.test(id)) workspaceFail("Invalid "+label+".");
+  return id;
+}
+function workspaceStatus(value, allowed) {
+  if (typeof value !== "string") workspaceFail("Select a valid status.");
+  const key=value.toLowerCase().trim();
+  if (!allowed.includes(key)) workspaceFail("Select a valid status.");
+  return key;
+}
+function workspaceMoney(value, allowZero=false) {
+  if (value === "" || value == null || typeof value === "boolean") workspaceFail("Enter a valid amount.");
+  const amount=Number(value);
+  if (!Number.isFinite(amount) || amount<0 || (!allowZero && amount===0) || amount>100000000 ||
+      Math.abs(amount*100-Math.round(amount*100))>0.00001) workspaceFail("Enter a valid amount (up to two decimal places).");
+  return Math.round(amount*100)/100;
+}
+function workspaceDate(value) {
+  const date=workspaceText(value,"date",10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) workspaceFail("Enter a valid date.");
+  const parsed=new Date(date+"T00:00:00.000Z");
+  if (!Number.isFinite(parsed.getTime()) || parsed.toISOString().slice(0,10)!==date) workspaceFail("Enter a valid date.");
+  if (date > workspaceToday()) workspaceFail("Date cannot be in the future.");
+  return date;
+}
+function workspaceToday() {
+  const parts=new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Kolkata",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date());
+  const get=t=>parts.find(p=>p.type===t).value;
+  return get("year")+"-"+get("month")+"-"+get("day");
+}
+function workspaceDateOf(value) {
+  if (!value) return "";
+  // Original D1 timestamps may use UTC SQLite or ISO formatting.
+  const s=String(value);
+  const d=new Date(s.length===10?s+"T00:00:00Z":s.includes("T")?s:s.replace(" ","T")+"Z");
+  if (!Number.isFinite(d.getTime())) return s.slice(0,10);
+  const parts=new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Kolkata",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(d);
+  const get=t=>parts.find(p=>p.type===t).value;return get("year")+"-"+get("month")+"-"+get("day");
+}
+function workspaceDisplayPhone(value) {return /^edb-unassigned:/.test(String(value||""))?"":(value||"");}
+function workspaceAudit(env, actor, action, resource, id) {
+  return env.DB.prepare("INSERT INTO edb_workspace_audit (id,actor_id,action,resource,record_id,created_at) VALUES (?,?,?,?,?,?)")
+    .bind(randomHex(16),actor.id,action,resource,id,new Date().toISOString());
+}
+function workspaceReply(record, label, created=false) {
+  return json({success:true,id:record,message:label},created?201:200);
+}
+async function workspaceEmailAvailable(env, email, phone, exclude) {
+  const clash=await env.DB.prepare(`SELECT id FROM users WHERE (lower(email)=? OR (?<>'' AND phone=?)) AND id<>? LIMIT 1`)
+    .bind(email,phone,phone,exclude||"").first();
+  if (clash) workspaceFail("An account with this email or phone already exists.",409);
+}
+async function workspaceUser(env,id,role) {
+  const user=await env.DB.prepare(`SELECT u.id,u.name,u.email,u.phone,u.role,u.status,u.email_verified,u.created_at,
+    COALESCE(w.disabled,0) AS disabled,COALESCE(w.hidden,0) AS hidden,COALESCE(w.claimable,0) AS claimable,
+    w.primary_course_id,w.subject FROM users u LEFT JOIN edb_workspace_users w ON w.user_id=u.id
+    WHERE u.id=? AND u.role=? AND COALESCE(w.hidden,0)=0`).bind(id,role).first();
+  if(!user) workspaceFail(role==="student"?"Student not found.":"Teacher not found.",404);
+  return user;
+}
+async function workspaceCourse(env,id) {
+  const course=await env.DB.prepare(`SELECT c.id,c.name,c.fee,c.status,c.description,c.thumbnail_url,
+    COALESCE(w.archived,0) AS archived FROM courses c LEFT JOIN edb_workspace_courses w ON w.course_id=c.id WHERE c.id=?`).bind(id).first();
+  if(!course) workspaceFail("Course not found.",404); return course;
+}
+// Admin explicitly assigns access. Preserve any existing additional enrolments.
+// Batch update+conditional insert supports databases with a unique pair constraint.
+function workspaceEnrollment(env, studentId, courseId, actorId) {
+  const now=new Date().toISOString();
+  return [
+    env.DB.prepare("UPDATE enrollments SET status='active',approved_at=?,approved_by=? WHERE student_id=? AND course_id=? AND status<>'active'").bind(now,actorId,studentId,courseId),
+    env.DB.prepare(`INSERT INTO enrollments (id,student_id,course_id,status,access_type,approved_at,approved_by)
+      SELECT ?,?,?,'active','lifetime',?,? WHERE NOT EXISTS (SELECT 1 FROM enrollments WHERE student_id=? AND course_id=?)`)
+      .bind(randomHex(16),studentId,courseId,now,actorId,studentId,courseId)
+  ];
+}
+async function workspaceStudents(env) {
+  const rows=await env.DB.prepare(`SELECT u.id,u.name,u.email,u.phone,u.status,u.email_verified,u.created_at,
+    COALESCE(w.disabled,0) AS disabled,COALESCE(w.claimable,0) AS claimable,
+    COALESCE(w.primary_course_id,
+      (SELECT e.course_id FROM enrollments e WHERE e.student_id=u.id AND e.status='active' ORDER BY e.approved_at DESC,e.id DESC LIMIT 1),
+      (SELECT p.course_id FROM payment_requests p WHERE p.student_id=u.id ORDER BY p.submitted_at DESC,p.id DESC LIMIT 1)
+    ) AS courseId,
+    (SELECT COUNT(*) FROM enrollments e WHERE e.student_id=u.id AND e.status='active') AS active_courses,
+    (SELECT COUNT(*) FROM test_attempts a WHERE a.student_id=u.id AND a.status='submitted') AS completed_tests,
+    (SELECT MAX(s.created_at) FROM sessions s WHERE s.user_id=u.id) AS last_login
+    FROM users u LEFT JOIN edb_workspace_users w ON w.user_id=u.id
+    WHERE u.role='student' AND COALESCE(w.hidden,0)=0 ORDER BY u.created_at DESC,u.id DESC`).all();
+  return (rows.results||[]).map(r=>({...r,phone:workspaceDisplayPhone(r.phone),courseId:r.courseId||"",
+    date:workspaceDateOf(r.created_at),raw_status:r.status,
+    status:r.disabled?"Inactive":r.claimable?"Inactive":r.status==="active"?"Active":"Inactive"}));
+}
+async function workspaceTeachers(env) {
+  const rows=await env.DB.prepare(`SELECT u.id,u.name,u.email,u.role,u.status,
+      COALESCE(w.subject,'') AS subject,COALESCE(w.disabled,0) AS disabled
+      FROM users u LEFT JOIN edb_workspace_users w ON w.user_id=u.id
+      WHERE u.role='teacher' AND COALESCE(w.hidden,0)=0 ORDER BY u.name,u.id`).all();
+  return (rows.results||[]).map(r=>({...r,raw_status:r.status,status:!r.disabled&&r.status==="active"?"Active":"Inactive"}));
+}
+async function workspaceCourses(env) {
+  const rows=await env.DB.prepare(`SELECT c.id,c.name,c.description,c.fee,c.thumbnail_url,c.qr_image_url,c.status,c.created_at,
+    COALESCE(w.category,'') AS category,COALESCE(w.teacher_id,'') AS teacherId,COALESCE(w.archived,0) AS archived,
+    (SELECT COUNT(*) FROM enrollments e WHERE e.course_id=c.id AND e.status='active') AS student_count
+    FROM courses c LEFT JOIN edb_workspace_courses w ON w.course_id=c.id ORDER BY c.created_at DESC,c.id DESC`).all();
+  return (rows.results||[]).map(r=>({...r,fee:Number(r.fee)||0,raw_status:r.status,
+    status:r.archived&&r.status==="draft"?"Archived":r.status==="published"?"Published":"Draft"}));
+}
+function workspacePaymentStatus(r) {
+  return r.refunded?"Refunded":r.status==="approved"?"Paid":r.status==="pending"?"Pending":r.status==="rejected"?"Failed":"Failed";
+}
+async function workspacePayments(env) {
+  const rows=await env.DB.prepare(`SELECT p.id,p.student_id,p.course_id,p.amount,p.utr_number,p.status,p.submitted_at,p.verified_at,
+    p.rejection_reason,p.verified_by,u.name AS student_name,u.phone AS mobile,u.email,c.name AS course_name,
+    COALESCE(w.method,'UPI') AS method,w.payment_date,COALESCE(w.manual,0) AS manual,
+    COALESCE(w.refunded,0) AS refunded
+    FROM payment_requests p JOIN users u ON u.id=p.student_id JOIN courses c ON c.id=p.course_id
+    LEFT JOIN edb_workspace_payments w ON w.payment_id=p.id WHERE COALESCE(w.hidden,0)=0 ORDER BY p.submitted_at DESC,p.id DESC`).all();
+  return (rows.results||[]).map(r=>({...r,studentId:r.student_id,courseId:r.course_id,amount:Number(r.amount),
+    mobile:workspaceDisplayPhone(r.mobile),date:r.payment_date||workspaceDateOf(r.submitted_at),
+    raw_status:r.status,status:workspacePaymentStatus(r)}));
+}
+async function workspaceStats(env) {
+  const [students,teachers,courses,payments]=await Promise.all([workspaceStudents(env),workspaceTeachers(env),workspaceCourses(env),workspacePayments(env)]);
+  const month=workspaceToday().slice(0,7),today=workspaceToday();
+  const paid=payments.filter(p=>p.status==="Paid"),pending=payments.filter(p=>p.status==="Pending");
+  const sum=rs=>Math.round(rs.reduce((n,r)=>n+Number(r.amount||0),0)*100)/100;
+  const series=Array.from({length:6},(_,i)=> {
+    const [y,m]=month.split("-").map(Number),d=new Date(Date.UTC(y,m-6+i,1));
+    const key=d.toISOString().slice(0,7);
+    return {label:d.toLocaleDateString("en-IN",{month:"short",timeZone:"UTC"}),month:key,
+      reg:students.filter(s=>s.date.startsWith(key)).length,earn:sum(paid.filter(p=>p.date.startsWith(key)))};
+  });
+  const newRegistrations=students.filter(s=>s.date.startsWith(month)).length,totalEarnings=sum(paid);
+  return {success:true,totalStudents:students.length,totalTeachers:teachers.length,activeCourses:courses.filter(c=>c.status==="Published").length,
+    totalCourses:courses.length,newRegistrations,registrationsToday:students.filter(s=>s.date===today).length,
+    totalEarnings,pendingEarnings:sum(pending),totalPayments:payments.length,
+    registrationNote:"Registrations this month",earningStatus:"Verified and manually recorded paid fees",series};
+}
+async function workspaceSaveStudent(env,actor,id,body) {
+  const name=workspaceText(body.name,"full name",100),email=workspaceEmail(body.email),phone=workspacePhone(body.phone);
+  const courseId=workspaceId(body.courseId,"course"),date=workspaceDate(body.date),status=workspaceStatus(body.status,["active","inactive"]);
+  const course=await workspaceCourse(env,courseId);
+  if(course.archived&&course.status==="draft") workspaceFail("Select a non-archived course.",409);
+  const current=id?await workspaceUser(env,id,"student"):null;
+  const studentId=id||randomHex(16),storedPhone=phone||"edb-unassigned:"+studentId;
+  if(current && current.email_verified===1 && current.email.toLowerCase()!==email)
+    workspaceFail("Verified email changes require the account recovery process.",409);
+  if(current && current.claimable && (current.email.toLowerCase()!==email || current.phone!==storedPhone))
+    workspaceFail("Finish registration before changing the student's identity.",409);
+  await workspaceEmailAvailable(env,email,phone,studentId);
+  const dateValue=date+"T00:00:00.000Z",disabled=status==="inactive"?1:0;
+  let batch=[];
+  if(!current) {
+    // Dashboard has no student password field. Store an unknowable hash; normal
+    // Register + email OTP lets the student safely claim the pre-created account.
+    batch.push(env.DB.prepare(`INSERT INTO users (id,name,email,phone,password_hash,role,status,email_verified,created_at)
+      VALUES (?,?,?,?,?,'student','pending',0,?)`).bind(studentId,name,email,storedPhone,await hashPassword(randomHex(32)),dateValue));
+    batch.push(env.DB.prepare(`INSERT INTO edb_workspace_users (user_id,primary_course_id,claimable,disabled)
+      VALUES (?,?,1,?)`).bind(studentId,courseId,disabled));
+  } else {
+    if(current.primary_course_id && current.primary_course_id!==courseId) {
+      const payment=await env.DB.prepare("SELECT id FROM payment_requests WHERE student_id=? AND course_id=? LIMIT 1").bind(studentId,current.primary_course_id).first();
+      if(payment) workspaceFail("Course transfer requires manual payment reconciliation.",409);
+    }
+    // Verified users may be explicitly enabled. Claimable/unverified users stay pending.
+    const nextStatus=disabled||current.email_verified!==1?"pending":"active";
+    batch.push(env.DB.prepare("UPDATE users SET name=?,email=?,phone=?,created_at=?,status=? WHERE id=? AND role='student'")
+      .bind(name,email,storedPhone,dateValue,nextStatus,studentId));
+    batch.push(env.DB.prepare(`INSERT INTO edb_workspace_users (user_id,primary_course_id,disabled) VALUES (?,?,?)
+      ON CONFLICT(user_id) DO UPDATE SET primary_course_id=excluded.primary_course_id,disabled=excluded.disabled`).bind(studentId,courseId,disabled));
+    if(disabled) batch.push(env.DB.prepare("DELETE FROM sessions WHERE user_id=?").bind(studentId));
+  }
+  // Course assignment is an explicit administrator decision; it is not a payment.
+  batch.push(...workspaceEnrollment(env,studentId,courseId,actor.id));
+  batch.push(workspaceAudit(env,actor,current?"update":"create","student",studentId));
+  await env.DB.batch(batch);
+  return workspaceReply(studentId,current?"Student updated.":"Student added. Ask the student to register with the same email to activate their account.",!current);
+}
+async function workspaceSaveTeacher(env,actor,id,body) {
+  if(body.role!==undefined&&body.role!=="teacher") workspaceFail("Only the teacher role may be created here.",403);
+  const name=workspaceText(body.name,"full name",100),email=workspaceEmail(body.email),subject=workspaceText(body.subject,"subject",150);
+  const status=workspaceStatus(body.status,["active","inactive"]),disabled=status==="inactive"?1:0;
+  const current=id?await workspaceUser(env,id,"teacher"):null,teacherId=id||randomHex(16);
+  if(current&&current.email.toLowerCase()!==email) workspaceFail("Teacher email changes require a separate verified account recovery process.",409);
+  await workspaceEmailAvailable(env,email,"",teacherId);
+  const batch=[];
+  if(!current) {
+    const password=body.password;
+    if(typeof password!=="string"||password.length<12||password.length>128) workspaceFail("Teacher password must be 12–128 characters.");
+    // Administrator provisions credentials; email is treated as admin-confirmed.
+    // The unique reserved phone is not a telephone number and never displayed.
+    batch.push(env.DB.prepare(`INSERT INTO users (id,name,email,phone,password_hash,role,status,email_verified)
+      VALUES (?,?,?,?,?,'teacher',?,1)`).bind(teacherId,name,email,"edb-unassigned:"+teacherId,await hashPassword(password),disabled?"pending":"active"));
+  } else {
+    const nextStatus=disabled||current.email_verified!==1?"pending":"active";
+    batch.push(env.DB.prepare("UPDATE users SET name=?,status=? WHERE id=? AND role='teacher'").bind(name,nextStatus,teacherId));
+    if(disabled)batch.push(env.DB.prepare("DELETE FROM sessions WHERE user_id=?").bind(teacherId));
+  }
+  batch.push(env.DB.prepare(`INSERT INTO edb_workspace_users (user_id,subject,disabled) VALUES (?,?,?)
+    ON CONFLICT(user_id) DO UPDATE SET subject=excluded.subject,disabled=excluded.disabled`).bind(teacherId,subject,disabled),
+    workspaceAudit(env,actor,current?"update":"create","teacher",teacherId));
+  await env.DB.batch(batch);
+  return workspaceReply(teacherId,current?"Teacher updated.":"Teacher account created.",!current);
+}
+async function workspaceArchiveUser(env,actor,id,role) {
+  await workspaceUser(env,id,role);
+  if(role==="teacher") {
+    const assigned=await env.DB.prepare("SELECT c.id FROM edb_workspace_courses w JOIN courses c ON c.id=w.course_id WHERE w.teacher_id=? LIMIT 1").bind(id).first();
+    if(assigned)workspaceFail("Reassign linked courses before removing this teacher.",409);
+  } else {
+    const payment=await env.DB.prepare("SELECT id FROM payment_requests WHERE student_id=? LIMIT 1").bind(id).first();
+    if(payment)workspaceFail("Student has payment history. Deactivate instead of deleting.",409);
+  }
+  // Reversible database retention: remove from workspace, block sessions,
+  // preserve course, exam and historical foreign-key references.
+  await env.DB.batch([
+    env.DB.prepare("UPDATE users SET status='pending' WHERE id=? AND role=?").bind(id,role),
+    env.DB.prepare("DELETE FROM sessions WHERE user_id=?").bind(id),
+    env.DB.prepare(`INSERT INTO edb_workspace_users (user_id,disabled,hidden) VALUES (?,1,1)
+      ON CONFLICT(user_id) DO UPDATE SET disabled=1,hidden=1,pending_password_hash=NULL,pending_phone=NULL,pending_code_id=NULL`).bind(id),
+    workspaceAudit(env,actor,"archive",role,id)]);
+  return workspaceReply(id,role==="student"?"Student archived.":"Teacher archived.");
+}
+async function workspaceSaveCourse(env,actor,id,body) {
+  const name=workspaceText(body.name,"course name",150),category=workspaceText(body.category,"exam/category",150);
+  const teacherId=workspaceId(body.teacherId,"instructor"),fee=workspaceMoney(body.fee,true),status=workspaceStatus(body.status,["published","draft","archived"]);
+  const teacher=await workspaceUser(env,teacherId,"teacher");
+  if(status==="published"&&(teacher.disabled||teacher.status!=="active"))workspaceFail("A published course requires an active teacher.",409);
+  const current=id?await workspaceCourse(env,id):null,courseId=id||randomHex(16),dbStatus=status==="published"?"published":"draft";
+  const batch=current?[env.DB.prepare("UPDATE courses SET name=?,fee=?,status=? WHERE id=?").bind(name,fee,dbStatus,courseId)]:
+    [env.DB.prepare("INSERT INTO courses (id,name,description,fee,thumbnail_url,status) VALUES (?,?,NULL,?,NULL,?)").bind(courseId,name,fee,dbStatus)];
+  batch.push(env.DB.prepare(`INSERT INTO edb_workspace_courses (course_id,teacher_id,category,archived) VALUES (?,?,?,?)
+    ON CONFLICT(course_id) DO UPDATE SET teacher_id=excluded.teacher_id,category=excluded.category,archived=excluded.archived`)
+    .bind(courseId,teacherId,category,status==="archived"?1:0),
+    workspaceAudit(env,actor,current?"update":"create","course",courseId));
+  await env.DB.batch(batch);
+  return workspaceReply(courseId,current?"Course updated.":"Course created.",!current);
+}
+async function workspaceDeleteCourse(env,actor,id) {
+  await workspaceCourse(env,id);
+  const linked=await env.DB.prepare(`SELECT 1 AS linked WHERE EXISTS (SELECT 1 FROM enrollments WHERE course_id=?)
+    OR EXISTS (SELECT 1 FROM payment_requests WHERE course_id=?) OR EXISTS (SELECT 1 FROM modules WHERE course_id=?)
+    OR EXISTS (SELECT 1 FROM edb_workspace_users WHERE primary_course_id=?)`).bind(id,id,id,id).first();
+  if(linked)workspaceFail("This course has enrollment, payment or content history. Archive it instead.",409);
+  await env.DB.batch([
+    env.DB.prepare("DELETE FROM edb_workspace_courses WHERE course_id=?").bind(id),
+    env.DB.prepare("DELETE FROM courses WHERE id=?").bind(id),
+    workspaceAudit(env,actor,"delete","course",id)]);
+  return workspaceReply(id,"Course deleted.");
+}
+async function workspaceGetPayment(env,id) {
+  const r=await env.DB.prepare(`SELECT p.*,COALESCE(w.manual,0) AS manual,COALESCE(w.refunded,0) AS refunded,
+    COALESCE(w.method,'UPI') AS method,w.payment_date,COALESCE(w.hidden,0) AS hidden
+    FROM payment_requests p LEFT JOIN edb_workspace_payments w ON w.payment_id=p.id WHERE p.id=? AND COALESCE(w.hidden,0)=0`).bind(id).first();
+  if(!r)workspaceFail("Payment record not found.",404);return r;
+}
+async function workspaceSavePayment(env,actor,id,body) {
+  const studentId=workspaceId(body.studentId,"student"),courseId=workspaceId(body.courseId,"course");
+  const amount=workspaceMoney(body.amount),date=workspaceDate(body.date),method=workspaceText(body.method,"payment method",30);
+  if(!["UPI","Bank transfer","Cash","Card","Other"].includes(method))workspaceFail("Select a valid payment method.");
+  const status=workspaceStatus(body.status,["paid","pending","refunded","failed"]);
+  const current=id?await workspaceGetPayment(env,id):null;
+  await workspaceUser(env,studentId,"student");const course=await workspaceCourse(env,courseId);
+  const paymentId=id||randomHex(16),now=new Date().toISOString();
+  if(!current) {
+    if(status==="refunded")workspaceFail("Create a paid record first before recording a refund.");
+    const assigned=await env.DB.prepare("SELECT id FROM enrollments WHERE student_id=? AND course_id=? AND status='active' LIMIT 1").bind(studentId,courseId).first();
+    if(!assigned)workspaceFail("Assign the student to this course first.",409);
+    // A manual ledger record is not an online transaction and does not automatically grant access.
+    // Generated references are intentionally prefixed ADMIN- and are not bank UTRs.
+    const s=status==="paid"?"approved":status==="failed"?"rejected":"pending";
+    await env.DB.batch([
+      env.DB.prepare(`INSERT INTO payment_requests (id,student_id,course_id,amount,utr_number,screenshot_key,status,submitted_at,verified_at,verified_by,rejection_reason)
+        VALUES (?,?,?,?,?,'',?,?,?,?,?)`).bind(paymentId,studentId,courseId,amount,"ADMIN-"+paymentId,s,now,s==="pending"?null:now,s==="pending"?null:actor.id,s==="rejected"?"Manually recorded failed payment":null),
+      env.DB.prepare("INSERT INTO edb_workspace_payments (payment_id,method,payment_date,manual) VALUES (?,?,?,1)").bind(paymentId,method,date),
+      workspaceAudit(env,actor,"create","payment",paymentId)]);
+    return workspaceReply(paymentId,"Manual payment recorded.",true);
+  }
+  // Preserve underlying student-submitted evidence and immutable settled amounts.
+  if(String(current.student_id)!==studentId || String(current.course_id)!==courseId)
+    workspaceFail("A recorded payment cannot be reassigned to another student or course.",409);
+  if(Number(current.amount)!==amount && (!current.manual||current.status!=="pending"))
+    workspaceFail("Settled or student-submitted payment amounts cannot be changed.",409);
+  const old=workspacePaymentStatus(current).toLowerCase();
+  if(old==="refunded" && status!=="refunded")workspaceFail("A refunded payment cannot be reopened.",409);
+  if(old==="paid" && !["paid","refunded"].includes(status))workspaceFail("Paid payments can only be marked refunded.",409);
+  if(old==="failed" && status!=="failed")workspaceFail("A failed payment is closed. Record a new payment.",409);
+  if(status==="refunded" && !["paid","refunded"].includes(old))workspaceFail("Only paid payments can be marked refunded.",409);
+  if(!current.manual && (method!==current.method||date!==(current.payment_date||workspaceDateOf(current.submitted_at))))
+    workspaceFail("Student-submitted payment date and method cannot be changed.",409);
+  if(current.manual&&old!=="pending"&&(method!==current.method||date!==(current.payment_date||workspaceDateOf(current.submitted_at))))
+    workspaceFail("Settled payment metadata cannot be changed.",409);
+  const next=status==="paid"||status==="refunded"?"approved":status==="failed"?"rejected":"pending";
+  if(!current.manual&&old==="pending"&&status==="paid"&&(Number(course.fee)!==amount||course.status!=="published"))
+    workspaceFail("Payment must match the published course fee before approval.",409);
+  const batch=[];
+  // Conditional scope mitigates concurrent review; only a pending row is transitioned.
+  if(old==="pending") {
+    batch.push(env.DB.prepare(`UPDATE payment_requests SET amount=?,status=?,verified_at=?,verified_by=?,rejection_reason=?
+      WHERE id=? AND status='pending' AND NOT EXISTS (SELECT 1 FROM edb_workspace_payments w WHERE w.payment_id=payment_requests.id AND w.hidden=1)`).bind(amount,next,next==="pending"?null:now,next==="pending"?null:actor.id,next==="rejected"?"Rejected in admin workspace":null,id));
+    if(next==="approved"&&!current.manual) batch.push(
+      env.DB.prepare(`UPDATE enrollments SET status='active',approved_at=?,approved_by=?
+        WHERE student_id=? AND course_id=? AND status<>'active' AND EXISTS
+        (SELECT 1 FROM payment_requests WHERE id=? AND status='approved' AND verified_at=? AND verified_by=?)`).bind(now,actor.id,studentId,courseId,id,now,actor.id),
+      env.DB.prepare(`INSERT INTO enrollments (id,student_id,course_id,status,access_type,approved_at,approved_by)
+        SELECT ?,?,?,'active','lifetime',?,? WHERE EXISTS
+        (SELECT 1 FROM payment_requests WHERE id=? AND status='approved' AND verified_at=? AND verified_by=?)
+        AND NOT EXISTS (SELECT 1 FROM enrollments WHERE student_id=? AND course_id=?)`).bind(randomHex(16),studentId,courseId,now,actor.id,id,now,actor.id,studentId,courseId));
+  }
+  // A refund here records a bookkeeping status only, never transfers money.
+  const metaSql=old==="pending"?`INSERT INTO edb_workspace_payments (payment_id,method,payment_date,manual,refunded)
+    SELECT ?,?,?,?,0 WHERE EXISTS (SELECT 1 FROM payment_requests WHERE id=? AND status=? AND COALESCE(verified_at,'')=COALESCE(?,'') AND COALESCE(verified_by,'')=COALESCE(?,''))
+    ON CONFLICT(payment_id) DO UPDATE SET method=excluded.method,payment_date=excluded.payment_date`:
+    `INSERT INTO edb_workspace_payments (payment_id,method,payment_date,manual,refunded) VALUES (?,?,?,?,?)
+      ON CONFLICT(payment_id) DO UPDATE SET method=excluded.method,payment_date=excluded.payment_date,refunded=MAX(refunded,excluded.refunded)`;
+  batch.push(old==="pending"?env.DB.prepare(metaSql).bind(id,method,date,current.manual,id,next,next==="pending"?null:now,next==="pending"?null:actor.id):
+    env.DB.prepare(metaSql).bind(id,method,date,current.manual,status==="refunded"?1:0));
+  batch.push(workspaceAudit(env,actor,status==="refunded"?"record_refund":old==="pending"?"review_attempt":"update","payment",id));
+  const result=await env.DB.batch(batch);
+  if(old==="pending"&&!result[0]?.meta?.changes)workspaceFail("Payment changed while being reviewed. Refresh and try again.",409);
+  return workspaceReply(id,status==="refunded"?"Refund status recorded (no money transferred).":"Payment updated.");
+}
+async function workspaceDeletePayment(env,actor,id) {
+  const p=await workspaceGetPayment(env,id);
+  if(!p.manual||p.refunded||p.status==="approved")workspaceFail("Payment history must be retained. Only pending/failed manual records may be removed.",409);
+  const result=await env.DB.batch([
+    env.DB.prepare("UPDATE edb_workspace_payments SET hidden=1 WHERE payment_id=? AND manual=1 AND hidden=0 AND EXISTS (SELECT 1 FROM payment_requests WHERE id=? AND status IN ('pending','rejected'))").bind(id,id),
+    workspaceAudit(env,actor,"archive_attempt","payment",id)]);
+  if(!result[0]?.meta?.changes)workspaceFail("Payment changed while being reviewed. Refresh and try again.",409);
+  return workspaceReply(id,"Manual payment removed from workspace; audit history retained.");
+}
+async function handleWorkspaceAPI(request,env,resource,id=null) {
+  const auth=await requireStudentAdmin(request,env);
+  if(auth.error)return auth.error;
+  await ensureWorkspaceSchema(env);
+  const actor=auth.user,method=request.method;
+  try {
+    if(["overview","stats","dashboard","analytics"].includes(resource)&&method==="GET"&&!id)return json(await workspaceStats(env));
+    if(method==="GET"&&!id) {
+      const get={students:workspaceStudents,teachers:workspaceTeachers,courses:workspaceCourses,payments:workspacePayments}[resource];
+      if(!get)return json({success:false,error:"Route not found."},404);
+      let rows=await get(env);
+      const url=new URL(request.url),q=(url.searchParams.get("q")||"").trim().toLowerCase();
+      const status=(url.searchParams.get("status")||"").trim().toLowerCase();
+      if(q)rows=rows.filter(r=>[r.id,r.name,r.email,r.phone,r.student_name,r.course_name,r.subject,r.category].some(x=>String(x||"").toLowerCase().includes(q)));
+      if(status)rows=rows.filter(r=>r.status.toLowerCase()===status||r.raw_status===status);
+      return json({success:true,[resource]:rows});
+    }
+    if(method==="GET"&&id){
+      const get={students:workspaceStudents,teachers:workspaceTeachers,courses:workspaceCourses,payments:workspacePayments}[resource];
+      const row=get?(await get(env)).find(r=>r.id===id):null;
+      return row?json({success:true,record:row}):json({success:false,error:"Record not found."},404);
+    }
+    if(method==="POST"&&!id||["PATCH","PUT"].includes(method)&&id){
+      const body=await workspaceBody(request);
+      if(resource==="students")return await workspaceSaveStudent(env,actor,id,body);
+      if(resource==="teachers")return await workspaceSaveTeacher(env,actor,id,body);
+      if(resource==="courses")return await workspaceSaveCourse(env,actor,id,body);
+      if(resource==="payments")return await workspaceSavePayment(env,actor,id,body);
+    }
+    if(method==="DELETE"&&id) {
+      if(resource==="students")return await workspaceArchiveUser(env,actor,id,"student");
+      if(resource==="teachers")return await workspaceArchiveUser(env,actor,id,"teacher");
+      if(resource==="courses")return await workspaceDeleteCourse(env,actor,id);
+      if(resource==="payments")return await workspaceDeletePayment(env,actor,id);
+    }
+    return json({success:false,error:"Method not allowed."},405);
+  } catch(error) {
+    if(error.workspaceStatus)return json({success:false,error:error.message},error.workspaceStatus);
+    if(/unique constraint|constraint failed.*unique/i.test(String(error.message)))return json({success:false,error:"A record with these details already exists."},409);
+    console.error("Admin workspace error:",error.message);
+    return json({success:false,error:"Unable to complete the request. Check D1 schema and server logs."},500);
+  }
+}
+
+// =====================================================
 // MAIN REQUEST HANDLER
 // =====================================================
 export async function onRequest({ request, env }) {
@@ -1770,7 +2296,7 @@ export async function onRequest({ request, env }) {
       headers: {
         ...HEADERS,
         "access-control-allow-origin": url.origin,
-        "access-control-allow-methods": "GET,POST,PUT,DELETE,OPTIONS",
+        "access-control-allow-methods": "GET,POST,PUT,PATCH,DELETE,OPTIONS",
         "access-control-allow-headers": "content-type,authorization"
       }
     });
@@ -1811,7 +2337,7 @@ export async function onRequest({ request, env }) {
           id: user.id,
           name: user.name,
           email: user.email,
-          phone: user.phone,
+          phone: workspaceDisplayPhone(user.phone),
           role: user.role
         }
       });
@@ -1829,9 +2355,22 @@ export async function onRequest({ request, env }) {
     if (path === "/public/site-settings" && request.method === "GET") return await handlePublicSiteSettings(request, env);
     if (path === "/public/notifications" && request.method === "GET") return await handlePublicNotifications(request, env);
 
+    // Admin Workspace v2 — preserve older list format on explicit legacy request.
+    const workspacePath = path.match(/^\/admin\/(students|teachers|courses|payments|overview|stats|dashboard|analytics)(?:\/([A-Za-z0-9_-]{1,128}))?$/);
+    if (workspacePath) {
+      const resource=workspacePath[1],id=workspacePath[2]||null;
+      const legacy=url.searchParams.get("legacy")==="1" ||
+        ((resource==="students"||resource==="payments") && request.method==="GET" &&
+          (url.searchParams.has("q")||["active","pending","approved","rejected","refunded"].includes(url.searchParams.get("status")||"")));
+      if(resource==="students" && request.method==="GET" && id) return await handleAdminStudentDetail(request,env,id);
+      if(legacy && request.method==="GET" && !id && resource==="students") return await handleAdminStudentList(request,env);
+      if(legacy && request.method==="GET" && !id && resource==="payments") return await handleAdminPaymentList(request,env);
+      return await handleWorkspaceAPI(request,env,resource,id);
+    }
+
     if (path === "/courses" && request.method === "GET") return await handleGetCourses(request, env);
     if (path === "/public/courses" && request.method === "GET") {
-      const result = await env.DB.prepare(`SELECT id,name,description,fee,thumbnail_url,status,created_at FROM courses ORDER BY created_at DESC`).all();
+      const result = await env.DB.prepare(`SELECT id,name,description,fee,thumbnail_url,status,created_at FROM courses WHERE status='published' ORDER BY created_at DESC`).all();
       return json({ success: true, courses: result.results || [] });
     }
     const courseQrUpload = path.match(/^\/admin\/courses\/([a-f0-9]+)\/qr$/i);
@@ -1909,7 +2448,8 @@ export async function onRequest({ request, env }) {
 
     return json({ success: false, error: "API route not found." }, 404);
   } catch (error) {
+    if(error?.workspaceStatus)return json({success:false,error:error.message},error.workspaceStatus);
     console.error("API error:", error?.message || error);
-    return json({ success: false, error: String(error?.message || "Internal server error.") }, 500);
+    return json({ success: false, error: "Internal server error. Check server logs." }, 500);
   }
 }
