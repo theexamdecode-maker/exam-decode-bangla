@@ -1,4 +1,3 @@
-
 // =====================================================
 // EXAM DECODE BANGLA - AUTHENTICATION API
 // Cloudflare Pages Functions + D1 + Brevo
@@ -38,6 +37,15 @@ function randomOTP() {
 
 function toBase64(bytes) {
   return btoa(String.fromCharCode(...new Uint8Array(bytes)));
+}
+
+function escapeHtml(value) {
+  return String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
 }
 
 // SHA-256
@@ -159,6 +167,19 @@ async function verifyPassword(password, stored) {
 }
 
 // =====================================================
+// LOGIN LOCKOUT - GEOMETRIC PROGRESSION (5 * 2^k MIN)
+// =====================================================
+
+const BASE_LOCK_MS = 5 * 60 * 1000;
+const MAX_LOCK_MS = 24 * 60 * 60 * 1000;
+
+function computeLockDurationMs(failedCount) {
+  if (failedCount <= 3) return 0;
+  const exponent = failedCount - 4; // 4th fail -> 5m, 5th -> 10m, 6th -> 20m
+  return Math.min(BASE_LOCK_MS * Math.pow(2, exponent), MAX_LOCK_MS);
+}
+
+// =====================================================
 // BREVO EMAIL SERVICE
 // =====================================================
 
@@ -198,7 +219,7 @@ async function sendOTP(env, email, code) {
             <p>Your 6-digit verification code is:</p>
 
             <div style="font-size:32px;font-weight:bold;letter-spacing:8px;color:#168bd2;padding:15px 0">
-              ${code}
+              ${escapeHtml(code)}
             </div>
 
             <p>This verification code expires in 10 minutes.</p>
@@ -557,7 +578,7 @@ async function handleResend(request, env) {
 }
 
 // =====================================================
-// LOGIN
+// LOGIN (WITH 3-STRIKE + 5m GEOMETRIC LOCKOUT)
 // =====================================================
 
 async function handleLogin(request, env) {
@@ -571,6 +592,28 @@ async function handleLogin(request, env) {
     return json({
       error: "Enter your email/mobile number and password."
     }, 400);
+  }
+
+  const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+  const attemptKey = `login:${ip}:${identifier.toLowerCase()}`;
+  const nowMs = Date.now();
+  const nowIso = new Date(nowMs).toISOString();
+
+  let attempt = null;
+  try {
+    attempt = await env.DB.prepare(
+      "SELECT failed_count, locked_until FROM login_attempts WHERE key_id = ?"
+    ).bind(attemptKey).first();
+  } catch (e) {
+    console.warn("login_attempts lookup skipped:", e?.message || e);
+  }
+
+  if (attempt?.locked_until && Date.parse(attempt.locked_until) > nowMs) {
+    const remainingSec = Math.ceil((Date.parse(attempt.locked_until) - nowMs) / 1000);
+    return json({
+      error: `Too many failed login attempts. Try again in ${Math.ceil(remainingSec / 60)} minute(s).`,
+      retry_after_seconds: remainingSec
+    }, 429);
   }
 
   const user = await env.DB.prepare(`
@@ -595,6 +638,31 @@ async function handleLogin(request, env) {
     !user ||
     !(await verifyPassword(password, user.password_hash))
   ) {
+    const nextCount = (attempt?.failed_count || 0) + 1;
+    const lockMs = computeLockDurationMs(nextCount);
+    const lockedUntil = lockMs > 0 ? new Date(nowMs + lockMs).toISOString() : null;
+
+    try {
+      await env.DB.prepare(`
+        INSERT INTO login_attempts (key_id, failed_count, locked_until, last_failed_at)
+        VALUES (?, ?, ?, ?)
+        ON CONFLICT(key_id) DO UPDATE SET
+          failed_count = excluded.failed_count,
+          locked_until = excluded.locked_until,
+          last_failed_at = excluded.last_failed_at
+      `).bind(attemptKey, nextCount, lockedUntil, nowIso).run();
+    } catch (e) {
+      console.warn("login_attempts update skipped:", e?.message || e);
+    }
+
+    if (lockMs > 0) {
+      const mins = Math.round(lockMs / 60000);
+      return json({
+        error: `Invalid login credentials. Account temporarily locked for ${mins} minutes.`,
+        retry_after_seconds: Math.ceil(lockMs / 1000)
+      }, 429);
+    }
+
     return json({
       error: "Invalid login credentials."
     }, 401);
@@ -609,12 +677,16 @@ async function handleLogin(request, env) {
     }, 403);
   }
 
+  try {
+    await env.DB.prepare("DELETE FROM login_attempts WHERE key_id = ?").bind(attemptKey).run();
+  } catch {}
+
   const token = randomHex(32);
 
   const tokenHash = await sha256(token);
 
   const expires = new Date(
-    Date.now() + 30 * 24 * 60 * 60 * 1000
+    nowMs + 30 * 24 * 60 * 60 * 1000
   ).toISOString();
 
   await env.DB.prepare(`
@@ -647,6 +719,7 @@ async function handleLogin(request, env) {
     message: "Login successful."
   });
 }
+
 // =====================================================
 // AUTHENTICATE STUDENT SESSION
 // =====================================================
@@ -690,6 +763,22 @@ async function authenticateUser(request, env) {
   }
 
   return user;
+}
+
+async function requireStudentAdmin(request, env) {
+  const user = await authenticateUser(request, env);
+  if (!user) return { error: json({ success: false, error: "Please login again." }, 401) };
+  if (!["super_admin", "admin"].includes(user.role)) {
+    return { error: json({ success: false, error: "Administrator permission required." }, 403) };
+  }
+  return { user };
+}
+
+async function requireSuperAdmin(request, env) {
+  const user = await authenticateUser(request, env);
+  if (!user) return { error: json({ success: false, error: "Please login again." }, 401) };
+  if (user.role !== "super_admin") return { error: json({ success: false, error: "Super Admin permission required." }, 403) };
+  return { user };
 }
 
 // =====================================================
@@ -832,8 +921,6 @@ async function handleGetCourses(request, env) {
 
 // =====================================================
 // UPLOAD COURSE PAYMENT QR TO GOOGLE DRIVE
-// Admin-only server-side proxy; QR image bytes are not stored in D1.
-// D1 stores only the returned Drive access URL.
 // =====================================================
 async function handleUploadCourseQR(request, env, courseId) {
   const user = await authenticateUser(request, env);
@@ -1052,8 +1139,6 @@ async function handleDeleteCourse(request, env, courseId) {
   });
 }
 
-
- 
 // =====================================================
 // MOCK TEST API - STUDENT + ADMIN
 // =====================================================
@@ -1104,10 +1189,10 @@ async function sendMockTestResultEmail(env, user, test, result, review) {
 
   const rows = review.map((q, i) => `
     <section style="padding:12px 0;border-bottom:1px solid #e2e8f0">
-      <p><b>Q${i + 1}. ${q.question}</b></p>
-      <p>Your answer: ${q.selected_answer || "Not answered"}</p>
-      <p style="color:#15803d"><b>Correct answer: ${q.correct_answer}</b></p>
-      <p>Explanation: ${q.explanation || "No explanation available."}</p>
+      <p><b>Q${i + 1}. ${escapeHtml(q.question)}</b></p>
+      <p>Your answer: ${escapeHtml(q.selected_answer || "Not answered")}</p>
+      <p style="color:#15803d"><b>Correct answer: ${escapeHtml(q.correct_answer)}</b></p>
+      <p>Explanation: ${escapeHtml(q.explanation || "No explanation available.")}</p>
     </section>
   `).join("");
 
@@ -1125,10 +1210,10 @@ async function sendMockTestResultEmail(env, user, test, result, review) {
       htmlContent: `
         <div style="font-family:Arial,sans-serif;max-width:700px;margin:auto;color:#0f172a">
           <h2>Exam Decode Bangla</h2>
-          <h3>${test.title}</h3>
-          <p>Dear ${user.name}, your test result is ready.</p>
-          <p><b>Score:</b> ${result.marks_obtained} / ${result.total_marks}</p>
-          <p><b>Correct:</b> ${result.correct_count} &nbsp; <b>Wrong:</b> ${result.wrong_count} &nbsp; <b>Skipped:</b> ${result.skipped_count}</p>
+          <h3>${escapeHtml(test.title)}</h3>
+          <p>Dear ${escapeHtml(user.name)}, your test result is ready.</p>
+          <p><b>Score:</b> ${escapeHtml(result.marks_obtained)} / ${escapeHtml(result.total_marks)}</p>
+          <p><b>Correct:</b> ${escapeHtml(result.correct_count)} &nbsp; <b>Wrong:</b> ${escapeHtml(result.wrong_count)} &nbsp; <b>Skipped:</b> ${escapeHtml(result.skipped_count)}</p>
           <h3>Answer Key & Explanations</h3>
           ${rows}
         </div>`
@@ -1163,21 +1248,21 @@ async function handleSubmitMockTest(request, env, attemptId) {
   return json({success:true,test:{id:attempt.test_id,title:attempt.title},result,review,email_sent:emailSent});
 }
 
-
 // =====================================================
 // VIDEO COURSE API - ADMIN + ENROLLED STUDENTS
-// Uses existing modules and lessons tables.
 // =====================================================
 
 function getYouTubeVideoId(input) {
   const raw = String(input || "").trim();
   if (!raw || raw.length > 2048) return null;
+  if (/^[A-Za-z0-9_-]{11}$/.test(raw)) return raw;
+
   try {
     const url = new URL(raw);
     const host = url.hostname.toLowerCase().replace(/^www\./, "");
     if (["drive.google.com", "docs.google.com"].includes(host)) {
-      const match = url.pathname.match(/\/file\/d\/([A-Za-z0-9_-]+)/) || url.pathname.match(/\/uc\/\?/) ;
-      const driveId = match ? (match[1] || url.searchParams.get("id") || "") : (url.searchParams.get("id") || "");
+      const match = url.pathname.match(/\/file\/d\/([A-Za-z0-9_-]+)/);
+      const driveId = match ? match[1] : (url.searchParams.get("id") || "");
       return /^[A-Za-z0-9_-]{10,}$/.test(driveId) ? "drive:" + driveId : null;
     }
     let id = "";
@@ -1377,9 +1462,6 @@ async function handleStudentCourseContent(request, env, courseId) {
   return json({ success: true, course, modules });
 }
 
-
-// =====================================================
- 
 // =====================================================
 // STUDENT COURSE CATALOG + ENROLMENT + MANUAL PAYMENTS
 // =====================================================
@@ -1405,8 +1487,9 @@ async function handleFreeCourseEnrolment(request, env, courseId) {
   if(Number(course.fee)!==0) return json({success:false,error:"This is a paid course. Please use Buy Now."},400);
   const existing=await env.DB.prepare("SELECT id FROM enrollments WHERE student_id=? AND course_id=? AND status='active' LIMIT 1").bind(user.id,courseId).first();
   if(existing) return json({success:true,message:"You are already enrolled.",already_enrolled:true});
-  await env.DB.prepare("INSERT INTO enrollments (id,student_id,course_id,status,access_type,approved_by) VALUES (?,?,?,'active','lifetime',?)")
-    .bind(randomHex(16),user.id,courseId,user.id).run();
+  const now = new Date().toISOString();
+  await env.DB.prepare("INSERT INTO enrollments (id,student_id,course_id,status,access_type,approved_at,approved_by) VALUES (?,?,?,'active','lifetime',?,?)")
+    .bind(randomHex(16),user.id,courseId,now,user.id).run();
   return json({success:true,message:"Free course enrolment successful.",course_id:courseId},201);
 }
 
@@ -1475,9 +1558,6 @@ async function handleAdminVerifyPayment(request,env,paymentId,decision){
 
 // =====================================================
 // GOOGLE DRIVE MOCK TEST BRIDGE
-// Mock-test data is stored in Google Drive via Apps Script.
-// Authentication and role checks remain in Cloudflare/D1.
-// No mock-test data is written to D1 by these routes.
 // =====================================================
 async function callGoogleMockAPI(env, action, data = {}) {
   if (!env.GOOGLE_MOCK_API_URL || !env.GOOGLE_MOCK_API_SECRET) {
@@ -1516,8 +1596,6 @@ async function handleMockAdminAction(request, env, action, data = {}) {
 }
 
 async function handleGetMockTestsFromDrive(request, env) {
-  // Public catalogue: only published test-series metadata is exposed here.
-  // Starting and submitting attempts remain protected by authentication.
   const result = await callGoogleMockAPI(env, "listTests", {});
   if (result.error) return result.error;
   const tests = (result.data?.tests || []).filter(t => t.status === "published").map(t => ({
@@ -1565,24 +1643,9 @@ async function handleSubmitMockTestToDrive(request, env, testId) {
   }, review: result.data?.answerReview || [], email_sent: false });
 }
 
-// MAIN REQUEST HANDLER
- // =====================================================
-
-
 // =====================================================
 // ADMIN: STUDENT DIRECTORY, RESULTS & ACTIVITY SUMMARY
-// Uses existing users, sessions, enrollments, courses,
-// test_attempts, mock_tests and results tables.
 // =====================================================
-async function requireStudentAdmin(request, env) {
-  const user = await authenticateUser(request, env);
-  if (!user) return { error: json({ success: false, error: "Please login again." }, 401) };
-  if (!["super_admin", "admin"].includes(user.role)) {
-    return { error: json({ success: false, error: "Administrator permission required." }, 403) };
-  }
-  return { user };
-}
-
 async function handleAdminStudentList(request, env) {
   const auth = await requireStudentAdmin(request, env);
   if (auth.error) return auth.error;
@@ -1619,18 +1682,9 @@ async function handleAdminStudentDetail(request, env, studentId) {
   return json({success:true,student,enrollments:enrollments.results||[],results:results.results||[],sessions:sessions.results||[],attempts:attempts.results||[]});
 }
 
-
 // =====================================================
 // DEVELOPER PANEL — SUPER ADMIN ONLY
-// Uses existing site_settings and notifications tables.
 // =====================================================
-async function requireSuperAdmin(request, env) {
-  const user = await authenticateUser(request, env);
-  if (!user) return { error: json({ success: false, error: "Please login again." }, 401) };
-  if (user.role !== "super_admin") return { error: json({ success: false, error: "Super Admin permission required." }, 403) };
-  return { user };
-}
-
 async function handleDeveloperSettings(request, env) {
   const auth = await requireSuperAdmin(request, env);
   if (auth.error) return auth.error;
@@ -1703,6 +1757,9 @@ async function handlePublicNotifications(request, env) {
   return json({ success: true, notifications: rows.results || [] });
 }
 
+// =====================================================
+// MAIN REQUEST HANDLER
+// =====================================================
 export async function onRequest({ request, env }) {
   const url = new URL(request.url);
   const path = url.pathname.replace(/^\/api/, "");
@@ -1726,7 +1783,6 @@ export async function onRequest({ request, env }) {
       }, 500);
     }
 
-    // Health check
     if (path === "/health" && request.method === "GET") {
       const row = await env.DB.prepare(
         "SELECT COUNT(*) AS n FROM users"
@@ -1739,7 +1795,6 @@ export async function onRequest({ request, env }) {
       });
     }
 
-    // Current logged-in user
     if (path === "/me" && request.method === "GET") {
       const user = await authenticateUser(request, env);
 
@@ -1762,28 +1817,11 @@ export async function onRequest({ request, env }) {
       });
     }
 
-    // Registration
-    if (path === "/register" && request.method === "POST") {
-      return await handleRegister(request, env);
-    }
+    if (path === "/register" && request.method === "POST") return await handleRegister(request, env);
+    if (path === "/verify-email" && request.method === "POST") return await handleVerify(request, env);
+    if (path === "/resend-otp" && request.method === "POST") return await handleResend(request, env);
+    if (path === "/login" && request.method === "POST") return await handleLogin(request, env);
 
-    // Email verification
-    if (path === "/verify-email" && request.method === "POST") {
-      return await handleVerify(request, env);
-    }
-
-    // Resend OTP
-    if (path === "/resend-otp" && request.method === "POST") {
-      return await handleResend(request, env);
-    }
-
-    // Login
-    if (path === "/login" && request.method === "POST") {
-      return await handleLogin(request, env);
-    }
-
-
-    // Developer panel — Super Admin only
     if (path === "/developer/settings" && ["GET","PUT"].includes(request.method)) return await handleDeveloperSettings(request, env);
     if (path === "/developer/notifications" && ["GET","POST"].includes(request.method)) return await handleDeveloperNotifications(request, env);
     const developerNotice = path.match(/^\/developer\/notifications\/([a-f0-9]+)$/i);
@@ -1791,64 +1829,24 @@ export async function onRequest({ request, env }) {
     if (path === "/public/site-settings" && request.method === "GET") return await handlePublicSiteSettings(request, env);
     if (path === "/public/notifications" && request.method === "GET") return await handlePublicNotifications(request, env);
 
-    // Course list
-    if (path === "/courses" && request.method === "GET") {
-      return await handleGetCourses(request, env);
-    }
-
-    // Public course catalogue: metadata only, including unpublished courses as Coming Soon.
+    if (path === "/courses" && request.method === "GET") return await handleGetCourses(request, env);
     if (path === "/public/courses" && request.method === "GET") {
       const result = await env.DB.prepare(`SELECT id,name,description,fee,thumbnail_url,status,created_at FROM courses ORDER BY created_at DESC`).all();
       return json({ success: true, courses: result.results || [] });
     }
-
-    // Upload/replace a course payment QR image (admin only)
     const courseQrUpload = path.match(/^\/admin\/courses\/([a-f0-9]+)\/qr$/i);
-    if (courseQrUpload && request.method === "POST") {
-      return await handleUploadCourseQR(request, env, courseQrUpload[1]);
-    }
+    if (courseQrUpload && request.method === "POST") return await handleUploadCourseQR(request, env, courseQrUpload[1]);
+    if (path === "/courses" && request.method === "POST") return await handleCreateCourse(request, env);
+    const courseUpdateMatch = path.match(/^\/courses\/([a-f0-9]+)$/i);
+    if (courseUpdateMatch && request.method === "PUT") return await handleUpdateCourse(request, env, courseUpdateMatch[1]);
+    if (courseUpdateMatch && request.method === "DELETE") return await handleDeleteCourse(request, env, courseUpdateMatch[1]);
 
-    // Create course
-    if (path === "/courses" && request.method === "POST") {
-      return await handleCreateCourse(request, env);
-    }
-
-    // Update course
-    const courseUpdateMatch = path.match(
-      /^\/courses\/([a-f0-9]+)$/i
-    );
-
-    if (courseUpdateMatch && request.method === "PUT") {
-      return await handleUpdateCourse(
-        request,
-        env,
-        courseUpdateMatch[1]
-      );
-    }
-
-if (courseUpdateMatch && request.method === "DELETE") {
-  return await handleDeleteCourse(
-    request,
-    env,
-    courseUpdateMatch[1]
-  );
-}
-
-
-    // Mock Test student routes: Google Drive backend (no D1 mock-test writes)
-    if (path === "/mock-tests" && request.method === "GET") {
-      return await handleGetMockTestsFromDrive(request, env);
-    }
+    if (path === "/mock-tests" && request.method === "GET") return await handleGetMockTestsFromDrive(request, env);
     const mockStartMatch = path.match(/^\/mock-tests\/([A-Za-z0-9_-]+)\/start$/i);
-    if (mockStartMatch && request.method === "POST") {
-      return await handleStartMockTestFromDrive(request, env, mockStartMatch[1]);
-    }
+    if (mockStartMatch && request.method === "POST") return await handleStartMockTestFromDrive(request, env, mockStartMatch[1]);
     const mockSubmitMatch = path.match(/^\/mock-tests\/attempts\/([A-Za-z0-9_-]+)\/submit$/i);
-    if (mockSubmitMatch && request.method === "POST") {
-      return await handleSubmitMockTestToDrive(request, env, mockSubmitMatch[1]);
-    }
+    if (mockSubmitMatch && request.method === "POST") return await handleSubmitMockTestToDrive(request, env, mockSubmitMatch[1]);
 
-    // Mock Test admin routes: all data is stored in Google Drive
     if (path === "/admin/mock-tests/bootstrap" && request.method === "POST") return await handleMockAdminAction(request, env, "bootstrap");
     if (path === "/admin/mock-tests/folders" && request.method === "GET") {
       const parentId = url.searchParams.get("parentId") || "";
@@ -1876,8 +1874,6 @@ if (courseUpdateMatch && request.method === "DELETE") {
     const studentMockResults = path.match(/^\/admin\/mock-tests\/students\/([A-Za-z0-9_-]+)\/results$/i);
     if (studentMockResults && request.method === "GET") return await handleMockAdminAction(request, env, "getStudentResults", { studentId: studentMockResults[1] });
 
-
-    // Video course admin routes
     const adminCourseModules = path.match(/^\/admin\/courses\/([a-f0-9]+)\/modules$/i);
     if (adminCourseModules && request.method === "GET") return await handleAdminGetModules(request, env, adminCourseModules[1]);
     if (adminCourseModules && request.method === "POST") return await handleAdminCreateModule(request, env, adminCourseModules[1]);
@@ -1894,16 +1890,10 @@ if (courseUpdateMatch && request.method === "DELETE") {
     if (adminLesson && request.method === "PUT") return await handleAdminUpdateLesson(request, env, adminLesson[1]);
     if (adminLesson && request.method === "DELETE") return await handleAdminDeleteLesson(request, env, adminLesson[1]);
 
-    // Admin student directory and student detail
-    if (path === "/admin/students" && request.method === "GET") {
-      return await handleAdminStudentList(request, env);
-    }
+    if (path === "/admin/students" && request.method === "GET") return await handleAdminStudentList(request, env);
     const adminStudentMatch = path.match(/^\/admin\/students\/([a-f0-9]+)$/i);
-    if (adminStudentMatch && request.method === "GET") {
-      return await handleAdminStudentDetail(request, env, adminStudentMatch[1]);
-    }
+    if (adminStudentMatch && request.method === "GET") return await handleAdminStudentDetail(request, env, adminStudentMatch[1]);
 
-    // Student course catalogue, free enrolment and manual payments
     if (path === "/student/course-catalog" && request.method === "GET") return await handleGetCourseCatalog(request, env);
     const freeEnrol = path.match(/^\/student\/courses\/([a-f0-9]+)\/enrol$/i);
     if (freeEnrol && request.method === "POST") return await handleFreeCourseEnrolment(request, env, freeEnrol[1]);
@@ -1913,29 +1903,13 @@ if (courseUpdateMatch && request.method === "DELETE") {
     const paymentReview = path.match(/^\/admin\/payments\/([a-f0-9]+)\/(approve|reject)$/i);
     if (paymentReview && request.method === "POST") return await handleAdminVerifyPayment(request, env, paymentReview[1], paymentReview[2].toLowerCase());
 
-    // Student enrolled course list
-    if (path === "/student/courses" && request.method === "GET") {
-      return await handleGetStudentCourses(request, env);
-    }
-
-    // Student course content (active enrollment required)
+    if (path === "/student/courses" && request.method === "GET") return await handleGetStudentCourses(request, env);
     const studentCourseContent = path.match(/^\/student\/courses\/([a-f0-9]+)\/content$/i);
     if (studentCourseContent && request.method === "GET") return await handleStudentCourseContent(request, env, studentCourseContent[1]);
 
-    return json({
-      success: false,
-      error: "API route not found."
-    }, 404);
-
+    return json({ success: false, error: "API route not found." }, 404);
   } catch (error) {
-    console.error(
-      "API error:",
-      error?.message || error
-    );
-
-    return json({
-      success: false,
-      error: String(error?.message || "Internal server error.")
-    }, 500);
+    console.error("API error:", error?.message || error);
+    return json({ success: false, error: String(error?.message || "Internal server error.") }, 500);
   }
 }
