@@ -5,7 +5,7 @@
 // Replace the source of your current Cloudflare Pages catch-all API file (keep its existing path).
 // Uses your existing D1 DB and creates four additive edb_workspace_* tables automatically.
 // Back up D1 and test against your actual schema before production deployment.
-// Teacher creation requires users.role to support 'teacher'; no existing tables are dropped.
+// New teachers use the teacher role, or marked academic_staff accounts on older role-constrained schemas.
 // Admin-created students complete the existing registration + email OTP flow before login.
 // DELETE on a user/manual payment archives the record; settled payments are retained.
 // Refund status is a ledger update only, not a bank transfer or payment gateway.
@@ -776,7 +776,7 @@ async function handleLogin(request, env) {
       id: user.id,
       name: user.name,
       email: user.email,
-      role: user.role
+      role: await workspaceEffectiveRole(env,user)
     },
 
     message: "Login successful."
@@ -1597,7 +1597,7 @@ async function handleAdminPaymentList(request,env){
     p.submitted_at,p.verified_at,p.rejection_reason,u.name AS student_name,u.phone AS mobile,u.email,c.name AS course_name
     FROM payment_requests p JOIN users u ON u.id=p.student_id JOIN courses c ON c.id=p.course_id
     LEFT JOIN edb_workspace_payments w ON w.payment_id=p.id
-    WHERE COALESCE(w.hidden,0)=0 AND (?='' OR CASE WHEN COALESCE(w.refunded,0)=1 THEN 'refunded' ELSE p.status END=?)
+    WHERE COALESCE(w.hidden,0)=0 AND COALESCE(w.manual,0)=0 AND (?='' OR CASE WHEN COALESCE(w.refunded,0)=1 THEN 'refunded' ELSE p.status END=?)
     ORDER BY p.submitted_at DESC LIMIT 300`).bind(status,status).all();
   return json({success:true,payments:result.results||[]});
 }
@@ -1741,13 +1741,14 @@ async function handleAdminStudentList(request, env) {
     ORDER BY u.created_at DESC
     LIMIT 200
   `).bind(search, like, like, like, status, status).all();
-  return json({ success: true, students: result.results || [] });
+  return json({ success: true, students: (result.results || []).map(s=>({...s,phone:workspaceDisplayPhone(s.phone)})) });
 }
 
 async function handleAdminStudentDetail(request, env, studentId) {
   const auth = await requireStudentAdmin(request, env);
   if (auth.error) return auth.error;
-  const student = await env.DB.prepare(`SELECT id,name,email,phone,status,created_at,email_verified FROM users WHERE id=? AND role='student'`).bind(studentId).first();
+  await ensureWorkspaceSchema(env);
+  const student = await env.DB.prepare(`SELECT id,name,email,phone,status,created_at,email_verified FROM users WHERE id=? AND role='student' AND NOT EXISTS (SELECT 1 FROM edb_workspace_users WHERE user_id=users.id AND hidden=1)`).bind(studentId).first();
   if (!student) return json({ success:false, error:"Student not found." },404);
   const [enrollments, results, sessions, attempts] = await Promise.all([
     env.DB.prepare(`SELECT c.id AS course_id,c.name,e.status,e.access_type,e.approved_at FROM enrollments e JOIN courses c ON c.id=e.course_id WHERE e.student_id=? ORDER BY e.approved_at DESC`).bind(studentId).all(),
@@ -1755,6 +1756,7 @@ async function handleAdminStudentDetail(request, env, studentId) {
     env.DB.prepare(`SELECT created_at,expires_at FROM sessions WHERE user_id=? ORDER BY created_at DESC LIMIT 30`).bind(studentId).all(),
     env.DB.prepare(`SELECT a.id,a.status,a.started_at,a.submitted_at,mt.title FROM test_attempts a JOIN mock_tests mt ON mt.id=a.test_id WHERE a.student_id=? ORDER BY a.started_at DESC LIMIT 100`).bind(studentId).all()
   ]);
+  student.phone=workspaceDisplayPhone(student.phone);
   return json({success:true,student,enrollments:enrollments.results||[],results:results.results||[],sessions:sessions.results||[],attempts:attempts.results||[]});
 }
 
@@ -1877,6 +1879,18 @@ async function workspaceUserMeta(env, id) {
   if (!exists) return null;
   return await env.DB.prepare("SELECT * FROM edb_workspace_users WHERE user_id=?").bind(id).first();
 }
+// Older database snapshots restrict users.role to academic_staff rather than teacher.
+// Use that existing non-admin role only for accounts explicitly identified by workspace subject metadata.
+async function workspaceEffectiveRole(env,user) {
+  if(user.role!=="academic_staff") return user.role;
+  const meta=await workspaceUserMeta(env,user.id);
+  return meta?.subject?"teacher":user.role;
+}
+async function workspaceTeacherStorageRole(env) {
+  const row=await env.DB.prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='users'").first();
+  const sql=String(row?.sql||"");
+  return /['"]academic_staff['"]/i.test(sql)&&! /['"]teacher['"]/i.test(sql)?"academic_staff":"teacher";
+}
 function workspaceFail(message, status=400) {
   const error = new Error(message); error.workspaceStatus = status; throw error;
 }
@@ -1964,7 +1978,7 @@ async function workspaceUser(env,id,role) {
   const user=await env.DB.prepare(`SELECT u.id,u.name,u.email,u.phone,u.role,u.status,u.email_verified,u.created_at,
     COALESCE(w.disabled,0) AS disabled,COALESCE(w.hidden,0) AS hidden,COALESCE(w.claimable,0) AS claimable,
     w.primary_course_id,w.subject FROM users u LEFT JOIN edb_workspace_users w ON w.user_id=u.id
-    WHERE u.id=? AND u.role=? AND COALESCE(w.hidden,0)=0`).bind(id,role).first();
+    WHERE u.id=? AND (u.role=? OR (?='teacher' AND u.role='academic_staff' AND COALESCE(w.subject,'')<>'')) AND COALESCE(w.hidden,0)=0`).bind(id,role,role).first();
   if(!user) workspaceFail(role==="student"?"Student not found.":"Teacher not found.",404);
   return user;
 }
@@ -1998,14 +2012,14 @@ async function workspaceStudents(env) {
     WHERE u.role='student' AND COALESCE(w.hidden,0)=0 ORDER BY u.created_at DESC,u.id DESC`).all();
   return (rows.results||[]).map(r=>({...r,phone:workspaceDisplayPhone(r.phone),courseId:r.courseId||"",
     date:workspaceDateOf(r.created_at),raw_status:r.status,
-    status:r.disabled?"Inactive":r.claimable?"Inactive":r.status==="active"?"Active":"Inactive"}));
+    status:r.disabled?"Inactive":r.status==="active"&&r.email_verified===1?"Active":r.claimable||r.email_verified!==1?"Pending":"Inactive"}));
 }
 async function workspaceTeachers(env) {
   const rows=await env.DB.prepare(`SELECT u.id,u.name,u.email,u.role,u.status,
       COALESCE(w.subject,'') AS subject,COALESCE(w.disabled,0) AS disabled
       FROM users u LEFT JOIN edb_workspace_users w ON w.user_id=u.id
-      WHERE u.role='teacher' AND COALESCE(w.hidden,0)=0 ORDER BY u.name,u.id`).all();
-  return (rows.results||[]).map(r=>({...r,raw_status:r.status,status:!r.disabled&&r.status==="active"?"Active":"Inactive"}));
+      WHERE (u.role='teacher' OR (u.role='academic_staff' AND COALESCE(w.subject,'')<>'')) AND COALESCE(w.hidden,0)=0 ORDER BY u.name,u.id`).all();
+  return (rows.results||[]).map(r=>({...r,role:"teacher",raw_status:r.status,status:!r.disabled&&r.status==="active"?"Active":"Inactive"}));
 }
 async function workspaceCourses(env) {
   const rows=await env.DB.prepare(`SELECT c.id,c.name,c.description,c.fee,c.thumbnail_url,c.qr_image_url,c.status,c.created_at,
@@ -2048,10 +2062,19 @@ async function workspaceStats(env) {
 }
 async function workspaceSaveStudent(env,actor,id,body) {
   const name=workspaceText(body.name,"full name",100),email=workspaceEmail(body.email),phone=workspacePhone(body.phone);
-  const courseId=workspaceId(body.courseId,"course"),date=workspaceDate(body.date),status=workspaceStatus(body.status,["active","inactive"]);
-  const course=await workspaceCourse(env,courseId);
-  if(course.archived&&course.status==="draft") workspaceFail("Select a non-archived course.",409);
+  
+  // A new student can exist independently of any course.
+  const courseId=body.courseId==null||body.courseId===""?null:workspaceId(body.courseId,"course");
+  const date=workspaceDate(body.date),status=workspaceStatus(body.status,["active","inactive"]);
+  if(courseId){
+    const course=await workspaceCourse(env,courseId);
+    if(course.archived&&course.status==="draft") workspaceFail("Select a non-archived course.",409);
+  }
   const current=id?await workspaceUser(env,id,"student"):null;
+  if(current&&!courseId){
+    const previous=await env.DB.prepare(`SELECT course_id FROM enrollments WHERE student_id=? AND status='active' LIMIT 1`).bind(id).first();
+    if(current.primary_course_id||previous)workspaceFail("Keep the current course or choose another course.",409);
+  }
   const studentId=id||randomHex(16),storedPhone=phone||"edb-unassigned:"+studentId;
   if(current && current.email_verified===1 && current.email.toLowerCase()!==email)
     workspaceFail("Verified email changes require the account recovery process.",409);
@@ -2081,7 +2104,7 @@ async function workspaceSaveStudent(env,actor,id,body) {
     if(disabled) batch.push(env.DB.prepare("DELETE FROM sessions WHERE user_id=?").bind(studentId));
   }
   // Course assignment is an explicit administrator decision; it is not a payment.
-  batch.push(...workspaceEnrollment(env,studentId,courseId,actor.id));
+  if(courseId)batch.push(...workspaceEnrollment(env,studentId,courseId,actor.id));
   batch.push(workspaceAudit(env,actor,current?"update":"create","student",studentId));
   await env.DB.batch(batch);
   return workspaceReply(studentId,current?"Student updated.":"Student added. Ask the student to register with the same email to activate their account.",!current);
@@ -2100,10 +2123,10 @@ async function workspaceSaveTeacher(env,actor,id,body) {
     // Administrator provisions credentials; email is treated as admin-confirmed.
     // The unique reserved phone is not a telephone number and never displayed.
     batch.push(env.DB.prepare(`INSERT INTO users (id,name,email,phone,password_hash,role,status,email_verified)
-      VALUES (?,?,?,?,?,'teacher',?,1)`).bind(teacherId,name,email,"edb-unassigned:"+teacherId,await hashPassword(password),disabled?"pending":"active"));
+      VALUES (?,?,?,?,?,?,?,1)`).bind(teacherId,name,email,"edb-unassigned:"+teacherId,await hashPassword(password),await workspaceTeacherStorageRole(env),disabled?"pending":"active"));
   } else {
     const nextStatus=disabled||current.email_verified!==1?"pending":"active";
-    batch.push(env.DB.prepare("UPDATE users SET name=?,status=? WHERE id=? AND role='teacher'").bind(name,nextStatus,teacherId));
+    batch.push(env.DB.prepare("UPDATE users SET name=?,status=? WHERE id=? AND role=?").bind(name,nextStatus,teacherId,current.role));
     if(disabled)batch.push(env.DB.prepare("DELETE FROM sessions WHERE user_id=?").bind(teacherId));
   }
   batch.push(env.DB.prepare(`INSERT INTO edb_workspace_users (user_id,subject,disabled) VALUES (?,?,?)
@@ -2113,7 +2136,7 @@ async function workspaceSaveTeacher(env,actor,id,body) {
   return workspaceReply(teacherId,current?"Teacher updated.":"Teacher account created.",!current);
 }
 async function workspaceArchiveUser(env,actor,id,role) {
-  await workspaceUser(env,id,role);
+  const current=await workspaceUser(env,id,role);
   if(role==="teacher") {
     const assigned=await env.DB.prepare("SELECT c.id FROM edb_workspace_courses w JOIN courses c ON c.id=w.course_id WHERE w.teacher_id=? LIMIT 1").bind(id).first();
     if(assigned)workspaceFail("Reassign linked courses before removing this teacher.",409);
@@ -2124,7 +2147,7 @@ async function workspaceArchiveUser(env,actor,id,role) {
   // Reversible database retention: remove from workspace, block sessions,
   // preserve course, exam and historical foreign-key references.
   await env.DB.batch([
-    env.DB.prepare("UPDATE users SET status='pending' WHERE id=? AND role=?").bind(id,role),
+    env.DB.prepare("UPDATE users SET status='pending' WHERE id=? AND role=?").bind(id,current.role),
     env.DB.prepare("DELETE FROM sessions WHERE user_id=?").bind(id),
     env.DB.prepare(`INSERT INTO edb_workspace_users (user_id,disabled,hidden) VALUES (?,1,1)
       ON CONFLICT(user_id) DO UPDATE SET disabled=1,hidden=1,pending_password_hash=NULL,pending_phone=NULL,pending_code_id=NULL`).bind(id),
@@ -2132,10 +2155,10 @@ async function workspaceArchiveUser(env,actor,id,role) {
   return workspaceReply(id,role==="student"?"Student archived.":"Teacher archived.");
 }
 async function workspaceSaveCourse(env,actor,id,body) {
-  const name=workspaceText(body.name,"course name",150),category=workspaceText(body.category,"exam/category",150);
-  const teacherId=workspaceId(body.teacherId,"instructor"),fee=workspaceMoney(body.fee,true),status=workspaceStatus(body.status,["published","draft","archived"]);
-  const teacher=await workspaceUser(env,teacherId,"teacher");
-  if(status==="published"&&(teacher.disabled||teacher.status!=="active"))workspaceFail("A published course requires an active teacher.",409);
+  const name=workspaceText(body.name,"course name",150),category=workspaceText(body.category,"exam/category",150,false);
+  const teacherId=body.teacherId?workspaceId(body.teacherId,"instructor"):null,fee=workspaceMoney(body.fee,true),status=workspaceStatus(body.status,["published","draft","archived"]);
+  const teacher=teacherId?await workspaceUser(env,teacherId,"teacher"):null;
+  if(status==="published"&&teacher&&(teacher.disabled||teacher.status!=="active"))workspaceFail("A published course requires an active teacher.",409);
   const current=id?await workspaceCourse(env,id):null,courseId=id||randomHex(16),dbStatus=status==="published"?"published":"draft";
   const batch=current?[env.DB.prepare("UPDATE courses SET name=?,fee=?,status=? WHERE id=?").bind(name,fee,dbStatus,courseId)]:
     [env.DB.prepare("INSERT INTO courses (id,name,description,fee,thumbnail_url,status) VALUES (?,?,NULL,?,NULL,?)").bind(courseId,name,fee,dbStatus)];
@@ -2338,11 +2361,25 @@ export async function onRequest({ request, env }) {
           name: user.name,
           email: user.email,
           phone: workspaceDisplayPhone(user.phone),
-          role: user.role
+          role: await workspaceEffectiveRole(env,user)
         }
       });
     }
 
+    if(path==="/logout" && request.method==="POST") {
+      const token=(request.headers.get("Authorization")||"").match(/^Bearer\s+([a-f0-9]{64})$/i)?.[1];
+      if(token) await env.DB.prepare("DELETE FROM sessions WHERE token_hash=?").bind(await sha256(token)).run();
+      return json({success:true});
+    }
+    if(path==="/teacher/courses" && request.method==="GET") {
+      const user=await authenticateUser(request,env);
+      if(!user)return json({success:false,error:"Please login."},401);
+      if(await workspaceEffectiveRole(env,user)!=="teacher")return json({success:false,error:"Teacher account required."},403);
+      await ensureWorkspaceSchema(env);
+      const res=await env.DB.prepare(`SELECT c.id,c.name,c.description,c.status,w.category FROM courses c JOIN edb_workspace_courses w ON w.course_id=c.id
+        WHERE w.teacher_id=? AND w.archived=0 ORDER BY c.created_at DESC`).bind(user.id).all();
+      return json({success:true,courses:res.results||[]});
+    }
     if (path === "/register" && request.method === "POST") return await handleRegister(request, env);
     if (path === "/verify-email" && request.method === "POST") return await handleVerify(request, env);
     if (path === "/resend-otp" && request.method === "POST") return await handleResend(request, env);
