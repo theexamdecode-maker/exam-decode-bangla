@@ -1,81 +1,33 @@
-/* Exam Decode Bangla: shared dashboard navigation, announcements and fixed chrome. */
+/* Shared, responsive application navigation. No protected data is embedded in HTML. */
 (() => {
-  const rawPath = location.pathname.toLowerCase().replace(/\/+$/, '') || '/';
-  const aliases = {'/admin':'/admin.html','/student':'/student.html','/developer':'/developer.html','/admin-courses':'/admin-courses.html','/admin-video-courses':'/admin-video-courses.html','/admin-students':'/admin-students.html','/admin-payments':'/admin-payments.html','/admin-mock-tests':'/admin-mock-tests.html','/admin-mock-test-editor':'/admin-mock-test-editor.html','/course-player':'/course-player.html','/payments':'/payments.html'};
-  const path = aliases[rawPath] || rawPath;
-  const adminPages = ['/admin.html','/admin-courses.html','/admin-video-courses.html','/admin-students.html','/admin-payments.html','/admin-mock-tests.html','/admin-mock-test-editor.html','/admin-staff.html','/developer.html'];
-  const studentPages = ['/student.html','/course-player.html','/payments.html'];
-  const isAdmin = adminPages.includes(path), isStudent = studentPages.includes(path);
-  const logo='/assets/exam-decode-logo.png';
-  const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  const token=sessionStorage.getItem('edb_token');
-  if(!document.querySelector('img[src*="exam-decode-logo"]') && !isAdmin && !isStudent){const brand=document.createElement('a');brand.className='edb-global-brand';brand.href='/';brand.innerHTML=`<img src="${logo}" alt="Exam Decode Bangla">`;document.body.prepend(brand);}
-
-  const nav=document.createElement('aside');
-  if(isAdmin||isStudent){
-    nav.className='edb-side-nav';
-    nav.innerHTML=`<a class="edb-side-brand" href="/"><img src="${logo}" alt="Exam Decode Bangla"></a><div class="edb-profile-mini"><span>${isAdmin?'A':'S'}</span><div><b>${isAdmin?'Admin Panel':'Student Panel'}</b><small>EXAM DECODE BANGLA</small></div></div><nav class="edb-nav-groups">
-      <a class="edb-nav-link ${path==='/admin.html'||path==='/student.html'?'active':''}" href="${isAdmin?'/admin.html':'/student.html'}"><span>⌂</span>Dashboard</a>
-      ${isAdmin?`
-      <details class="edb-nav-group" ${path.includes('admin-courses')||path.includes('admin-video')?'open':''}><summary><span>▣</span> Courses <i>⌄</i></summary><div class="edb-subnav"><a href="/admin-courses.html">All Courses</a><a href="/admin-courses.html#add-course">Add / Edit Course</a><a href="/admin-video-courses.html">Video Classes</a></div></details>
-      <details class="edb-nav-group" ${path.includes('admin-students')?'open':''}><summary><span>♙</span> Students & Enrolments <i>⌄</i></summary><div class="edb-subnav"><a href="/admin-students.html">Student Management</a><a href="/admin-students.html#enrolments">Enrolments</a></div></details>
-      <details class="edb-nav-group" ${path.includes('admin-payments')?'open':''}><summary><span>₹</span> Payments <i>⌄</i></summary><div class="edb-subnav"><a href="/admin-payments.html">Payment Requests</a></div></details>
-      <details class="edb-nav-group" ${path.includes('admin-mock')?'open':''}><summary><span>✎</span> Mock Tests <i>⌄</i></summary><div class="edb-subnav"><a href="/admin-mock-tests.html">Test Series</a><a href="/admin-mock-test-editor.html">Question Editor</a></div></details>
-      <details class="edb-nav-group" ${path.includes('admin-staff')?'open':''}><summary><span>♧</span> Staff <i>⌄</i></summary><div class="edb-subnav"><a href="/admin-staff.html">Staff Management</a></div></details>
-      <a class="edb-nav-link" href="/developer.html" data-super-only="1"><span>⚙</span>Developer Panel</a>
-      <a class="edb-nav-link" href="/" ><span>↗</span>View Website</a>`:`
-      <details class="edb-nav-group" open><summary><span>▣</span> My Learning <i>⌄</i></summary><div class="edb-subnav"><a href="/student.html#my-courses">My Courses</a><a href="/student.html#my-courses">Video Classes</a><a href="/student.html#available-courses">Browse Courses</a></div></details>
-      <a class="edb-nav-link" href="/mock-test.html"><span>✎</span>Mock Tests</a><a class="edb-nav-link" href="/notifications.html"><span>♧</span>Notifications</a><a class="edb-nav-link" href="/payments.html"><span>₹</span>Payment History</a><a class="edb-nav-link" href="/contact.html"><span>◉</span>Help & Support</a>`}
-      </nav><div class="edb-side-bottom"><a href="/" >EXAM DECODE BANGLA</a></div>`;
-    document.body.prepend(nav);
-
-    if(isAdmin){
-      fetch('/api/me',{headers:{Authorization:'Bearer '+token}}).then(r=>r.ok?r.json():null).then(d=>{if(!d||d.user?.role!=='super_admin')nav.querySelectorAll('[data-super-only]').forEach(a=>a.remove());}).catch(()=>nav.querySelectorAll('[data-super-only]').forEach(a=>a.remove()));
-    }
-    if(isStudent){
-      fetch('/api/student/courses',{headers:{Authorization:'Bearer '+token}}).then(r=>r.ok?r.json():null).then(d=>{
-        const group=nav.querySelector('.edb-nav-group'); if(!group)return;
-        const courses=d?.courses||[]; if(!courses.length)return;
-        const sub=group.querySelector('.edb-subnav');
-        courses.forEach(c=>{const wrap=document.createElement('div');wrap.className='edb-course-nav-item';wrap.innerHTML=`<a href="/course-player.html?course_id=${encodeURIComponent(c.id)}">${esc(c.name)}</a><a class="edb-community-link" href="/course-player.html?course_id=${encodeURIComponent(c.id)}#community">Community</a>`;sub.appendChild(wrap);});
-      }).catch(()=>{});
-    }
-  }
-
-  // Keep dashboard content in its own scroll area; the ticker and footer stay fixed.
-  if(isAdmin||isStudent){
-    const shell=document.createElement('div');shell.className='edb-page-shell';
-    [...document.body.children].forEach(el=>{if(el!==nav&&el.tagName!=='SCRIPT')shell.appendChild(el);});
-    document.body.appendChild(shell);
-  }
-
-  const ticker=document.createElement('div');ticker.className='edb-live-ticker';ticker.setAttribute('aria-label','Website announcements');
-  ticker.innerHTML='<span class="edb-ticker-label">ANNOUNCEMENT</span><div class="edb-ticker-window"><div class="edb-ticker-track"><span>Welcome to Exam Decode Bangla — Learn. Practice. Succeed.</span></div></div>';
-const isHomePage = path === '/' || path === '/index.html';
-
-if (isHomePage) {
-  const menuBar = document.querySelector('.site-header') ||
-                  document.querySelector('header');
-
-  if (menuBar) {
-    menuBar.insertAdjacentElement('afterend', ticker);
-  } else {
-    document.body.prepend(ticker);
-  }
-} else {
-  document.body.appendChild(ticker);
-}
-  
-  const footer=document.createElement('footer');footer.className='edb-fixed-footer';footer.innerHTML='<span>© Exam Decode Bangla</span><span>Learn. Practice. Succeed.</span><a href="/contact.html">Contact Support</a>';
-  if(isAdmin||isStudent)document.body.appendChild(footer);
-  const chat=document.createElement('a');chat.className='edb-public-chat';chat.href='/contact.html';chat.innerHTML='<span>☏</span> Public Chat';chat.setAttribute('aria-label','Public Chat and Support');document.body.appendChild(chat);
-
-  Promise.all([fetch('/api/public/notifications').then(r=>r.ok?r.json():{notifications:[]}).catch(()=>({notifications:[]})),fetch('/api/public/site-settings').then(r=>r.ok?r.json():{settings:{}}).catch(()=>({settings:{}}))]).then(([n,s])=>{
-    const notices=(n.notifications||[]).filter(x=>Number(x.published)===1);
-    const announcement=s.settings?.home_announcement_enabled==='true'&&s.settings?.home_announcement?[{title:s.settings.home_announcement,body:'',isNew:true}]:[];
-    const items=[...announcement,...notices],track=ticker.querySelector('.edb-ticker-track');
-    if(!items.length)return;
-    const html=items.map((x,i)=>`<span class="edb-ticker-item">${(x.isNew||i===0)?'<b class="edb-new">NEW</b>':''}<strong>${esc(x.title)}</strong>${x.body?` — ${esc(x.body)}`:''}</span>`).join('<i class="edb-ticker-dot">◆</i>');
-    track.innerHTML=html+html;track.style.animationDuration=Math.max(22,items.reduce((v,x)=>v+String(x.title||'').length+String(x.body||'').length,0)*.22)+'s';
-  }).catch(()=>{});
+ const raw=location.pathname.replace(/\/$/,'')||'/index.html';const path=raw.endsWith('.html')?raw:raw+'.html';
+ const admin = /^\/admin-|^\/developer\.html$/.test(path);
+ const student = ['/student.html','/course-player.html','/payments.html','/payment.html'].includes(path);
+ const teacher = path==='/teacher.html';
+ const dashboard=admin||student||teacher;
+ const auth = document.body.classList.contains('auth-page');
+ const token=sessionStorage.getItem('edb_token');
+ const current=(url)=>url.split('?')[0].split('#')[0]===path&&(url.includes('#')?url.split('#')[1]===location.hash.slice(1):!location.hash);
+ const link=(url,label,icon='')=>'<a href="'+url+'" class="edb-nav-link'+(current(url)?' active':'')+'"'+(current(url)?' aria-current="page"':'')+'><span aria-hidden="true">'+icon+'</span>'+label+'</a>';
+ if (dashboard) {
+  document.body.classList.add('edb-dashboard');
+  const shell=document.createElement('div');shell.className='edb-page-shell';
+  [...document.body.children].forEach(el=>{if(!['SCRIPT','STYLE'].includes(el.tagName))shell.appendChild(el)});
+  const nav=document.createElement('aside');nav.className='edb-side-nav';nav.id='edb-nav';
+  const adminLinks=link('/admin.html','Overview','▦')+link('/admin.html?view=students','Manage students','♙')+link('/admin-students.html','Student directory','•')+link('/admin.html?view=teachers','Teachers','♧')+link('/admin-courses.html','Course setup & QR','▤')+link('/admin-video-courses.html','Video classes','▷')+link('/admin-payments.html','Payment requests','₹')+link('/admin.html?view=analytics','Analytics','▥')+link('/admin-mock-tests.html','Mock tests','✎');
+  const studentLinks=link('/student.html','Dashboard','▦')+link('/student.html#my-courses','My courses','▤')+link('/student.html#available-courses','Browse courses','⊕')+link('/student.html#profile','My profile','♙')+link('/mock-test.html','Mock tests','✎')+link('/payments.html','Payment history','₹')+link('/notifications.html','Notifications','•');
+  nav.innerHTML='<a class="edb-side-brand" href="/"><img src="/assets/exam-decode-logo.webp" alt=""><div><b>Exam Decode Bangla</b><small>'+(admin?'Admin workspace':teacher?'Teacher workspace':'Student workspace')+'</small></div></a><nav aria-label="Workspace navigation">'+(admin?adminLinks:teacher?link('/teacher.html','My courses','▤'):studentLinks)+'<div id="edb-super-link" hidden>'+link('/developer.html','Developer panel','⚙')+'</div>'+link('/','View website','↗')+link('/contact.html','Support','?')+'</nav><button class="edb-signout" type="button">Sign out ↪</button>';
+  const bar=document.createElement('div');bar.className='edb-mobile-bar';bar.innerHTML='<a href="/">Exam Decode Bangla</a><button type="button" aria-controls="edb-nav" aria-expanded="false">☰ Menu</button>';bar.querySelector('button').onclick=()=>{const open=nav.classList.toggle('open');bar.querySelector('button').setAttribute('aria-expanded',String(open))};
+  document.body.prepend(bar,nav,shell);
+  nav.querySelector('.edb-signout').onclick=async()=>{try{await fetch('/api/logout',{method:'POST',headers:{Authorization:'Bearer '+token}})}catch{}sessionStorage.removeItem('edb_token');location.replace('/login.html')};
+  if(admin&&token)fetch('/api/me',{headers:{Authorization:'Bearer '+token}}).then(r=>r.ok?r.json():null).then(d=>{if(d?.user?.role==='super_admin')nav.querySelector('#edb-super-link').hidden=false}).catch(()=>{});
+ } else if(!auth){
+  document.querySelectorAll('.site-header nav a').forEach(a=>{if(current(a.getAttribute('href')||'')){a.classList.add('active');a.setAttribute('aria-current','page')}});
+  if(token){fetch('/api/me',{headers:{Authorization:'Bearer '+token}}).then(r=>r.ok?r.json():null).then(d=>{if(!d?.user)return;const a=document.querySelector('.header-actions a[href="/login.html"]');if(a){a.href=['admin','super_admin'].includes(d.user.role)?'/admin.html':d.user.role==='teacher'?'/teacher.html':'/student.html';a.textContent='Dashboard'}}).catch(()=>{})}
+  // Only display actual published announcements from the configured API.
+  Promise.all([fetch('/api/public/notifications').then(r=>r.ok?r.json():{}).catch(()=>({})),fetch('/api/public/site-settings').then(r=>r.ok?r.json():{}).catch(()=>({}))]).then(([n,s])=>{
+    const entries=[];if(s.settings?.home_announcement_enabled==='true'&&s.settings.home_announcement)entries.push(s.settings.home_announcement);if(n.notifications?.[0]?.title)entries.push(n.notifications[0].title);
+    if(!entries.length)return;const ticker=document.createElement('a');ticker.href='/notifications.html';ticker.className='edb-live-ticker';const label=document.createElement('b');label.textContent='Announcement';const detail=document.createElement('span');detail.textContent=entries.join(' · ');ticker.append(label,detail);document.querySelector('.site-header')?.after(ticker);
+  });
+ }
 })();

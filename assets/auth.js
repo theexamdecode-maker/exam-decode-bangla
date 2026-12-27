@@ -67,7 +67,7 @@ function showVerificationForm(form, email) {
 
   const message = form.querySelector("#otpMessage");
 
-  form.addEventListener("submit", async event => {
+  form.onsubmit = async event => {
     event.preventDefault();
 
     const button = form.querySelector("#verifyOTP");
@@ -101,7 +101,7 @@ function showVerificationForm(form, email) {
       showMessage(message, error.message);
       button.disabled = false;
     }
-  });
+  };
 
   form.querySelector("#resendOTP").addEventListener(
     "click",
@@ -135,7 +135,7 @@ function showVerificationForm(form, email) {
 const registerForm = document.getElementById("registerForm");
 
 if (registerForm) {
-  registerForm.addEventListener("submit", async event => {
+  registerForm.onsubmit = async event => {
     event.preventDefault();
 
     const message = document.getElementById("registerMessage");
@@ -179,7 +179,7 @@ if (registerForm) {
       showMessage(message, error.message);
       button.disabled = false;
     }
-  });
+  };
 }
 
 // =====================================================
@@ -235,6 +235,8 @@ if (loginForm) {
         ) {
           window.location.replace("/admin.html");
 
+        } else if (role === "teacher") {
+          window.location.replace("/teacher.html");
         } else {
           window.location.replace("/student.html");
         }
