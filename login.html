@@ -1,18 +1,448 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Student Login | Exam Decode Bangla</title><link rel="stylesheet" href="/assets/styles.css"><style id="edb-responsive-safety">
-/* EDB RESPONSIVE SAFETY */
-*,*::before,*::after{box-sizing:border-box}
-html,body{width:100%;max-width:100%;min-width:320px;overflow-x:hidden}
-img,video,iframe{max-width:100%;height:auto}
-button,input,select,textarea{max-width:100%;min-width:0}
-@media(max-width:760px){
-  body{font-size:14px}
-  header,.top,.dash-header{flex-wrap:wrap;gap:10px}
-  main,.container,.admin,.dashboard,.wrap{width:100%;max-width:100%;margin-left:auto;margin-right:auto;padding-left:14px;padding-right:14px}
-  .grid{grid-template-columns:minmax(0,1fr)!important}
-  table{display:block;max-width:100%;overflow-x:auto}
-  .panel,.card,.auth-card{max-width:100%;padding:18px}
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#071820">
+<title>Login | Exam Decode Bangla</title>
+<style>
+:root {
+  color-scheme: dark;
+  --bg:#061219; --panel:#0a1d26; --text:#f2faff; --muted:#8da9b7;
+  --cyan:#2ad9ee; --cyan-light:#9df4ff; --line:#2b4d59;
+  --ease:cubic-bezier(.65,.05,.25,1); --duration:680ms;
+  font-family:Inter,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
 }
-</style>  <link rel="stylesheet" href="/assets/global-chrome.css">
-<link rel="stylesheet" href="/assets/upgrade.css">
-</head><body class="auth-page"><a class="brand auth-brand" href="/"><img src="/assets/exam-decode-logo.webp" alt="Exam Decode Bangla" style="width:48px;height:48px;object-fit:contain;border-radius:10px"><span><b>EXAM DECODE</b><small>BANGLA</small></span></a><main class="auth-card"><span class="eyebrow">ACCOUNT LOGIN</span><h1>Welcome back</h1><p>Sign in to your student, teacher or administrator account.</p><form id="loginForm"><label>Email or mobile number<input name="identifier" required autocomplete="username" placeholder="Enter email or mobile number"></label><label>Password<input name="password" type="password" required autocomplete="current-password" placeholder="Enter password"></label><button class="button full" type="submit">Sign In</button><p class="form-message" id="loginMessage"></p></form><div class="auth-foot">New student? <a href="/register.html">Create an account</a></div><a class="back-link" href="/">← Back to website</a></main><script src="/assets/auth.js"></script>  <script src="/assets/global-chrome.js"></script>
-</body></html>
+*,*::before,*::after {box-sizing:border-box}
+html {min-height:100%;background:var(--bg)}
+body {margin:0;min-height:100vh;min-height:100dvh;color:var(--text);display:flex;flex-direction:column;
+  background:radial-gradient(ellipse at 16% 6%,#123945 0,transparent 36%),
+             radial-gradient(ellipse at 86% 95%,#0a3d4b 0,transparent 43%),#061219}
+body::before {content:"";position:fixed;inset:0;pointer-events:none;opacity:.22;
+ background-image:linear-gradient(#70dbe40a 1px,transparent 1px),linear-gradient(90deg,#70dbe40a 1px,transparent 1px);
+ background-size:42px 42px;mask-image:radial-gradient(ellipse at center,#000 0%,transparent 80%)}
+button,input {font:inherit}
+a {color:inherit;text-decoration:none}
+button {cursor:pointer}
+button:disabled {cursor:wait;opacity:.65}
+:focus-visible {outline:2px solid var(--cyan-light);outline-offset:4px;border-radius:4px}
+[hidden] {display:none!important}
+.site-header {width:min(1120px,100%);padding:24px 32px;display:flex;justify-content:space-between;align-items:center;gap:16px;margin:auto auto 0;position:relative}
+.brand {display:inline-flex;align-items:center;gap:11px}
+.brand-logo {width:45px;height:45px;background:#eefbff;border-radius:12px;display:grid;place-items:center;overflow:hidden;flex-shrink:0;color:#0c4350;font-weight:900;font-size:15px}
+.brand-logo img {width:100%;height:100%;object-fit:contain}
+.brand-name {font-size:15px;line-height:1.2;font-weight:760;letter-spacing:.01em}
+.brand-name span {display:block;font-size:10px;letter-spacing:.2em;color:#82c8d2;margin-top:4px;font-weight:650}
+.back {display:inline-flex;align-items:center;gap:8px;color:#b4d0dc;font-size:13px;font-weight:600;white-space:nowrap;transition:color .2s}
+.back:hover,.text-button:hover {color:var(--cyan-light)}
+.main {flex:1;display:flex;align-items:center;justify-content:center;position:relative;padding:22px 32px 32px}
+.auth-card {position:relative;width:min(100%,1040px);min-height:590px;display:grid;grid-template-columns:1fr 1fr;
+ border:1px solid #43dceda6;border-radius:20px;isolation:isolate;overflow:hidden;background:linear-gradient(120deg,#0d232d,#091b24 74%);
+ box-shadow:0 0 0 5px #20d3e90a,0 0 35px #1fd4e826,0 26px 90px #0008;
+ animation:arrive .65s ease-out both}
+@keyframes arrive {from{opacity:0;transform:translateY(13px)}to{opacity:1;transform:translateY(0)}}
+.glow-panel {position:absolute;inset:0;z-index:-1;clip-path:polygon(43% 0,100% 0,100% 100%,60% 100%);
+ background:radial-gradient(ellipse at 100% 8%,#8bf7fd55,transparent 45%),linear-gradient(135deg,#13445a 0%,#086a80 47%,#00b8d0 100%);
+ transition:clip-path var(--duration) var(--ease);overflow:hidden}
+.glow-panel::before {content:"";position:absolute;inset:0;opacity:.42;
+ background:repeating-linear-gradient(135deg,transparent 0 35px,#a6fcff10 36px 37px,transparent 38px 73px)}
+.glow-panel::after {content:"";position:absolute;inset:0;background:linear-gradient(120deg,#bffbff1c,transparent 48%,#001f3266)}
+.auth-card[data-mode="signup"] .glow-panel,.auth-card[data-mode="verify"] .glow-panel {
+ clip-path:polygon(0 0,57% 0,40% 100%,0 100%)}
+.welcome {position:absolute;inset:0 0 0 60%;padding:46px 46px 46px 12px;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;z-index:1;pointer-events:none;transition:opacity 240ms ease, transform 480ms var(--ease)}
+.welcome-signup {inset:0 60% 0 0;padding:46px 10px 46px 46px;opacity:0;transform:translateX(-26px)}
+.welcome-login {transform:translateX(0)}
+.auth-card:not([data-mode="login"]) .welcome-login {opacity:0;transform:translateX(26px)}
+.auth-card:not([data-mode="login"]) .welcome-signup {opacity:1;transform:translateX(0);transition-delay:230ms}
+.welcome-logo {display:grid;place-items:center;width:55px;height:55px;border:1px solid #b4f7ff7d;border-radius:17px;background:#b4f7ff15;margin-bottom:26px;color:#d8fcff;box-shadow:inset 0 1px #fff2}
+.welcome h2 {font-size:clamp(34px,4vw,55px);line-height:1.05;letter-spacing:-.04em;margin:0 0 15px;font-weight:850;color:#fff}
+.welcome p {font-size:15px;line-height:1.65;color:#d4f6fc;max-width:249px;margin:0}
+.welcome small {display:flex;align-items:center;gap:8px;text-transform:uppercase;letter-spacing:.14em;font-size:10px;color:#d1f9fa;font-weight:700;margin-top:31px}
+.welcome small::before {content:"";width:7px;height:7px;border-radius:50%;background:#bbffff;box-shadow:0 0 12px #baffff}
+.pane {grid-row:1;align-self:center;width:100%;max-width:445px;z-index:3;transition:opacity 240ms ease,transform 420ms var(--ease),visibility 0s linear 240ms;opacity:0;visibility:hidden;pointer-events:none}
+.login-pane {grid-column:1;padding:43px 45px;justify-self:start;transform:translateX(-24px)}
+.signup-pane {grid-column:2;padding:35px 43px;justify-self:end;transform:translateX(24px)}
+.auth-card[data-mode="login"] .login-pane,.auth-card[data-mode="signup"] .signup-pane,.auth-card[data-mode="verify"] .signup-pane {
+ opacity:1;visibility:visible;pointer-events:auto;transform:translateX(0);transition-delay:220ms,160ms,0s}
+.pane h1 {font-size:32px;font-weight:760;line-height:1.15;margin:0 0 7px;letter-spacing:-.038em}
+.description {font-size:13.5px;line-height:1.55;color:var(--muted);margin:0 0 27px;max-width:350px}
+.form {display:grid;gap:17px}
+.field {display:block;min-width:0}
+.field label {display:block;font-size:11.5px;font-weight:650;letter-spacing:.02em;color:#95bbca;margin-bottom:6px}
+.input-wrap {display:flex;align-items:center;gap:9px;border:1px solid #2e505e;border-radius:9px;background:#06161d8a;transition:border-color .2s,box-shadow .2s;min-height:45px;padding:0 12px}
+.input-wrap:focus-within {border-color:var(--cyan);box-shadow:0 0 0 3px #23d7eb19}
+.input-wrap input {min-width:0;flex:1;width:100%;border:0;outline:0;color:#eefcff;background:transparent;caret-color:var(--cyan);padding:12px 0;font-size:13.5px}
+.input-wrap input::placeholder {color:#64808d;font-size:12px}
+.input-wrap input:focus-visible {outline:none}
+.input-wrap svg {width:17px;height:17px;flex-shrink:0;stroke:#81abb7;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.input-wrap:focus-within svg {stroke:var(--cyan)}
+.input-wrap .password-toggle {background:none;border:0;padding:4px;display:flex;align-items:center;justify-content:center;color:#92c7d0;margin-right:-5px;width:27px;min-height:32px}
+.input-wrap .password-toggle:hover svg {stroke:var(--cyan-light)}
+.primary {width:100%;border:1px solid #78f3ff;border-radius:10px;color:#06202b;background:linear-gradient(180deg,#7beef9,#23cde2);font-size:13px;font-weight:800;padding:13px 14px;box-shadow:0 5px 20px #0bced62a,inset 0 1px #fff6;transition:filter .2s,transform .2s;display:flex;align-items:center;justify-content:center;gap:9px;min-height:45px}
+.primary:hover:not(:disabled) {filter:brightness(1.13);transform:translateY(-1px)}
+.primary:active:not(:disabled) {transform:translateY(1px)}
+.primary svg {width:16px;height:16px;fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.9}
+.primary[aria-busy="true"] svg {display:none}
+.primary[aria-busy="true"]::after {content:"";height:14px;width:14px;border-radius:50%;border:2px solid #06475555;border-top-color:#064755;animation:spin .7s linear infinite}
+@keyframes spin {to{transform:rotate(360deg)}}
+.form-message {display:block;color:#ffb8b2;font-size:12px;line-height:1.45;margin:0;overflow-wrap:anywhere}
+.form-message:empty {display:none}
+.form-message[data-kind="info"] {color:#aad9e4}
+.form-message[data-kind="success"] {color:#9ef3c1}
+.switch-line {margin:20px 0 0;text-align:center;font-size:12px;color:#9fb6c2;line-height:1.7}
+.text-button {font-size:inherit;letter-spacing:inherit;color:#48d8e9;background:none;padding:0;border:0;font-weight:730;text-decoration:none}
+.text-button:focus-visible {outline-offset:4px}
+.verify-link {display:block;margin:16px auto 0;text-align:center;font-size:11.5px;color:#91aeb9}
+.verify-link button {font-weight:620;color:#9bc5d1}
+.rule {height:1px;background:#203b46;margin:21px 0 0}
+.signup-pane .description {margin-bottom:19px;font-size:12.5px}
+.signup-pane .form {gap:12px}
+.signup-pane .input-wrap {min-height:42px}
+.signup-pane .input-wrap input {padding:10px 0}
+.signup-pane .switch-line {margin-top:14px}
+.otp-input {letter-spacing:.22em;font-weight:700}
+.resend {display:flex;justify-content:center;align-items:center;gap:6px;font-size:12px;color:#9fb6c2;margin:4px 0}
+.site-footer {width:min(1120px,100%);margin:0 auto;padding:6px 32px 27px;display:flex;justify-content:space-between;gap:8px 18px;flex-wrap:wrap;font-size:11px;color:#698c9b;position:relative}
+.site-footer a {color:#8ab3bf}
+.site-footer a:hover {color:#c0eaf0}
+@media (max-width:850px) and (min-width:701px) {
+ .main {padding-inline:20px}.site-header,.site-footer {padding-inline:22px}
+ .pane {max-width:none}.login-pane {padding:38px 28px 38px 32px;width:94%;justify-self:start}
+ .signup-pane {padding:33px 30px 33px 28px;width:94%;justify-self:end}
+ .welcome {padding-right:24px}.welcome-signup {padding-left:24px}
+ .welcome h2 {font-size:37px}
+}
+@media (max-width:700px) {
+ .site-header {padding:18px 18px 10px;gap:8px}.brand-logo {width:38px;height:38px;border-radius:10px}.brand-name {font-size:13px}.brand-name span {font-size:9px}.back {font-size:11px;gap:5px}
+ .main {padding:15px 16px 28px;align-items:flex-start}
+ .auth-card {min-height:0;max-width:470px;grid-template-columns:1fr;grid-template-rows:146px auto;border-radius:17px}
+ .glow-panel {clip-path:polygon(0 0,100% 0,100% 100%,0 100%)!important;inset:0 0 auto;height:146px;border-bottom:1px solid #81e7f194;transition:background var(--duration) var(--ease);background:linear-gradient(120deg,#17556b,#08a1bc)}
+ .auth-card:not([data-mode="login"]) .glow-panel {background:linear-gradient(120deg,#078b9e,#145568)}
+ .welcome,.welcome-signup {inset:0 0 auto;height:146px;padding:23px 25px;justify-content:center;transform:translateX(0);align-items:flex-start}
+ .welcome h2 {font-size:29px;letter-spacing:-.025em;margin-bottom:6px}.welcome h2 br{display:none}
+ .welcome p {max-width:290px;font-size:12px;line-height:1.5}.welcome-logo,.welcome small{display:none}
+ .welcome-signup {transform:translateX(-16px)}
+ .pane {grid-row:2;grid-column:1;max-width:none;width:100%;padding:28px 24px 31px;align-self:start;justify-self:stretch}
+ .auth-card[data-mode="login"] .signup-pane,.auth-card:not([data-mode="login"]) .login-pane {display:none}
+ .auth-card[data-mode="login"] .login-pane,.auth-card:not([data-mode="login"]) .signup-pane {animation:mobile-in 430ms ease both;transition:none}
+ @keyframes mobile-in {from{opacity:.2;transform:translateY(7px)}to{opacity:1;transform:translateY(0)}}
+ .pane h1 {font-size:28px}.description {margin-bottom:21px}.form {gap:16px}
+ .site-footer {padding:0 18px 20px;font-size:10.5px;justify-content:center;text-align:center}
+ .signup-pane .form {gap:13px}
+}
+@media(prefers-reduced-motion:reduce) {
+ *,*::before,*::after {animation-duration:.01ms!important;transition-duration:.01ms!important;transition-delay:0ms!important;scroll-behavior:auto!important}
+}
+</style>
+</head>
+<body>
+<header class="site-header">
+  <a href="/" class="brand" aria-label="Exam Decode Bangla home">
+    <span class="brand-logo"><img src="/assets/exam-decode-logo.webp" alt="" id="brandImage" width="45" height="45"><span id="logoFallback" hidden>ED</span></span>
+    <span class="brand-name">EXAM DECODE<span>BANGLA</span></span>
+  </a>
+  <a class="back" href="/"><span aria-hidden="true">←</span> Back to website</a>
+</header>
+<main class="main">
+  <section class="auth-card" id="authCard" data-mode="login" aria-label="Account access">
+    <div class="glow-panel" aria-hidden="true"></div>
+    <aside class="welcome welcome-login" aria-hidden="true">
+      <span class="welcome-logo"><svg width="29" height="29" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.5 12 4l9 4.5-9 4.5-9-4.5Z"/><path d="M6.5 10.3v5.2c3.3 2.3 7.7 2.3 11 0v-5.2M21 9v6"/></svg></span>
+      <h2>Welcome<br>back!</h2>
+      <p>Pick up where you left off. Your next achievement starts here.</p>
+      <small>Exam Decode Bangla</small>
+    </aside>
+    <aside class="welcome welcome-signup" aria-hidden="true">
+      <span class="welcome-logo"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v16M4 12h16M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg></span>
+      <h2>Your future<br>starts here.</h2>
+      <p>Join our learning community and prepare for your next exam.</p>
+      <small>Exam Decode Bangla</small>
+    </aside>
+    <div class="pane login-pane" id="loginPane">
+      <h1>Login</h1>
+      <p class="description">Sign in to your student, teacher or administrator account.</p>
+      <form id="loginForm" class="form">
+        <div class="field">
+          <label for="loginIdentifier">Email or mobile number</label>
+          <div class="input-wrap">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.2"/><path d="M5 20v-1a7 7 0 0 1 14 0v1"/></svg>
+            <input id="loginIdentifier" name="identifier" type="text" placeholder="Email or mobile number" autocomplete="username" required>
+          </div>
+        </div>
+        <div class="field">
+          <label for="loginPassword">Password</label>
+          <div class="input-wrap">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 1 1 8 0v3"/></svg>
+            <input id="loginPassword" name="password" type="password" placeholder="Your password" autocomplete="current-password" required>
+            <button type="button" class="password-toggle" data-password="loginPassword" aria-label="Show password" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Z"/><circle cx="12" cy="12" r="2.6"/></svg></button>
+          </div>
+        </div>
+        <button class="primary" type="submit"><span>Login</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15m-6-6 6 6-6 6"/></svg></button>
+        <p id="loginMessage" class="form-message" role="status" aria-live="polite"></p>
+      </form>
+      <div class="rule"></div>
+      <p class="switch-line">Don't have an account? <button type="button" class="text-button" data-view="signup">Sign up</button></p>
+      <p class="verify-link"><button type="button" class="text-button" data-view="verify">Already registered? Verify your email</button></p>
+    </div>
+    <div class="pane signup-pane" id="signupPane" inert aria-hidden="true">
+      <div id="registerView">
+        <h1>Sign up</h1>
+        <p class="description">Create your student account. If your academy added you already, use the same email and mobile.</p>
+        <form id="registerForm" class="form">
+          <div class="field">
+            <label for="fullName">Full name</label>
+            <div class="input-wrap">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.2"/><path d="M5 20v-1a7 7 0 0 1 14 0v1"/></svg>
+              <input id="fullName" name="name" type="text" placeholder="Your full name" autocomplete="name" maxlength="100" required>
+            </div>
+          </div>
+          <div class="field">
+            <label for="signupEmail">Email address</label>
+            <div class="input-wrap">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m4 7 8 6 8-6"/></svg>
+              <input id="signupEmail" name="email" type="email" placeholder="you@example.com" autocomplete="email" maxlength="254" required>
+            </div>
+          </div>
+          <div class="field">
+            <label for="signupPhone">Mobile number</label>
+            <div class="input-wrap">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 18h2"/></svg>
+              <input id="signupPhone" name="phone" type="tel" placeholder="Enter your mobile number" autocomplete="tel" maxlength="16" pattern="\+?[0-9]{10,15}" title="10–15 digits, optionally starting with +" required>
+            </div>
+          </div>
+          <div class="field">
+            <label for="signupPassword">Password</label>
+            <div class="input-wrap">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 1 1 8 0v3"/></svg>
+              <input id="signupPassword" name="password" type="password" placeholder="At least 8 characters" autocomplete="new-password" minlength="8" maxlength="128" required>
+              <button type="button" class="password-toggle" data-password="signupPassword" aria-label="Show password" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Z"/><circle cx="12" cy="12" r="2.6"/></svg></button>
+            </div>
+          </div>
+          <button class="primary" type="submit"><span>Register</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15m-6-6 6 6-6 6"/></svg></button>
+          <p id="registerMessage" class="form-message" role="status" aria-live="polite"></p>
+        </form>
+        <p class="switch-line">Already have an account? <button class="text-button" type="button" data-view="login">Login</button></p>
+      </div>
+      <div id="verifyView" hidden>
+        <h1>Verify email</h1>
+        <p class="description">Enter the 6-digit verification code sent to your email. Need a new code? Use Resend OTP.</p>
+        <form id="verifyForm" class="form">
+          <div class="field">
+            <label for="verifyEmail">Email address</label>
+            <div class="input-wrap">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m4 7 8 6 8-6"/></svg>
+              <input id="verifyEmail" name="email" type="email" placeholder="Your registered email" autocomplete="email" maxlength="254" required>
+            </div>
+          </div>
+          <div class="field">
+            <label for="otpCode">Verification code</label>
+            <div class="input-wrap">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 1 1 8 0v3"/></svg>
+              <input id="otpCode" class="otp-input" name="code" type="text" placeholder="000000" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required>
+            </div>
+          </div>
+          <button class="primary" type="submit"><span>Verify email</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4 10-10"/></svg></button>
+          <div class="resend">Didn't receive it? <button class="text-button" id="resendOtp" type="button">Resend OTP</button></div>
+          <p id="otpMessage" class="form-message" role="status" aria-live="polite"></p>
+        </form>
+        <p class="switch-line"><button class="text-button" type="button" data-view="signup">Back to sign up</button> · <button class="text-button" type="button" data-view="login">Login</button></p>
+      </div>
+    </div>
+  </section>
+</main>
+<footer class="site-footer"><span>© <span id="year">2026</span> Exam Decode Bangla</span><a href="/contact.html">Need help? Contact us</a></footer>
+<script>
+(function () {
+  "use strict";
+  const $ = id => document.getElementById(id);
+  const card = $("authCard");
+  const loginPane = $("loginPane"), signupPane = $("signupPane");
+  const loginForm = $("loginForm"), registerForm = $("registerForm"), verifyForm = $("verifyForm");
+  let busy = false, focusTimer, resendTimer, resendUntil = 0;
+  $("year").textContent = new Date().getFullYear();
+  const brandImage = $("brandImage");
+  function logoFallback() { brandImage.hidden = true; $("logoFallback").hidden = false; }
+  brandImage.addEventListener("error", logoFallback);
+  if (brandImage.complete && !brandImage.naturalWidth) logoFallback();
+
+  function message(id, text, kind = "error") {
+    const target = $(id);
+    target.textContent = text || "";
+    target.dataset.kind = kind;
+  }
+  function hidePassword(id) {
+    $(id).type = "password";
+    const toggle = document.querySelector('[data-password="' + id + '"]');
+    toggle.setAttribute("aria-pressed", "false");
+    toggle.setAttribute("aria-label", "Show password");
+  }
+  function switchFocus(mode) {
+    clearTimeout(focusTimer);
+    const target = mode === "login" ? "loginIdentifier" : mode === "signup" ? "fullName" : ($("verifyEmail").value ? "otpCode" : "verifyEmail");
+    focusTimer = setTimeout(() => {
+      if (card.dataset.mode === mode) $(target).focus({preventScroll:true});
+    }, matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 460);
+  }
+  function setMode(mode, options = {}) {
+    if (!["login","signup","verify"].includes(mode)) return;
+    if (busy && !options.force) return;
+    card.dataset.mode = mode;
+    const signingIn = mode === "login";
+    if (mode === "verify") {
+      const fromLogin = $("loginIdentifier").value.trim();
+      if (options.email) $("verifyEmail").value = options.email;
+      else if (!$("verifyEmail").value) $("verifyEmail").value = $("signupEmail").value.trim() || (fromLogin.includes("@") ? fromLogin : "");
+    }
+    $("registerView").hidden = mode === "verify";
+    $("verifyView").hidden = mode !== "verify";
+    // Remove the inactive form from the focus order and assistive technology.
+    loginPane.inert = !signingIn;
+    signupPane.inert = signingIn;
+    loginPane.setAttribute("aria-hidden", String(!signingIn));
+    signupPane.setAttribute("aria-hidden", String(signingIn));
+    hidePassword("loginPassword"); hidePassword("signupPassword");
+    document.title = (mode === "signup" ? "Register" : mode === "verify" ? "Verify email" : "Login") + " | Exam Decode Bangla";
+    if (options.focus !== false) switchFocus(mode);
+  }
+  document.querySelectorAll("[data-view]").forEach(button => {
+    button.addEventListener("click", () => {
+      message("loginMessage", ""); message("registerMessage", ""); message("otpMessage", "");
+      setMode(button.dataset.view);
+    });
+  });
+  document.querySelectorAll("[data-password]").forEach(button => {
+    button.addEventListener("click", () => {
+      const input = $(button.dataset.password), show = input.type === "password";
+      input.type = show ? "text" : "password";
+      button.setAttribute("aria-pressed", String(show));
+      button.setAttribute("aria-label", show ? "Hide password" : "Show password");
+    });
+  });
+  $("otpCode").addEventListener("input", event => {event.target.value = event.target.value.replace(/[^0-9]/g,"").slice(0,6);});
+
+  async function post(path, data) {
+    if (location.protocol === "file:") throw new Error("Open this page on your Exam Decode Bangla website to connect to the API.");
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 25000);
+    try {
+      const response = await fetch("/api" + path, {
+        method:"POST", credentials:"same-origin",
+        headers:{"Content-Type":"application/json","Accept":"application/json"},
+        body:JSON.stringify(data), signal:controller.signal
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok || result.success === false) throw new Error(result.error || ("Request failed (" + response.status + "). Please try again."));
+      return result;
+    } catch (error) {
+      if (error.name === "AbortError") throw new Error("Request timed out. Please try again.");
+      if (error instanceof TypeError) throw new Error("Unable to connect. Check your internet connection and try again.");
+      throw error;
+    } finally { clearTimeout(timeout); }
+  }
+  function working(form, active, loadingText) {
+    const button = form.querySelector('button[type="submit"]');
+    const label = button.querySelector("span");
+    if (active) {
+      button.dataset.label = label.textContent;
+      label.textContent = loadingText;
+      button.setAttribute("aria-busy","true");
+    } else {
+      label.textContent = button.dataset.label || label.textContent;
+      button.removeAttribute("aria-busy");
+    }
+    button.disabled = active;
+    busy = active;
+    document.querySelectorAll("[data-view]").forEach(b => { b.disabled = active; });
+    updateResend();
+  }
+  function cooldown() {
+    resendUntil = Date.now() + 60000;
+    clearInterval(resendTimer);
+    updateResend();
+    resendTimer = setInterval(updateResend, 1000);
+  }
+  function updateResend() {
+    const button = $("resendOtp"), seconds = Math.max(0, Math.ceil((resendUntil-Date.now())/1000));
+    button.disabled = busy || seconds > 0;
+    button.textContent = seconds ? "Resend in " + seconds + "s" : "Resend OTP";
+    if (!seconds) clearInterval(resendTimer);
+  }
+
+  loginForm.addEventListener("submit", async event => {
+    event.preventDefault();
+    if (busy || !loginForm.reportValidity()) return;
+    working(loginForm, true, "Signing in…");
+    message("loginMessage", "", "info");
+    let redirecting = false;
+    try {
+      const result = await post("/login", {identifier:$("loginIdentifier").value.trim(),password:$("loginPassword").value});
+      if (!result.token || !result.user) throw new Error("Invalid login response. Please try again.");
+      sessionStorage.setItem("edb_token",result.token);
+      $("loginPassword").value = "";
+      const role = result.user.role;
+      const destination = role === "super_admin" || role === "admin" ? "/admin.html" : role === "teacher" ? "/teacher.html" : "/student.html";
+      message("loginMessage","Login successful. Opening your dashboard…","success");
+      redirecting = true;
+      setTimeout(() => location.replace(destination), 650);
+    } catch (error) { message("loginMessage",error.message); }
+    finally { if (!redirecting) working(loginForm,false); }
+  });
+
+  registerForm.addEventListener("submit", async event => {
+    event.preventDefault();
+    if (busy || !registerForm.reportValidity()) return;
+    working(registerForm,true,"Creating account…");
+    message("registerMessage","","info");
+    try {
+      const result = await post("/register",{
+        name:$("fullName").value.trim(),
+        email:$("signupEmail").value.trim().toLowerCase(),
+        phone:$("signupPhone").value.trim(),
+        password:$("signupPassword").value
+      });
+      if (!result.email) throw new Error("Unexpected registration response. Please contact support.");
+      $("signupPassword").value = "";
+      $("otpCode").value = "";
+      setMode("verify",{force:true,email:result.email});
+      message("otpMessage",result.message || "Check your email for the verification code.", /failed/i.test(result.message || "") ? "info" : "success");
+      if (!/failed/i.test(result.message || "")) cooldown();
+    } catch (error) { message("registerMessage",error.message); }
+    finally { working(registerForm,false); }
+  });
+
+  verifyForm.addEventListener("submit", async event => {
+    event.preventDefault();
+    if (busy || !verifyForm.reportValidity()) return;
+    working(verifyForm,true,"Verifying…");
+    message("otpMessage","","info");
+    try {
+      const email = $("verifyEmail").value.trim().toLowerCase();
+      const result = await post("/verify-email",{email,code:$("otpCode").value.trim()});
+      message("otpMessage",result.message || "Email verified successfully.","success");
+      $("otpCode").value = "";
+      $("loginIdentifier").value = email;
+      setMode("login",{force:true});
+      message("loginMessage",result.message || "Email verified. Please sign in.","success");
+    } catch (error) { message("otpMessage",error.message); }
+    finally { working(verifyForm,false); }
+  });
+
+  $("resendOtp").addEventListener("click", async () => {
+    if (busy || Date.now() < resendUntil || !$("verifyEmail").reportValidity()) return;
+    working(verifyForm,true,"Sending code…");
+    message("otpMessage","Sending a new verification code…","info");
+    try {
+      const result = await post("/resend-otp",{email:$("verifyEmail").value.trim().toLowerCase()});
+      message("otpMessage",result.message || "A new code has been sent.","success");
+      cooldown();
+    } catch (error) { message("otpMessage",error.message); }
+    finally { working(verifyForm,false); }
+  });
+  const query = new URLSearchParams(location.search);
+  const initial = query.get("mode") === "signup" || location.hash === "#signup" ? "signup" :
+                  query.get("mode") === "verify" || location.hash === "#verify" ? "verify" : "login";
+  setMode(initial,{focus:false});
+})();
+</script>
+</body>
+</html>
