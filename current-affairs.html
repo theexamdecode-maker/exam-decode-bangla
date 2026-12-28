@@ -1,37 +1,69 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Current Affairs | Exam Decode Bangla</title>
-<link rel="stylesheet" href="/assets/styles.css"><link rel="stylesheet" href="/assets/global-chrome.css"><link rel="stylesheet" href="/assets/upgrade.css"><link rel="stylesheet" href="/assets/current-affairs.css"></head>
+<html lang="en">
+<head>
+ <meta charset="utf-8">
+ <meta name="viewport" content="width=device-width,initial-scale=1">
+ <meta name="description" content="Read exam-focused daily current affairs, browse topics and monthly archives at Exam Decode Bangla.">
+ <title>Current Affairs | Exam Decode Bangla</title>
+ <link rel="stylesheet" href="/assets/styles.css">
+ <link rel="stylesheet" href="/assets/global-chrome.css">
+ <link rel="stylesheet" href="/assets/upgrade.css">
+ <link rel="stylesheet" href="/assets/current-affairs.css?v=20261229-ocean">
+</head>
 <body data-ca-page="public">
 <header class="site-header">
-<a class="brand" href="/" aria-label="Exam Decode Bangla home"><img src="/assets/exam-decode-logo.webp" alt="Exam Decode Bangla"></a>
-<button class="menu-toggle" id="menuToggle" aria-label="Toggle navigation" aria-expanded="false">☰</button>
-<nav id="mainNav" aria-label="Main navigation"><a href="/index.html">Home</a><a href="/courses.html">Courses</a><a href="/mock-test.html">Mock Tests</a><a href="/current-affairs.html" class="active" aria-current="page">Current Affairs</a><a href="/notifications.html">Notifications</a><a href="/about.html">About</a><a href="/contact.html">Contact</a></nav>
-<div class="header-actions"><a class="button button-small" href="/login.html">Login</a></div>
+ <a class="brand" href="/" aria-label="Exam Decode Bangla home"><img src="/assets/exam-decode-logo.png" alt="Exam Decode Bangla"></a>
+ <button class="menu-toggle" id="menuToggle" aria-label="Toggle navigation" aria-expanded="false">☰</button>
+ <nav id="mainNav" aria-label="Main navigation">
+  <a href="/index.html">Home</a><a href="/courses.html">Courses</a><a href="/mock-test.html">Mock Tests</a><a href="/current-affairs.html" class="active" aria-current="page">Current Affairs</a><a href="/notifications.html">Notifications</a><a href="/offers.html">Offers</a><a href="/about.html">About</a><a href="/contact.html">Contact</a>
+ </nav>
+ <div class="header-actions"><div class="header-socials" aria-label="Social media"><a href="https://www.youtube.com/@TheExamDecode" target="_blank" rel="noopener noreferrer" aria-label="YouTube">▶</a><a href="https://www.facebook.com/examdecodebangla/" target="_blank" rel="noopener noreferrer" aria-label="Facebook">f</a><a href="https://t.me/ExamDecodeBangla" target="_blank" rel="noopener noreferrer" aria-label="Telegram">➤</a></div><a class="button button-small" href="/login.html">Login</a></div>
 </header>
-<main class="ca-main">
-<section id="caListing">
-  <div class="ca-hero"><div><h1>Current Affairs</h1><p>পরীক্ষার প্রস্তুতির জন্য প্রতিদিনের গুরুত্বপূর্ণ খবর ও তথ্য।</p></div><div class="ca-hero-icon" aria-hidden="true">▤</div></div>
-  <form id="caFilters" class="ca-toolbar" role="search">
-    <div class="ca-field"><label for="caSearch">Search articles</label><input id="caSearch" maxlength="120" type="search" placeholder="Search title or summary"></div>
-    <div class="ca-field"><label for="caMonth">Month / archive</label><select id="caMonth"><option value="">All months</option></select></div>
-    <div class="ca-field"><label for="caCategory">Category</label><select id="caCategory"></select></div>
-    <button class="ca-btn primary" type="submit">Search</button>
+<main class="ca-main ca-public">
+ <section id="caListing">
+  <div class="ca-hero">
+   <div class="ca-hero-copy">
+    <p class="ca-hero-kicker">EXAM DECODE BANGLA</p>
+    <h1>Current Affairs<span>.</span></h1>
+    <p lang="bn">পরীক্ষার প্রস্তুতির জন্য প্রতিদিনের গুরুত্বপূর্ণ খবর ও তথ্য।</p>
+   </div>
+   <div class="ca-hero-date" id="caHeroDate" hidden>
+    <span class="ca-today-label">Today</span>
+    <strong id="caTodayDay"></strong>
+    <span id="caTodayMonth"></span>
+   </div>
+  </div>
+  <form id="caFilters" class="ca-toolbar" role="search" aria-label="Filter current affairs">
+   <div class="ca-field">
+    <label for="caSearch">Search articles</label>
+    <div class="ca-search-wrap"><span class="ca-search-icon" aria-hidden="true"></span><input id="caSearch" maxlength="120" type="search" placeholder="Search by topic or keyword"></div>
+   </div>
+   <div class="ca-field"><label for="caMonth">Monthly archive</label><select id="caMonth"><option value="">All months</option></select></div>
+   <div class="ca-field"><label for="caCategory">Category</label><select id="caCategory"><option value="">All categories</option></select></div>
+   <button class="ca-btn primary" type="submit">Search</button>
+   <button class="ca-btn ca-clear" id="caClear" type="button" disabled>Reset</button>
   </form>
-  <div class="ca-results-head"><span id="caCount"></span><span>Newest first</span></div>
+  <div class="ca-results-head">
+   <div><h2 id="caResultsTitle">Latest updates</h2><p id="caCount" aria-live="polite"></p></div>
+   <span class="ca-sort">Latest first</span>
+  </div>
   <div id="caStatus" class="ca-status" role="status" aria-live="polite">Loading current affairs…</div>
-  <div id="caResults" class="ca-results"></div>
-  <div class="ca-pager"><button id="caPrev" class="ca-btn" type="button" disabled>← Previous</button><span id="caPageLabel"></span><button id="caNext" class="ca-btn" type="button" disabled>Next →</button></div>
-</section>
-<article class="ca-detail" id="caDetail" hidden>
-  <a href="/current-affairs.html" class="ca-btn">← All current affairs</a>
+  <div id="caResults" class="ca-results" aria-busy="true"></div>
+  <div class="ca-pager" id="caPager" hidden><button id="caPrev" class="ca-btn" type="button" disabled>← Previous</button><span id="caPageLabel" aria-live="polite"></span><button id="caNext" class="ca-btn" type="button" disabled>Next →</button></div>
+ </section>
+ <article class="ca-detail" id="caDetail" hidden>
+  <div class="ca-detail-top"><a id="caBack" href="/current-affairs.html" class="ca-back">← All current affairs</a></div>
   <div id="caDetailStatus" class="ca-status" role="status" aria-live="polite"></div>
-  <div id="caDetailMeta" style="margin-top:15px"></div>
+  <div id="caDetailMeta"></div>
   <h1 id="caTitle"></h1>
   <img id="caDetailImage" alt="" hidden>
   <div class="ca-body" id="caBody"></div>
   <div class="ca-source" id="caSource" hidden><a id="caSourceLink" target="_blank" rel="noopener noreferrer">Read original source ↗</a></div>
-</article>
+ </article>
 </main>
-<footer class="page-footer"><span>© Exam Decode Bangla</span><span class="footer-links"><a href="/index.html">Home</a><a href="/contact.html">Contact</a></span></footer>
-<script src="/assets/site.js"></script><script src="/assets/global-chrome.js"></script><script src="/assets/current-affairs.js"></script>
-</body></html>
+<footer class="page-footer"><span>© <span id="year"></span> Exam Decode Bangla. All Rights Reserved.</span><span class="footer-links"><a href="/index.html">Home</a><a href="/contact.html">Contact</a></span></footer>
+<script src="/assets/site.js"></script>
+<script src="/assets/global-chrome.js"></script>
+<script src="/assets/current-affairs.js?v=20261229"></script>
+</body>
+</html>
