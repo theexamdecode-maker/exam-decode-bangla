@@ -2318,8 +2318,25 @@ async function handleCurrentAffairs(request, env, parts, url) {
     if(!env.DB)return json({success:false,error:"Database binding for admin authentication is missing."},500);
     const auth=await requireStudentAdmin(request,env);if(auth.error)return auth.error;
   }else if(method!=="GET")return json({success:false,error:"Method not allowed."},405);
-  const remote=env.GOOGLE_CA_API_URL,secret=env.GOOGLE_CA_API_SECRET;
-  if(!remote||!secret||secret.length<32)return json({success:false,error:"Current Affairs Google Drive service is not configured."},503);
+  const remote=typeof env.GOOGLE_CA_API_URL==="string"?env.GOOGLE_CA_API_URL.trim():"";
+  const secret=typeof env.GOOGLE_CA_API_SECRET==="string"?env.GOOGLE_CA_API_SECRET:"";
+  // Diagnose configuration without exposing credentials or configuration details to public visitors.
+  const configProblems=[];
+  if(!remote)configProblems.push("GOOGLE_CA_API_URL is missing");
+  if(!secret.trim())configProblems.push("GOOGLE_CA_API_SECRET is missing");
+  else if(secret.length<32)configProblems.push("GOOGLE_CA_API_SECRET must contain at least 32 characters");
+  else if(secret!==secret.trim())configProblems.push("GOOGLE_CA_API_SECRET has leading or trailing whitespace");
+  let endpoint;
+  if(remote) {
+    try { endpoint=new URL(remote); } catch (_) {}
+    if(!endpoint||endpoint.protocol!=="https:"||endpoint.hostname!=="script.google.com"||
+       endpoint.username||endpoint.password||endpoint.port||endpoint.search||endpoint.hash||
+       !/^\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(endpoint.pathname))
+      configProblems.push("GOOGLE_CA_API_URL must be the Google Apps Script Web App /exec URL");
+  }
+  if(configProblems.length)return json({success:false,error:admin?
+    configProblems.join(". ")+". Check the Production environment in Cloudflare Settings > Variables and Secrets, then redeploy.":
+    "Current Affairs Google Drive service is not configured."},503);
   let action,data;
   if(method==="GET"){
     action=image?"image":id?"get":"list";
@@ -2335,13 +2352,23 @@ async function handleCurrentAffairs(request, env, parts, url) {
     action=method==="DELETE"?"archive":"save";
   }else return json({success:false,error:"Method not allowed."},405);
   try{
-    const endpoint=new URL(remote);
-    if(endpoint.protocol!=="https:"||endpoint.hostname!=="script.google.com"||!/^\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(endpoint.pathname))return json({success:false,error:"Invalid Current Affairs Apps Script deployment URL."},503);
     const upstream=await fetch(endpoint.href,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({secret,action,data,admin}),redirect:"follow"});
     const result=await upstream.json().catch(()=>null);
-    if(!upstream.ok||!result||result.success!==true){
-      const code=[400,401,403,404,405,409,413,429,503].includes(result?.status)?result.status:502;
-      return json({success:false,error:typeof result?.error==="string"?result.error:"Google Drive service unavailable."},code);
+    // Upstream authentication is independent of the user's admin session.
+    // Never return an upstream 401 to the browser, which would incorrectly sign the admin out.
+    if(result?.status===401||result?.status===403||upstream.status===401||upstream.status===403){
+      return json({success:false,error:admin?
+        "Google Drive authorization failed. GOOGLE_CA_API_SECRET must exactly match CA_API_SECRET in Apps Script. Confirm Web App access is Anyone and redeploy both services if needed.":
+        "Current Affairs storage is temporarily unavailable."},503);
+    }
+    if(!upstream.ok||!result){
+      return json({success:false,error:admin?
+        "Google Apps Script did not return a valid API response. Check the deployed /exec URL, Execute as Me, and Who has access: Anyone.":
+        "Current Affairs storage is temporarily unavailable."},502);
+    }
+    if(result.success!==true){
+      const code=[400,404,405,409,413,429,503].includes(result.status)?result.status:502;
+      return json({success:false,error:typeof result.error==="string"?result.error:"Google Drive service unavailable."},code);
     }
     if(image){
       const mime=result.data?.mime,b64=result.data?.base64;
