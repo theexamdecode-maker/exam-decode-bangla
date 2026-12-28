@@ -25,32 +25,77 @@
   const safeLink=url=>{try{const u=new URL(url);return ["https:","http:"].includes(u.protocol)?u.href:""}catch{return ""}};
   let page=1,requestVersion=0;
   if(!admin){
-    fillCategories($("caCategory"),true);
+    const params=new URLSearchParams(location.search),search=$("caSearch"),month=$("caMonth"),category=$("caCategory");
     const list=$("caResults"),notice=$("caStatus"),listing=$("caListing"),detail=$("caDetail");
+    const prev=$("caPrev"),next=$("caNext"),pager=$("caPager"),clear=$("caClear");
+    const validMonth=m=>/^\d{4}-(0[1-9]|1[0-2])$/.test(m||"");
+    fillCategories(category,true);
+    search.value=(params.get("q")||"").slice(0,120);
+    if(validMonth(params.get("month"))){month.append(option(params.get("month"),formatMonth(params.get("month"))));month.value=params.get("month")}
+    if(categories.includes(params.get("category")))category.value=params.get("category");
+    const requestedPage=Number(params.get("page"));if(Number.isSafeInteger(requestedPage)&&requestedPage>0&&requestedPage<=100000)page=requestedPage;
+    const dateEl=$("caHeroDate");
+    if(dateEl){const d=new Date(today()+"T00:00:00Z");$("caTodayDay").textContent=d.getUTCDate();$("caTodayMonth").textContent=d.toLocaleDateString("en-IN",{month:"short",year:"numeric",timeZone:"UTC"});dateEl.hidden=false}
+    const filters=()=>({q:search.value.trim(),month:month.value,category:category.value});
+    const filtered=f=>Boolean(f.q||f.month||f.category);
+    function listParams(){const p=new URLSearchParams();for(const [k,v] of Object.entries(filters()))if(v)p.set(k,v);if(page>1)p.set("page",String(page));return p}
+    const listUrl=()=>{const p=listParams().toString();return "/current-affairs.html"+(p?"?"+p:"")};
+    function articleUrl(id){const p=listParams();p.set("id",String(id));return "/current-affairs.html?"+p.toString()}
+    function publicMeta(a){
+      const m=el("div","ca-meta"),pill=el("span","ca-pill",a.category||"Other"),date=el("time","",fmtDate(a.date||""));
+      pill.dataset.topic=a.category||"Other";if(a.date)date.dateTime=a.date;m.append(pill,date);return m;
+    }
+    function card(a,featured){
+      const c=el("article","ca-card"+(featured?" ca-featured":"")),link=el("a","ca-card-link"),content=el("div","ca-card-content");
+      link.href=articleUrl(a.id);
+      if(a.hasImage){
+        const media=el("div","ca-card-photo"),img=el("img");c.classList.add("ca-has-image");
+        img.alt="";img.loading=featured?"eager":"lazy";img.decoding="async";
+        img.addEventListener("error",()=>{media.remove();c.classList.remove("ca-has-image")},{once:true});
+        img.src=base+"/"+encodeURIComponent(a.id)+"/image";media.append(img);link.append(media);
+      }
+      if(featured)content.append(el("span","ca-featured-label","LATEST ARTICLE"));
+      content.append(publicMeta(a),el("h2","",a.title||"Untitled article"));
+      const summary=String(a.summary||"");if(summary)content.append(el("p","",summary+(summary.length>=180&&!/[.…]$/.test(summary)?"…":"")));
+      content.append(el("span","ca-read","Read article"));link.append(content);c.append(link);return c;
+    }
+    function updateFilterUI(){const active=filtered(filters());if(clear)clear.disabled=!active;if($("caResultsTitle"))$("caResultsTitle").textContent=active?"Search results":"Latest updates"}
     async function load(){
-      const version=++requestVersion;note(notice,"Loading current affairs…");list.replaceChildren();
+      const version=++requestVersion,f=filters();updateFilterUI();
+      try{const p=listParams().toString();history.replaceState(null,"",location.pathname+(p?"?"+p:""))}catch{}
+      note(notice,"Loading current affairs…");list.replaceChildren();list.setAttribute("aria-busy","true");$("caCount").textContent="";prev.disabled=next.disabled=true;if(pager)pager.hidden=true;
       try{
-        const data=await api(query({q:$("caSearch").value.trim(),month:$("caMonth").value,category:$("caCategory").value,page}));
+        const data=await api(query({...f,page,limit:12}));
         if(version!==requestVersion)return;
-        fillMonths($("caMonth"),data.months);$("caCount").textContent=data.total+" article"+(data.total===1?"":"s");
-        pageControls(data,$("caPrev"),$("caNext"),$("caPageLabel"));
-        for(const a of data.articles){const c=el("article","ca-card"),read=el("a","ca-read","Read article →");read.href="/current-affairs.html?id="+encodeURIComponent(a.id);c.append(meta(a),el("h2","",a.title),el("p","",a.summary+(a.summary.length>=180?"…":"")),read);list.append(c)}
-        note(notice,data.total?"":"No current affairs match your filters yet.");
+        if(!Array.isArray(data.articles)||!Number.isFinite(Number(data.total))||!(Number(data.limit)>0)||!(Number(data.page)>0))throw Error("Unexpected article data. Please try again.");
+        const last=Math.max(1,Math.ceil(Number(data.total)/Number(data.limit)));
+        if(page>last){page=last;return load()}
+        const selected=month.value,months=(Array.isArray(data.months)?data.months:[]).filter(validMonth);
+        fillMonths(month,months);if(selected&&!months.includes(selected)){month.append(option(selected,formatMonth(selected)));month.value=selected}
+        $("caCount").textContent=Number(data.total)+" article"+(Number(data.total)===1?"":"s");
+        pageControls(data,prev,next,$("caPageLabel"));if(pager)pager.hidden=last<=1;
+        data.articles.forEach((a,i)=>list.append(card(a,!filtered(f)&&page===1&&i===0)));
+        note(notice,data.articles.length?"":filtered(f)?"No articles match your search. Try another keyword or reset the filters.":"No current affairs have been published yet. Check back soon.");
       }catch(e){if(version===requestVersion)note(notice,e.message,true)}
+      finally{if(version===requestVersion)list.setAttribute("aria-busy","false")}
     }
     async function showDetail(id){
-      listing.hidden=true;detail.hidden=false;note($("caDetailStatus"),"Loading article…");
+      listing.hidden=true;detail.hidden=false;const back=$("caBack");if(back)back.href=listUrl();
+      note($("caDetailStatus"),"Loading article…");
       try{
-        const {article:a}=await api("/"+encodeURIComponent(id));$("caDetailMeta").replaceChildren(meta(a));$("caTitle").textContent=a.title;$("caBody").textContent=a.body;
-        const img=$("caDetailImage");img.hidden=!a.hasImage;if(a.hasImage){img.alt=a.imageAlt||a.title;img.src=base+"/"+encodeURIComponent(a.id)+"/image";img.onerror=()=>{img.hidden=true;};}
+        const {article:a}=await api("/"+encodeURIComponent(id));
+        $("caDetailMeta").replaceChildren(publicMeta(a));$("caTitle").textContent=a.title;$("caBody").textContent=a.body;
+        const img=$("caDetailImage");img.hidden=!a.hasImage;if(a.hasImage){img.alt=a.imageAlt||a.title;img.onerror=()=>{img.hidden=true};img.src=base+"/"+encodeURIComponent(a.id)+"/image";}
         const url=safeLink(a.sourceUrl),source=$("caSource");source.hidden=!url;if(url)$("caSourceLink").href=url;
         note($("caDetailStatus"),"");document.title=a.title+" | Exam Decode Bangla";
       }catch(e){note($("caDetailStatus"),e.message,true)}
     }
     $("caFilters").addEventListener("submit",e=>{e.preventDefault();page=1;load()});
-    ["caMonth","caCategory"].forEach(k=>$(k).addEventListener("change",()=>{page=1;load()}));
-    $("caPrev").onclick=()=>{if(page>1){page--;load()}};$("caNext").onclick=()=>{page++;load()};
-    const id=new URLSearchParams(location.search).get("id");id?showDetail(id):load();return;
+    [month,category].forEach(node=>node.addEventListener("change",()=>{page=1;load()}));
+    search.addEventListener("input",()=>{if(clear)clear.disabled=!filtered(filters())});
+    if(clear)clear.onclick=()=>{search.value=month.value=category.value="";page=1;load()};
+    prev.onclick=()=>{if(!prev.disabled&&page>1){page--;load()}};next.onclick=()=>{if(!next.disabled){page++;load()}};
+    const id=params.get("id");id?showDetail(id):load();return;
   }
   if(!token()){location.replace("/login.html");return}
   const form=$("caForm"),notice=$("caAdminStatus"),listStatus=$("caListStatus"),rows=$("caAdminRows"),save=$("caSave"),preview=$("caPreview");
