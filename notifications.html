@@ -1,11 +1,142 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="Important examination updates and announcements for aspirants."><title>Latest Notifications | Exam Decode Bangla</title><link rel="stylesheet" href="/assets/styles.css">  <link rel="stylesheet" href="/assets/global-chrome.css">
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="Latest published examination updates and announcements from Exam Decode Bangla.">
+<title>Latest Notifications | Exam Decode Bangla</title>
+<link rel="stylesheet" href="/assets/styles.css">
+<link rel="stylesheet" href="/assets/global-chrome.css">
 <link rel="stylesheet" href="/assets/upgrade.css">
-</head><body><header class="site-header">
-<a class="brand" href="/index.html"><img src="/assets/exam-decode-logo.png" alt="Exam Decode Bangla logo"></a><button class="menu-toggle" id="menuToggle" aria-label="Toggle navigation" aria-expanded="false">☰</button>
-<nav id="mainNav"><a href="/index.html">Home</a><a href="/courses.html">Courses</a><a href="/mock-test.html">Mock Tests</a><a class="active" href="/notifications.html">Notifications</a><a href="/offers.html">Offers</a><a href="/about.html">About</a><a href="/contact.html">Contact</a><a href="/current-affairs.html">Current Affairs</a></nav><div class="header-actions"><a class="button button-small" href="/login.html">Login</a></div></header>
-<main><section class="page-hero"><span class="eyebrow">EXAM DECODE BANGLA</span><h1>Latest Notifications</h1><p>Important examination updates and announcements for aspirants.</p></section><section class="page-content"><h2>Exam Updates & Announcements</h2><div id="noticeList" class="notice-list" aria-live="polite">Loading latest notices…</div></section></main>
-<footer class="page-footer"><span>© <span id="year"></span> Exam Decode Bangla. All Rights Reserved.</span><span class="version-label">Version 2.0</span><span class="footer-credit">Developed by Mrityunjay Kumar</span><span class="footer-links"><a href="/index.html">Home</a><a href="/contact.html">Contact</a></span></footer><script src="/assets/site.js"></script>
+<style>
+body[data-edb-notifications]{--n-ink:#103d52;--n-sub:#406576;--n-accent:#087987;background:radial-gradient(ellipse at 95% 15%,#81d9d0c9,transparent 54%),linear-gradient(145deg,#d2effc,#bcece4 55%,#dceffc);min-height:100vh;color:var(--n-ink)}
+body[data-edb-notifications] .brand img{width:52px;height:52px;border-radius:50%;aspect-ratio:1;object-fit:contain}
+.notice-public{width:100%;max-width:1220px;margin:0 auto;padding:32px clamp(15px,4vw,45px) 65px}
+.notice-hero{background:radial-gradient(ellipse at 93% 0%,#27b8aa86,transparent 55%),linear-gradient(116deg,#07314a,#075b7e 62%,#087c70);padding:clamp(26px,4.3vw,49px);border-radius:22px;color:#fff;box-shadow:0 12px 36px #084c622b;margin-bottom:22px}
+.notice-hero h1{color:white;font-size:clamp(31px,5vw,51px);font-weight:780;letter-spacing:-.04em;margin:0 0 9px;line-height:1.16}
+.notice-hero p{color:#ddf6f2;font-size:15px;margin:0;line-height:1.6}
+.notice-hero .notice-brand{font-size:11px;font-weight:750;letter-spacing:.12em;color:#c2eeea;margin:0 0 10px}
+.notice-public .notice-toolbar{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(140px,1fr) auto;gap:12px;background:#f8ffffee;border:1px solid #d4eceb;border-radius:15px;padding:15px;align-items:end;box-shadow:0 6px 18px #13596812}
+.notice-public .notice-field{min-width:0}
+.notice-public .notice-field label{display:block;font-size:12px;font-weight:700;color:#365866;margin:0 0 5px}
+.notice-public .notice-field input,.notice-public .notice-field select{width:100%;max-width:100%;min-width:0;border:1px solid #c5e3e3;border-radius:9px;background:#f9ffff;padding:10px 12px;height:44px;color:var(--n-ink);font:inherit;font-size:14px}
+.notice-public .notice-button{height:44px;padding:0 15px;display:inline-flex;align-items:center;justify-content:center;font:inherit;font-size:13px;font-weight:700;border-radius:9px;background:#fff;border:1px solid #bcdade;color:#156579;white-space:nowrap;cursor:pointer}
+.notice-public .notice-button:hover{background:#e5f8f7}
+.notice-public .notice-button:disabled{opacity:.45;cursor:not-allowed}
+.notice-public .notice-heading{display:flex;justify-content:space-between;align-items:end;gap:10px;flex-wrap:wrap;margin:25px 0 14px}
+.notice-public .notice-heading h2{font-size:clamp(23px,3vw,29px);font-weight:760;letter-spacing:-.03em;margin:0}
+.notice-public .notice-heading p{font-size:13px;color:var(--n-sub);margin:0}
+.notice-public .notice-results{display:grid;gap:13px}
+.notice-public .notice-card{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:start;gap:16px;min-width:0;background:linear-gradient(135deg,#fff,#f7fffd);padding:21px 23px;border:1px solid #d1e9e8;border-left:4px solid #119a98;border-radius:15px;box-shadow:0 6px 19px #125e7013}
+.notice-public .notice-symbol{display:grid;place-items:center;width:43px;height:43px;border-radius:11px;background:#e0f5f0;color:#16736e;font-size:19px;line-height:1;font-weight:750}
+.notice-public .notice-meta{display:flex;align-items:center;flex-wrap:wrap;gap:8px;font-size:12px;color:#547080;margin-bottom:9px}
+.notice-public .notice-category{font-size:11px;font-weight:750;color:#09666b;background:#dff4ef;padding:4px 8px;border-radius:6px;overflow-wrap:anywhere;max-width:100%}
+.notice-public .notice-category[data-category="exam"]{background:#e1effd;color:#245b96}
+.notice-public .notice-category[data-category="result"]{background:#fdefd9;color:#946019}
+.notice-public .notice-card h3{font-size:clamp(17px,2vw,22px);line-height:1.45;letter-spacing:-.012em;font-weight:750;color:var(--n-ink);margin:0 0 10px;overflow-wrap:anywhere}
+.notice-public .notice-copy{white-space:pre-wrap;overflow-wrap:anywhere;font-size:15px;line-height:1.85;color:#304d5c;margin:0}
+.notice-public .notice-copy a{color:#086f90;text-decoration:underline;text-underline-offset:2px;font-weight:650;word-break:break-word}
+.notice-public .notice-feedback{padding:17px;background:#f7ffff;border:1px solid #d1e8e7;border-radius:12px;font-size:14px;color:var(--n-sub);margin:0 0 13px}
+.notice-public .notice-feedback[data-error="true"]{color:#9b3434;border-color:#f0cece;background:#fff4f4}
+.notice-public .notice-pager{display:flex;justify-content:center;align-items:center;gap:14px;margin-top:22px;font-size:13px;color:#31596a}
+.notice-public [hidden]{display:none!important}
+.notice-public :focus-visible{outline:3px solid #1b9ca9;outline-offset:3px}
+body[data-edb-notifications] .page-footer{background:linear-gradient(110deg,#092f47,#07564f);color:#d5f3f1}
+@keyframes noticeAppear{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+@media(prefers-reduced-motion:no-preference){.notice-public .notice-hero,.notice-public .notice-card{animation:noticeAppear .35s ease-out both}}
+@media(max-width:680px){.notice-public{padding:18px 13px 42px}.notice-hero{border-radius:16px;margin-bottom:15px}.notice-public .notice-toolbar{grid-template-columns:minmax(0,1fr) auto;gap:9px;padding:12px}.notice-public .notice-field:first-child{grid-column:1/-1}.notice-public .notice-card{padding:15px;gap:10px;border-radius:12px}.notice-public .notice-symbol{width:32px;height:32px;font-size:15px}.notice-public .notice-copy{font-size:14px}}
+</style>
+</head>
+<body data-edb-notifications>
+<header class="site-header">
+<a class="brand" href="/index.html" aria-label="Exam Decode Bangla home"><img src="/assets/exam-decode-logo.png" alt="Exam Decode Bangla logo"></a>
+<button class="menu-toggle" id="menuToggle" aria-label="Toggle navigation" aria-expanded="false">☰</button>
+<nav id="mainNav" aria-label="Main navigation">
+<a href="/index.html">Home</a><a href="/courses.html">Courses</a><a href="/mock-test.html">Mock Tests</a><a href="/current-affairs.html">Current Affairs</a><a href="/notifications.html" class="active" aria-current="page">Notifications</a><a href="/offers.html">Offers</a><a href="/about.html">About</a><a href="/contact.html">Contact</a>
+</nav>
+<div class="header-actions"><div class="header-socials" aria-label="Social media">
+<a href="https://www.youtube.com/@TheExamDecode" target="_blank" rel="noopener" aria-label="YouTube">▶</a>
+<a href="https://www.facebook.com/examdecodebangla/" target="_blank" rel="noopener" aria-label="Facebook">f</a>
+<a href="https://t.me/ExamDecodeBangla" target="_blank" rel="noopener" aria-label="Telegram">➤</a>
+</div><a class="button button-small" href="/login.html">Login</a></div>
+</header>
+<main class="notice-public">
+ <section class="notice-hero"><p class="notice-brand">EXAM DECODE BANGLA</p><h1>Latest Notifications</h1><p>Important examination updates and announcements for aspirants.</p></section>
+ <div class="notice-toolbar" role="search" aria-label="Search notifications">
+  <div class="notice-field"><label for="noticeSearch">Search notices</label><input type="search" id="noticeSearch" maxlength="200" placeholder="Search by title or keyword"></div>
+  <div class="notice-field"><label for="noticeCategory">Category</label><select id="noticeCategory"><option value="">All categories</option></select></div>
+  <button type="button" id="noticeRefresh" class="notice-button">Refresh</button>
+ </div>
+ <div class="notice-heading"><h2>Exam updates &amp; announcements</h2><p id="noticeCount" aria-live="polite"></p></div>
+ <p id="noticeStatus" class="notice-feedback" role="status" aria-live="polite">Loading latest notices…</p>
+ <div id="noticeList" class="notice-results" aria-busy="true"></div>
+ <div id="noticePager" class="notice-pager" hidden><button type="button" id="noticePrev" class="notice-button">Previous</button><span id="noticePage"></span><button type="button" id="noticeNext" class="notice-button">Next</button></div>
+</main>
+<footer class="page-footer"><span>© <span id="year"></span> Exam Decode Bangla. All Rights Reserved.</span><span class="version-label">Version 2.0</span><span class="footer-credit">Developed by Mrityunjay Kumar</span><span class="footer-links"><a href="/index.html">Home</a><a href="/contact.html">Contact</a></span></footer>
+<script src="/assets/site.js"></script>
+<script src="/assets/global-chrome.js"></script>
 <script>
-(async()=>{const root=document.getElementById("noticeList");try{const r=await fetch("/api/public/notifications");const d=await r.json();root.innerHTML="";if(!r.ok||!d.success)throw new Error("Unable to load notices.");if(!d.notifications.length){root.textContent="No new notifications at the moment. Please check again later.";return}for(const n of d.notifications){const item=document.createElement("article");item.className="notice";const date=document.createElement("span");date.className="notice-date";date.textContent=(n.category||"NOTICE").toUpperCase();const content=document.createElement("div");const h=document.createElement("h3");h.textContent=n.title;const p=document.createElement("p");p.textContent=n.body;content.append(h,p);item.append(date,content);root.append(item)}}catch(e){root.textContent=e.message}})();
-</script>  <script src="/assets/global-chrome.js"></script>
-</body></html>
+(() => {
+ "use strict";
+ const $=id=>document.getElementById(id),root=$("noticeList"),search=$("noticeSearch"),category=$("noticeCategory"),refresh=$("noticeRefresh"),status=$("noticeStatus");
+ const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=String(text);return e};
+ const label=value=>({exam:"Exam update",course:"Course update",general:"General",admission:"Admission",result:"Result","admit card":"Admit card"}[String(value||"").toLowerCase()]||String(value||"General"));
+ const categoryKey=v=>String(v||"general").trim().toLowerCase()||"general";
+ function date(value){if(!value)return "";let s=String(value);if(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(s))s=s.replace(" ","T")+"Z";const d=new Date(s);return Number.isNaN(d.valueOf())?"":d.toLocaleDateString("en-IN",{day:"numeric",month:"short",year:"numeric",timeZone:"Asia/Kolkata"})}
+ // Plain notice text is always rendered safely. Only valid HTTP(S) URLs become links.
+ function appendBody(target,value){
+  const text=String(value||"");let offset=0;
+  for(const match of text.matchAll(/https?:\/\/[^\s<>"']+/gi)){
+   const start=match.index,raw=match[0],candidate=raw.replace(/[.,;:!?।)\]]+$/,"");
+   target.append(document.createTextNode(text.slice(offset,start)));
+   try{const u=new URL(candidate);if(!["http:","https:"].includes(u.protocol)||u.username||u.password)throw Error();
+    const a=el("a","",candidate);a.href=u.href;a.target="_blank";a.rel="noopener noreferrer";target.append(a,document.createTextNode(raw.slice(candidate.length)));
+   }catch{target.append(document.createTextNode(raw))}
+   offset=start+raw.length;
+  }
+  target.append(document.createTextNode(text.slice(offset)));
+ }
+ let notices=[],page=1,loading=false,loaded=false,version=0,lastLoad=0;
+ const perPage=10;
+ function note(message="",error=false){status.textContent=message;status.dataset.error=String(error);status.hidden=!message}
+ function fillCategories(){
+  const selected=category.value,keys=[...new Set(notices.map(n=>categoryKey(n.category)))].sort((a,b)=>label(a).localeCompare(label(b)));
+  const first=el("option","","All categories");first.value="";category.replaceChildren(first);
+  for(const key of keys){const option=el("option","",label(key));option.value=key;category.append(option)}
+  if(keys.includes(selected))category.value=selected;
+ }
+ function render(){
+  const q=search.value.trim().toLowerCase(),c=category.value;
+  const items=notices.filter(n=>(!c||categoryKey(n.category)===c)&&(!q||[n.title,n.body,n.category,label(n.category)].some(v=>String(v||"").toLowerCase().includes(q))));
+  const max=Math.max(1,Math.ceil(items.length/perPage));page=Math.min(max,Math.max(1,page));root.replaceChildren();
+  $("noticeCount").textContent=loaded?items.length+" notification"+(items.length===1?"":"s"):"";
+  if(loaded&&!loading&&status.dataset.error!=="true")note(items.length?"":notices.length?"No notifications match your search.":"No new notifications at the moment. Please check again later.");
+  for(const n of items.slice((page-1)*perPage,page*perPage)){
+   const card=el("article","notice-card"),symbol=el("span","notice-symbol","◷"),copy=el("div"),meta=el("div","notice-meta"),pill=el("span","notice-category",label(n.category));
+   symbol.setAttribute("aria-hidden","true");pill.dataset.category=categoryKey(n.category);meta.append(pill);
+   const d=date(n.published_at||n.created_at);if(d){const time=el("time","",d);meta.append(time)}
+   const h=el("h3","",n.title),p=el("div","notice-copy");appendBody(p,n.body);copy.append(meta,h,p);card.append(symbol,copy);root.append(card);
+  }
+  $("noticePager").hidden=max<=1;$("noticePage").textContent="Page "+page+" of "+max;$("noticePrev").disabled=page<=1;$("noticeNext").disabled=page>=max;
+ }
+ async function load(){
+  if(loading)return;const v=++version;loading=true;refresh.disabled=true;root.setAttribute("aria-busy","true");note(loaded?"Refreshing notices…":"Loading latest notices…");
+  try{
+   const response=await fetch("/api/public/notifications",{cache:"no-store",headers:{Accept:"application/json"}}),data=await response.json();
+   if(v!==version)return;if(!response.ok||data.success!==true||!Array.isArray(data.notifications))throw Error("Unable to load notifications. Please try again.");
+   notices=data.notifications.filter(n=>n&&typeof n==="object"&&typeof n.title==="string");loaded=true;lastLoad=Date.now();fillCategories();note();
+  }catch(e){if(v===version)note("Unable to refresh notifications. Please try again.",true)}
+  finally{if(v===version){loading=false;refresh.disabled=false;root.setAttribute("aria-busy","false");render()}}
+ }
+ search.addEventListener("input",()=>{page=1;render()});
+ category.addEventListener("change",()=>{page=1;render()});
+ refresh.onclick=load;
+ $("noticePrev").onclick=()=>{page--;render()};$("noticeNext").onclick=()=>{page++;render()};
+ // Re-read the public API when visitors return to an already open notifications tab.
+ document.addEventListener("visibilitychange",()=>{if(!document.hidden&&Date.now()-lastLoad>3000)load()});
+ window.addEventListener("pageshow",e=>{if(e.persisted)load()});
+ load();
+})();
+</script>
+</body>
+</html>

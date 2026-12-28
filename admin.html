@@ -12,7 +12,31 @@
 @media(max-width:800px){.shell{display:block}.sidebar{position:fixed;top:0;bottom:0;left:0;width:255px;transform:translateX(-105%);transition:transform .2s}.sidebar.open{transform:translateX(0)}.mobile-shade.open{display:block;position:fixed;inset:0;background:#13223b80;z-index:14}.mobile-toggle{display:block;font-size:21px;padding:5px}.topbar{height:62px;padding:0 14px;gap:7px}.crumb{font-size:13px;gap:5px}.crumb span{display:none}.top-right{gap:8px}.searchbox{padding:8px;gap:4px}.searchbox input{width:104px}.clock{display:none}.content{padding:23px 14px}.page-heading{align-items:flex-start;flex-direction:column}.page-heading h1{font-size:26px}.banner{padding:19px;align-items:flex-start;flex-direction:column}.metrics{gap:10px}.metric{padding:14px}.metric-label{font-size:13px}.metric-icon{width:30px;height:30px}.metric-value{font-size:24px}.metric-top{margin-bottom:11px}.metric-sub{font-size:12px}.panel-pad{padding:17px}.table-head{padding:17px}.table th,.table td{padding-left:15px;padding-right:15px}.settings-grid{grid-template-columns:1fr}.search-results{right:13px;top:60px}.plot{gap:5px}}
 @media(max-width:365px){.content{padding:15px 9px}.metric{padding:11px}.metric-value{font-size:21px}.metric-icon{display:none}.searchbox input{width:78px}}
 </style>
-<style>.workspace-logo{width:44px;height:44px;object-fit:contain;background:#fff;border-radius:10px}.sidebar{overflow-y:auto}.detail-nav a{display:block;color:#cbd5e1;padding:9px 12px;font-size:13px;text-decoration:none;border-radius:8px}.detail-nav a:hover{background:#ffffff14;color:white}.detail-nav a[hidden]{display:none}</style></head>
+<style>.workspace-logo{width:44px;height:44px;object-fit:contain;background:#fff;border-radius:10px}.sidebar{overflow-y:auto}.detail-nav a{display:block;color:#cbd5e1;padding:9px 12px;font-size:13px;text-decoration:none;border-radius:8px}.detail-nav a:hover{background:#ffffff14;color:white}.detail-nav a[hidden]{display:none}</style><style>
+/* Notification management, scoped to the dedicated Admin Workspace tab. */
+.notice-manager-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(330px,1.1fr);gap:19px;align-items:start}
+.notice-manager-grid .notice-editor{display:grid;gap:15px}
+.notice-manager-grid .notice-editor fieldset{padding:0;border:0;margin:0;min-width:0;display:grid;gap:15px}
+.notice-manager-grid textarea{width:100%;max-width:100%;min-height:230px;resize:vertical;padding:12px;border:1px solid #d5deeb;border-radius:8px;color:var(--ink);font:inherit;font-size:14px;line-height:1.6;background:#fff}
+.notice-manager-grid textarea:focus-visible{outline:3px solid #86b0ff;outline-offset:2px}
+.notice-manager-grid .notice-form-actions{display:flex;gap:9px;align-items:center;flex-wrap:wrap}
+.notice-manager-grid .notice-message{margin:0;font-size:13px;line-height:1.55;padding:11px 12px;border-radius:8px;background:#e8f7ef;color:#08734e;overflow-wrap:anywhere}
+.notice-manager-grid .notice-message[data-error="true"]{background:#fff1f1;color:#a12828}
+.notice-manager-grid .notice-tools{display:grid;grid-template-columns:minmax(0,1fr) minmax(110px,.6fr);gap:8px;margin-bottom:14px}
+.notice-manager-grid .notice-tools input,.notice-manager-grid .notice-tools select{width:100%;min-width:0;border:1px solid #d5deeb;border-radius:8px;padding:10px;background:#fff;color:var(--ink);font-size:13px}
+.notice-manager-grid .notice-rows{display:grid;gap:10px}
+.notice-manager-grid .notice-record{border:1px solid var(--line);border-radius:11px;padding:14px;display:grid;gap:8px;min-width:0}
+.notice-manager-grid .notice-record h3{font-size:16px;line-height:1.45;margin:0;overflow-wrap:anywhere;color:var(--ink)}
+.notice-manager-grid .notice-record p{color:var(--muted);font-size:13px;line-height:1.55;margin:0;white-space:pre-wrap;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
+.notice-manager-grid .notice-record-meta{display:flex;align-items:center;flex-wrap:wrap;gap:7px;color:var(--muted);font-size:11px}
+.notice-manager-grid .notice-record-actions{display:flex;gap:7px;flex-wrap:wrap}
+.notice-manager-grid .notice-record-actions .btn{font-size:12px;padding:7px 9px}
+.notice-manager-grid .notice-pagebar{margin-top:12px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px;color:var(--muted)}
+.notice-manager-grid .notice-hint{font-size:12px;color:var(--muted);line-height:1.55;margin:0}
+@media(max-width:1120px){.notice-manager-grid{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:440px){.notice-manager-grid .notice-tools{grid-template-columns:minmax(0,1fr)}.notice-manager-grid .panel-pad{padding:15px}.notice-manager-grid .notice-form-actions .btn{flex:1;white-space:normal}.notice-manager-grid textarea{min-height:190px}}
+</style>
+</head>
 <body>
 <div id="gate" class="error-box"><h1>Exam Decode Bangla</h1><p id="gateText" role="status">Loading workspace…</p><a id="loginLink" href="/login.html" hidden>Return to login</a></div>
 <div id="app" class="shell" hidden>
@@ -64,7 +88,7 @@ function seed(){
 }
 let data={students:[],teachers:[],courses:[],payments:[]},user={name:"Preview Admin",role:"admin"},current="overview",query="",statusFilter="",range=6,page=1,overviewStats=null,liveErrors={},editorContext=null,confirmAction=null,toastTimer;
 let token=null;const tables=["students","teachers","courses","payments"];
-const navItems=[["overview","▦","Overview"],["students","♙","Students"],["teachers","♧","Teachers"],["courses","▤","Courses"],["payments","₹","Payments"],["analytics","▥","Analytics"],["settings","⚙","Settings"]];
+const navItems=[["overview","▦","Overview"],["students","♙","Students"],["teachers","♧","Teachers"],["courses","▤","Courses"],["payments","₹","Payments"],["notifications","◷","Notifications"],["analytics","▥","Analytics"],["settings","⚙","Settings"]];
 const labels={students:"student",teachers:"teacher",courses:"course",payments:"payment"};
 function get(k,id){return data[k].find(r=>String(r.id)===String(id))}
 function nameOf(k,id){return get(k,id)?.name||val(id,"Unassigned")}
@@ -125,7 +149,124 @@ function listing(k){const all=filteredRows(k),count=all.length,maxPage=Math.max(
 }
 function analytics(){const courses=data.courses.map(c=>({name:c.name,value:data.students.filter(s=>String(s.courseId)===String(c.id)).length})).sort((a,b)=>b.value-a.value),max=Math.max(1,...courses.map(c=>c.value));return pageHeading("Analytics","Track registrations, fee collection and course enrolment.",button("Export report","export-overview"))+notice()+statsMetrics()+alertHtml("students")+alertHtml("payments")+'<div class="dashboard-grid">'+chart("income")+feeBreakdown()+'</div><div class="dashboard-grid">'+chart("registrations")+'<div class="panel panel-pad"><div class="panel-head"><div><h2>Course enrolment</h2><p>Student count by course</p></div></div><div class="mini-bars">'+(courses.length?courses.map(c=>'<div class="progress-row"><div class="progress-caption"><span>'+esc(c.name)+'</span><b>'+c.value+'</b></div><div class="track"><span style="width:'+c.value/max*100+'%"></span></div></div>').join(""):'<p class="subtle">No courses yet.</p>')+'</div></div></div>'}
 function settings(){return pageHeading("Settings","Workspace information and account settings.")+notice()+'<div class="settings-grid"><section class="panel panel-pad"><div class="panel-head"><h2>Workspace</h2></div><div class="key-value"><span>Platform</span><b>Exam Decode Bangla</b></div><div class="key-value"><span>Timezone</span><b>Asia/Kolkata</b></div><div class="key-value"><span>Currency</span><b>INR (₹)</b></div><div class="key-value"><span>Mode</span><b>'+(DEMO_MODE?"Local demo":"Authenticated API")+'</b></div></section><section class="panel panel-pad"><div class="panel-head"><h2>Your account</h2></div><div class="key-value"><span>Name</span><b>'+esc(user.name)+'</b></div><div class="key-value"><span>Role</span><b>'+esc(user.role)+'</b></div><div class="key-value"><span>Session</span><b>'+(DEMO_MODE?"Demo":"Bearer token")+'</b></div>'+(DEMO_MODE?'<p class="subtle">Reset restores the original sample records.</p>'+button("Reset demo data","reset"):'<p class="subtle">Account permissions are enforced by the server.</p>')+'</section></div>'}
-function render(){let html=current==="overview"?overview():current==="analytics"?analytics():current==="settings"?settings():listing(current);$("content").innerHTML=html;$("breadcrumb").textContent=navItems.find(n=>n[0]===current)[2];$("nav").innerHTML=navItems.map(([k,icon,label])=>'<button class="'+(k===current?"active":"")+'" data-nav="'+k+'" '+(k===current?'aria-current="page"':'')+'><span class="nav-icon" aria-hidden="true">'+icon+'</span>'+label+'</button>').join("");}
+// The editor uses the existing authenticated API rather than browser storage.
+function notificationsView(){
+ return pageHeading("Notification Management","Create exam notices, course updates and announcements for the public website.",
+   '<a class="btn" style="text-decoration:none" href="/notifications.html" target="_blank" rel="noopener">View notification page ↗</a>')
+  +notice()+`<div class="notice-manager-grid" id="noticeManager">
+  <section class="panel panel-pad">
+   <div class="panel-head"><div><h2 id="nmEditorTitle">Create notification</h2><p>Publish a notice now or save it as a draft.</p></div><button type="button" class="btn small" id="nmNew">New notice</button></div>
+   <form class="notice-editor" id="nmForm">
+    <fieldset id="nmFields">
+     <div class="field"><label for="nmTitle">Title *</label><input id="nmTitle" maxlength="200" placeholder="e.g. WBPSC exam notification" required></div>
+     <div class="field"><label for="nmCategory">Category</label><input id="nmCategory" value="exam" maxlength="40" list="nmCategories" placeholder="exam"><datalist id="nmCategories"><option value="exam">Exam Update</option><option value="course">Course Update</option><option value="general">General</option><option value="admission">Admission</option><option value="result">Result</option><option value="admit card">Admit Card</option></datalist></div>
+     <div class="field"><label for="nmBody">Notice details *</label><textarea id="nmBody" maxlength="12000" required placeholder="Write the full notification in Bengali or English. Paste an official website or Google Drive link if needed."></textarea><small>Text only. To share a document or image, paste its public Google Drive / official website link; no file is uploaded to D1.</small></div>
+     <div class="notice-form-actions"><button type="submit" value="draft" class="btn" id="nmDraft">Save draft</button><button type="submit" value="published" class="btn primary" id="nmPublish">Publish notification</button></div>
+    </fieldset>
+    <p class="notice-message" id="nmMessage" role="status" aria-live="polite" hidden></p>
+   </form>
+  </section>
+  <section class="panel panel-pad">
+   <div class="panel-head"><div><h2>All notifications</h2><p id="nmCount">Loading notices…</p></div><button type="button" class="btn small" id="nmRefresh">Refresh</button></div>
+   <div class="notice-tools"><input type="search" id="nmSearch" maxlength="200" aria-label="Search notifications" placeholder="Search notices…"><select id="nmFilter" aria-label="Filter by publication status"><option value="">All statuses</option><option value="published">Published</option><option value="draft">Draft</option></select></div>
+   <p class="notice-message" id="nmListMessage" role="status" aria-live="polite" hidden></p>
+   <div class="notice-rows" id="nmRows" aria-busy="true"></div>
+   <div class="notice-pagebar" id="nmPager" hidden><button type="button" class="btn small" id="nmPrev">Previous</button><span id="nmPage"></span><button type="button" class="btn small" id="nmNext">Next</button></div>
+  </section>
+ </div>`;
+}
+function mountNotificationManager(){
+ const root=$("noticeManager");if(!root)return;
+ const node=id=>root.querySelector("#"+id);
+ const create=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=String(text);return e};
+ const form=node("nmForm"),fields=node("nmFields"),rows=node("nmRows"),message=node("nmMessage"),listMessage=node("nmListMessage");
+ let records=[],editingId=null,busy=false,loaded=false,loading=false,requestVersion=0,listPage=1;
+ const perPage=8,base="/api/admin/notifications";
+ const isPublished=n=>Number(n.published)===1;
+ const text=v=>typeof v==="string"?v:"";
+ const categoryLabel=v=>({exam:"Exam update",course:"Course update",general:"General",admission:"Admission",result:"Result","admit card":"Admit card"}[String(v||"").toLowerCase()]||text(v)||"General");
+ const dateLabel=v=>{if(!v)return "";let s=String(v);if(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(s))s=s.replace(" ","T")+"Z";const d=new Date(s);return Number.isNaN(d.valueOf())?"":d.toLocaleDateString("en-IN",{day:"numeric",month:"short",year:"numeric",timeZone:"Asia/Kolkata"})};
+ function note(target,value="",error=false){if(!root.isConnected)return;target.textContent=value;target.dataset.error=String(error);target.hidden=!value}
+ function resetEditor(clear=true){editingId=null;form.reset();node("nmEditorTitle").textContent="Create notification";node("nmDraft").textContent="Save draft";node("nmPublish").textContent="Publish notification";if(clear)note(message)}
+ function setBusy(value){busy=value;fields.disabled=value;node("nmNew").disabled=value;node("nmRefresh").disabled=value||loading;for(const b of rows.querySelectorAll("button"))b.disabled=value||loading}
+ function action(label,kind,id,style=""){const b=create("button","btn small"+(style?" "+style:""),label);b.type="button";b.dataset.nmAction=kind;b.dataset.id=String(id);b.disabled=busy||loading;return b}
+ function renderList(){
+  if(!root.isConnected)return;
+  const q=node("nmSearch").value.trim().toLowerCase(),filter=node("nmFilter").value;
+  const matched=records.filter(n=>(!filter||(isPublished(n)?"published":"draft")===filter)&&(!q||[n.title,n.body,n.category,categoryLabel(n.category)].some(v=>String(v||"").toLowerCase().includes(q))));
+  const max=Math.max(1,Math.ceil(matched.length/perPage));listPage=Math.min(max,Math.max(1,listPage));
+  node("nmCount").textContent=loaded?records.filter(isPublished).length+" published · "+(records.length-records.filter(isPublished).length)+" draft":(loading?"Loading notices…":"Unable to load notices");
+  rows.replaceChildren();
+  if(!loaded){if(loading)rows.append(create("p","notice-hint","Loading notifications…"));node("nmPager").hidden=true;return}
+  if(!matched.length)rows.append(create("p","notice-hint",records.length?"No notices match your filters.":"No notifications yet. Create your first notice."));
+  for(const n of matched.slice((listPage-1)*perPage,listPage*perPage)){
+   const row=create("article","notice-record"),meta=create("div","notice-record-meta"),status=create("span","badge "+(isPublished(n)?"published":"draft"),isPublished(n)?"Published":"Draft");
+   meta.append(status,create("span","",categoryLabel(n.category)));
+   const d=dateLabel(n.published_at||n.created_at);if(d)meta.append(create("span","","· "+d));
+   const h=create("h3","",n.title),summary=create("p","",n.body),actions=create("div","notice-record-actions");
+   actions.append(action("Edit","edit",n.id),action(isPublished(n)?"Unpublish":"Publish","toggle",n.id,isPublished(n)?"":"primary"));
+   row.append(meta,h,summary,actions);rows.append(row);
+  }
+  node("nmPager").hidden=max<=1;node("nmPage").textContent="Page "+listPage+" of "+max;node("nmPrev").disabled=listPage<=1;node("nmNext").disabled=listPage>=max;
+ }
+ async function loadNotices(){
+  const version=++requestVersion;loading=true;node("nmRefresh").disabled=true;rows.setAttribute("aria-busy","true");note(listMessage);renderList();
+  try{
+   const result=await request(base);
+   if(!root.isConnected||version!==requestVersion)return;
+   if(result?.success!==true||!Array.isArray(result.notifications)||result.notifications.some(n=>!n||typeof n!=="object"||!n.id))throw Error("Invalid notification list.");
+   records=result.notifications;loaded=true;
+  }catch(e){if(root.isConnected&&version===requestVersion)note(listMessage,e.message||"Unable to load notifications.",true)}
+  finally{if(root.isConnected&&version===requestVersion){loading=false;node("nmRefresh").disabled=busy;rows.setAttribute("aria-busy","false");renderList()}}
+ }
+ function edit(n){
+  if(busy||loading)return;
+  editingId=String(n.id);node("nmTitle").value=text(n.title);node("nmCategory").value=text(n.category)||"general";node("nmBody").value=text(n.body);
+  node("nmEditorTitle").textContent="Edit notification";
+  node("nmDraft").textContent=isPublished(n)?"Save as draft (unpublish)":"Save draft";node("nmPublish").textContent=isPublished(n)?"Update published notice":"Publish notification";note(message);
+  node("nmTitle").focus();
+ }
+ form.addEventListener("submit",async e=>{
+  e.preventDefault();if(DEMO_MODE||busy||!form.reportValidity())return;
+  const title=node("nmTitle").value.trim(),body=node("nmBody").value.trim(),category=node("nmCategory").value.trim()||"general";
+  if(!title||!body){note(message,"Title and notice details are required.",true);return}
+  const published=e.submitter?.value==="published",id=editingId;
+  setBusy(true);note(message,"Saving notification…");
+  try{
+   const result=await request(id?base+"/"+encodeURIComponent(id):base,{method:id?"PUT":"POST",body:JSON.stringify({title,body,category,published})});
+   if(result?.success!==true)throw Error(result?.error||"Could not save notification.");
+   if(!root.isConnected)return;
+   resetEditor(false);note(message,published?"Notification published. It is now visible on the public website.":"Draft saved. It is not visible on the public website.");listPage=1;await loadNotices();
+  }catch(e){note(message,e.message||"Unable to save notification.",true)}
+  finally{if(root.isConnected){setBusy(false);renderList()}}
+ });
+ rows.addEventListener("click",async e=>{
+  const b=e.target.closest("button[data-nm-action]");if(!b||DEMO_MODE||busy||loading)return;
+  const n=records.find(r=>String(r.id)===b.dataset.id);if(!n)return;
+  if(b.dataset.nmAction==="edit"){edit(n);return}
+  if(b.dataset.nmAction!=="toggle")return;
+  const published=!isPublished(n);setBusy(true);note(listMessage,published?"Publishing…":"Unpublishing…");
+  try{
+   const result=await request(base+"/"+encodeURIComponent(n.id),{method:"PATCH",body:JSON.stringify({published})});
+   if(result?.success!==true)throw Error(result?.error||"Unable to update status.");
+   if(!root.isConnected)return;
+   if(editingId===String(n.id))resetEditor();
+   await loadNotices();
+   if(root.isConnected&&listMessage.dataset.error!=="true")note(listMessage,published?"Published on the website.":"Unpublished. The notice remains saved as a draft.");
+  }catch(e){note(listMessage,e.message||"Unable to update status.",true)}
+  finally{if(root.isConnected){setBusy(false);renderList()}}
+ });
+ node("nmSearch").addEventListener("input",()=>{listPage=1;renderList()});
+ node("nmFilter").addEventListener("change",()=>{listPage=1;renderList()});
+ node("nmPrev").onclick=()=>{listPage--;renderList()};
+ node("nmNext").onclick=()=>{listPage++;renderList()};
+ node("nmNew").onclick=()=>{if(!busy){resetEditor();node("nmTitle").focus()}};
+ node("nmRefresh").onclick=()=>{if(!busy&&!loading)loadNotices()};
+ if(DEMO_MODE){fields.disabled=true;node("nmRefresh").disabled=true;node("nmNew").disabled=true;node("nmCount").textContent="Preview mode";rows.setAttribute("aria-busy","false");note(listMessage,"Sign in to your deployed admin workspace to manage live notifications.");return}
+ loadNotices();
+}
+
+function render(){let html=current==="overview"?overview():current==="analytics"?analytics():current==="settings"?settings():current==="notifications"?notificationsView():listing(current);$("content").innerHTML=html;$("breadcrumb").textContent=navItems.find(n=>n[0]===current)[2];$("nav").innerHTML=navItems.map(([k,icon,label])=>'<button class="'+(k===current?"active":"")+'" data-nav="'+k+'" '+(k===current?'aria-current="page"':'')+'><span class="nav-icon" aria-hidden="true">'+icon+'</span>'+label+'</button>').join("");if(current==="notifications")mountNotificationManager();}
 function navigate(k,search=""){if(!navItems.some(n=>n[0]===k))return;current=k;query=search;statusFilter="";page=1;render();window.scrollTo({top:0,behavior:"instant"});$("sidebar").classList.remove("open");$("shade").classList.remove("open");$("searchResults").hidden=true;$("globalSearch").value="";if(!DEMO_MODE&&tables.includes(k))loadList(k).then(()=>{if(current===k)render()})}
 const fieldSchemas={
  students:[["name","Full name","text",true],["email","Email address","email",true],["phone","Phone number","tel",false],["courseId","Course (optional)","courses",false],["date","Registration date","date",true],["status","Status","status",true]],
