@@ -1,40 +1,92 @@
 <!DOCTYPE html>
-<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Student Dashboard | Exam Decode Bangla</title><link rel="stylesheet" href="/assets/styles.css"><style>
-*{box-sizing:border-box}body{background:#f8fbfe;color:#17365d;font-family:Arial,sans-serif}.dashboard{max-width:1100px;margin:32px auto;padding:18px}.dash-header{display:flex;justify-content:space-between;align-items:center}.logout,.course-button{border:0;background:#168bd2;color:#fff;padding:11px 17px;border-radius:7px;text-decoration:none;cursor:pointer;font-weight:600}.logout{background:#17365d}.welcome{background:linear-gradient(120deg,#e5f5ff,#fff);padding:24px;border-radius:12px;margin:22px 0}.dash-grid,.course-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px}.dash-card,.course-item{background:#fff;padding:22px;border:1px solid #e6edf5;border-radius:12px;box-shadow:0 3px 15px #17365d0d}.dash-card h3,.course-item h3{margin-top:0}.dash-card p,.course-item p{color:#667085;line-height:1.5}.dash-card a{color:#168bd2;text-decoration:none;font-weight:600}.course-section{margin-top:34px}.course-section h2{margin-bottom:16px}.course-item img{width:100%;height:145px;object-fit:cover;border-radius:8px;margin-bottom:12px}.fee{font-weight:700;color:#17365d}.notice{padding:14px;background:#f0f7fc;border-radius:8px;color:#475467}.pill{font-size:12px;padding:5px 9px;border-radius:20px;background:#eaf6ff;color:#1677b8;display:inline-block;margin-bottom:10px}.course-button.secondary{background:#e9f4fb;color:#176b9e}.course-button:disabled{opacity:.65;cursor:wait}@media(max-width:600px){.dashboard{margin:10px auto;padding:12px}}
-</style><style id="edb-responsive-safety">
-/* EDB RESPONSIVE SAFETY */
-*,*::before,*::after{box-sizing:border-box}
-html,body{width:100%;max-width:100%;min-width:320px;overflow-x:hidden}
-img,video,iframe{max-width:100%;height:auto}
-button,input,select,textarea{max-width:100%;min-width:0}
-@media(max-width:760px){
-  body{font-size:14px}
-  header,.top,.dash-header{flex-wrap:wrap;gap:10px}
-  main,.container,.admin,.dashboard,.wrap{width:100%;max-width:100%;margin-left:auto;margin-right:auto;padding-left:14px;padding-right:14px}
-  .grid{grid-template-columns:minmax(0,1fr)!important}
-  table{display:block;max-width:100%;overflow-x:auto}
-  .panel,.card,.auth-card{max-width:100%;padding:18px}
-}
-</style>  <link rel="stylesheet" href="/assets/global-chrome.css">
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Student Dashboard | Exam Decode Bangla</title>
+<link rel="stylesheet" href="/assets/styles.css">
+<link rel="stylesheet" href="/assets/global-chrome.css">
 <link rel="stylesheet" href="/assets/upgrade.css">
 <style>
-.course-list .course-item .student-course-image{display:block;width:100%;height:auto;aspect-ratio:16/9;object-fit:contain;object-position:center;background:#f1f5f9;border-radius:8px;margin:0 0 14px}
+/* Student dashboard only. Other pages and the shared sidebar are unchanged. */
+body.student-clean{background:#f4f7fb;color:#18263d}
+body.student-clean [hidden]{display:none!important}
+#studentDashboard{width:100%;max-width:1170px;margin:0 auto;padding:24px clamp(16px,4vw,42px) 48px;min-width:0}
+body.student-clean.edb-dashboard .edb-page-shell>main#studentDashboard{max-width:1170px}
+#studentDashboard h1,#studentDashboard h2,#studentDashboard h3{color:#18263d;letter-spacing:-.025em}
+#studentDashboard .student-header{display:flex;align-items:center;justify-content:space-between;gap:16px;margin:0 0 22px;flex-wrap:wrap}
+#studentDashboard .student-header h1{font-size:clamp(25px,2.6vw,34px);line-height:1.2;margin:0}
+body.edb-dashboard #logoutBtn{display:none}
+#studentDashboard .student-welcome{padding:20px 24px;margin-bottom:28px;background:#e9f0fe;border:1px solid #dce7fb;border-radius:14px}
+#studentDashboard .student-welcome h2{font-size:clamp(19px,2vw,24px);line-height:1.3;margin:0 0 5px;overflow-wrap:anywhere}
+#studentDashboard .student-welcome p{font-size:14px;color:#51647e;margin:0}
+#studentDashboard .section-heading{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin:0 0 16px}
+#studentDashboard .section-heading h2{font-size:20px;line-height:1.3;margin:0}
+#studentDashboard .browse-link{font-size:13px;font-weight:650;color:#2563eb;text-decoration:none;white-space:nowrap}
+#studentDashboard .browse-link:hover{text-decoration:underline}
+#studentDashboard[data-view="my-courses"] .section-heading h2{display:none}
+#studentDashboard[data-view="my-courses"] .section-heading{justify-content:flex-end}
+#studentDashboard .course-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,250px),1fr));gap:16px;align-items:stretch}
+#studentDashboard .course-item{display:flex;flex-direction:column;align-items:flex-start;gap:10px;background:#fff;border:1px solid #e0e7f0;border-radius:13px;padding:16px;min-width:0;overflow:hidden}
+#studentDashboard .course-item h3{font-size:17px;line-height:1.4;margin:0;overflow-wrap:anywhere}
+#studentDashboard .course-item p{font-size:13px;line-height:1.55;color:#64748b;margin:0;overflow-wrap:anywhere}
+#studentDashboard .course-item .student-course-image{display:block;width:100%;height:auto;aspect-ratio:16/9;object-fit:contain;object-position:center;background:#f1f5f9;border-radius:8px;margin:0 0 3px}
+#studentDashboard .course-item .pill{font-size:11px;line-height:1.4;font-weight:650;padding:4px 9px;margin:0;border-radius:20px;background:#e7efff;color:#1d4ed8}
+#studentDashboard .course-item .fee{font-size:14px;font-weight:700;color:#18263d}
+#studentDashboard .course-button,#logoutBtn{display:inline-flex;align-items:center;justify-content:center;border:0;border-radius:8px;background:#2563eb;color:#fff;font-family:inherit;font-size:13px;line-height:1.5;font-weight:650;padding:10px 15px;text-decoration:none;cursor:pointer;max-width:100%;white-space:normal;text-align:center}
+#studentDashboard .course-item .course-button{margin-top:auto}
+#studentDashboard .course-item .course-button:hover{background:#1d4ed8}
+#studentDashboard .course-item .course-button:disabled{opacity:.6;cursor:wait}
+#studentDashboard .course-list>.notice{grid-column:1/-1;padding:20px;border:1px solid #e0e7f0;border-radius:12px;background:#fff;color:#64748b;font-size:14px;margin:0;display:block;overflow-wrap:anywhere}
+#studentDashboard .course-list>.notice a{font-weight:650}
+#studentDashboard .catalogue-intro{font-size:14px;color:#64748b;margin:0 0 18px}
+#studentDashboard .profile-panel{background:#fff;border:1px solid #e0e7f0;border-radius:13px;padding:8px 22px;max-width:620px}
+#studentDashboard .profile-panel dl{margin:0}
+#studentDashboard .profile-panel dl>div{display:grid;gap:5px;padding:16px 0;border-bottom:1px solid #e2e8f0}
+#studentDashboard .profile-panel dl>div:last-child{border:0}
+#studentDashboard .profile-panel dt{font-size:12px;font-weight:650;color:#64748b}
+#studentDashboard .profile-panel dd{font-size:15px;color:#18263d;margin:0;overflow-wrap:anywhere}
+#studentDashboard #profileStatus{font-size:13px;color:#b45309;margin:12px 0}
+#studentDashboard #profileStatus:empty{display:none}
+body.student-clean .edb-side-nav .edb-nav-link{min-height:38px}
+@media(max-width:900px){#studentDashboard .student-header{margin-bottom:18px}#studentDashboard .student-welcome{margin-bottom:22px;padding:16px 18px}}
+@media(max-width:480px){#studentDashboard .course-list{grid-template-columns:minmax(0,1fr)}#studentDashboard .section-heading{gap:8px}#studentDashboard .section-heading h2{font-size:18px}#studentDashboard .student-header h1{font-size:25px}#studentDashboard .profile-panel{padding:6px 16px}}
 </style>
-</head><body><main class="dashboard">
-<header class="dash-header"><h1>Student Dashboard</h1><button class="logout" id="logoutBtn">Logout</button></header>
-<section class="welcome"><h2 id="studentWelcome">Welcome to Exam Decode Bangla</h2><p id="studentEmail">Loading your profile...</p><p>Access your courses, study materials, mock tests and results from one place.</p></section>
-<section class="dash-grid">
-<article class="dash-card"><h3>Current Affairs</h3><p>Read the latest exam-focused updates and browse the archive.</p><a href="/current-affairs.html">Read Current Affairs →</a></article>
-<article class="dash-card"><h3>My Courses</h3><p>View your enrolled courses and course progress.</p><a href="#my-courses">View Courses →</a></article>
-<article class="dash-card"><h3>Video Classes</h3><p>Access recorded and available video classes.</p><a href="#my-courses">Watch Classes →</a></article>
-<article class="dash-card"><h3>Course catalogue</h3><p>Explore the available learning programmes.</p><a href="#available-courses">Browse Courses →</a></article>
-<article class="dash-card"><h3>Mock Tests</h3><p>Attempt mock tests and practise for your exams.</p><a href="/mock-test.html">Start Practice →</a></article>
-<article class="dash-card"><h3>Test practice</h3><p>View your score after completing a mock test.</p><a href="/mock-test.html">Open Tests →</a></article>
-<article class="dash-card"><h3>Payment History</h3><p>View your payment records and enrolment status.</p><a href="/payments.html">View Payments →</a></article>
-<article class="dash-card"><h3>My Profile</h3><p>View your registered account information.</p><a href="#profile">View Profile →</a></article></section>
-<section class="course-section" id="profile"><h2>My profile</h2><p id="profileDetails">Loading…</p></section><section class="course-section" id="my-courses"><h2>My Enrolled Courses</h2><div id="enrolledList" class="course-list"><p class="notice">Loading your courses...</p></div></section>
-<section class="course-section" id="available-courses"><h2>All Available Courses</h2><p>Explore published courses and enrol to start learning.</p><div id="availableList" class="course-list"><p class="notice">Loading available courses...</p></div></section>
-</main><script>
+</head>
+<body class="student-clean">
+<main class="dashboard" id="studentDashboard" data-view="overview">
+ <header class="student-header">
+  <h1 id="viewTitle">Student Dashboard</h1>
+  <button id="logoutBtn" type="button">Sign out</button>
+ </header>
+ <section class="student-welcome" id="dashboardWelcome">
+  <h2 id="studentWelcome">Welcome!</h2>
+  <p>Continue learning from your enrolled courses.</p>
+ </section>
+ <section id="my-courses" aria-label="Enrolled courses">
+  <div class="section-heading">
+   <h2>My Courses</h2>
+   <a class="browse-link" href="#available-courses">Browse courses →</a>
+  </div>
+  <div id="enrolledList" class="course-list" aria-live="polite"><p class="notice">Loading your courses…</p></div>
+ </section>
+ <section id="available-courses" hidden aria-label="Available courses">
+  <p class="catalogue-intro">Explore published courses and enrol to start learning.</p>
+  <div id="availableList" class="course-list" aria-live="polite"><p class="notice">Loading available courses…</p></div>
+ </section>
+ <section id="profile" hidden aria-label="Account information">
+  <div class="profile-panel">
+   <dl>
+    <div><dt>Full name</dt><dd id="profileName">Loading…</dd></div>
+    <div><dt>Email</dt><dd id="profileEmail">Loading…</dd></div>
+    <div><dt>Phone</dt><dd id="profilePhone">Loading…</dd></div>
+   </dl>
+   <p id="profileStatus" role="status"></p>
+  </div>
+ </section>
+</main>
+<script>
+
 const token=sessionStorage.getItem('edb_token');const headers={'Authorization':'Bearer '+token};
 function esc(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 async function api(url,options={}){const r=await fetch(url,{...options,headers:{...headers,...(options.headers||{})}});const d=await r.json();if(!r.ok||d.success===false)throw new Error(d.error||'Request failed');return d;}
@@ -77,11 +129,78 @@ function renderCourseImages(box,courses){
  });
 }
 
-if(!token)location.href='/login.html';else init();
-async function init(){try{const me=await api('/api/me');if(['admin','super_admin'].includes(me.user.role)){location.replace('/admin.html');return}if(me.user.role==='teacher'){location.replace('/teacher.html');return}document.getElementById('profileDetails').textContent=[me.user.name,me.user.email,me.user.phone].filter(Boolean).join(' · ');document.getElementById('studentWelcome').textContent='Welcome, '+me.user.name+'!';document.getElementById('studentEmail').textContent=me.user.email;await Promise.all([loadEnrolled(),loadAvailable()]);}catch(e){document.getElementById('availableList').innerHTML='<p class="notice">'+esc(e.message)+'</p>';}}
-async function loadEnrolled(){const box=document.getElementById('enrolledList');try{const d=await api('/api/student/courses');const courses=Array.isArray(d.courses)?d.courses:[];box.innerHTML=courses.length?courses.map(c=>`<article class="course-item"><span class="pill">Enrolled</span><h3>${esc(c.name)}</h3><p>Access: ${esc(c.access_type||'lifetime')}</p><a class="course-button" href="/course-player.html?course_id=${encodeURIComponent(c.id)}">Open Course →</a></article>`).join(''):'<p class="notice">You have not enrolled in any course yet. Explore available courses below.</p>';renderCourseImages(box,courses);}catch(e){box.innerHTML='<p class="notice">'+esc(e.message)+'</p>';}}
+const dashboard=document.getElementById('studentDashboard');
+const views={
+ overview:{title:'Student Dashboard',welcome:true,enrolled:true,catalogue:false,profile:false},
+ 'my-courses':{title:'My Courses',welcome:false,enrolled:true,catalogue:false,profile:false},
+ 'available-courses':{title:'Browse Courses',welcome:false,enrolled:false,catalogue:true,profile:false},
+ profile:{title:'My Profile',welcome:false,enrolled:false,catalogue:false,profile:true}
+};
+function showView(){
+ const hash=location.hash.slice(1);
+ const key=Object.prototype.hasOwnProperty.call(views,hash)?hash:'overview';
+ const view=views[key];
+ dashboard.dataset.view=key;
+ document.getElementById('viewTitle').textContent=view.title;
+ document.getElementById('dashboardWelcome').hidden=!view.welcome;
+ document.getElementById('my-courses').hidden=!view.enrolled;
+ document.getElementById('available-courses').hidden=!view.catalogue;
+ document.getElementById('profile').hidden=!view.profile;
+ // Keep the existing shared navigation in sync with the selected dashboard view.
+ const nav=document.getElementById('edb-nav');
+ if(nav){
+  nav.querySelectorAll('a.edb-nav-link').forEach(link=>{
+   const url=new URL(link.href,location.origin);
+   if(!['/student','/student.html'].includes(url.pathname))return;
+   const active=key==='overview'?!url.hash:url.hash.slice(1)===key;
+   link.classList.toggle('active',active);
+   if(active)link.setAttribute('aria-current','page');else link.removeAttribute('aria-current');
+  });
+ }
+}
+function closeMobileNav(){
+ const nav=document.getElementById('edb-nav');
+ if(nav)nav.classList.remove('open');
+ const toggle=document.querySelector('.edb-mobile-bar button[aria-controls="edb-nav"]');
+ if(toggle)toggle.setAttribute('aria-expanded','false');
+}
+showView();
+window.addEventListener('hashchange',()=>{
+ showView();
+ closeMobileNav();
+ requestAnimationFrame(()=>window.scrollTo({top:0,behavior:'instant'}));
+});
+document.addEventListener('DOMContentLoaded',()=>{
+ showView();
+ const nav=document.getElementById('edb-nav');
+ if(nav)nav.addEventListener('click',event=>{
+  const link=event.target.closest('a.edb-nav-link');
+  if(link&&['/student','/student.html'].includes(new URL(link.href,location.origin).pathname))closeMobileNav();
+ });
+});
+if(!token)location.replace('/login.html');else init();
+async function init(){
+ try{
+  const me=await api('/api/me');
+  if(['admin','super_admin'].includes(me.user.role)){location.replace('/admin.html');return}
+  if(me.user.role==='teacher'){location.replace('/teacher.html');return}
+  document.getElementById('studentWelcome').textContent=me.user.name?'Welcome, '+me.user.name+'!':'Welcome!';
+  document.getElementById('profileName').textContent=me.user.name||'Not provided';
+  document.getElementById('profileEmail').textContent=me.user.email||'Not provided';
+  document.getElementById('profilePhone').textContent=me.user.phone||'Not provided';
+  await Promise.all([loadEnrolled(),loadAvailable()]);
+ }catch(e){
+  const message='<p class="notice">'+esc(e.message)+'</p>';
+  document.getElementById('enrolledList').innerHTML=message;
+  document.getElementById('availableList').innerHTML=message;
+  document.getElementById('profileStatus').textContent=e.message;
+ }
+}
+async function loadEnrolled(){const box=document.getElementById('enrolledList');try{const d=await api('/api/student/courses');const courses=Array.isArray(d.courses)?d.courses:[];box.innerHTML=courses.length?courses.map(c=>`<article class="course-item"><span class="pill">Enrolled</span><h3>${esc(c.name)}</h3><p>Access: ${esc(c.access_type||'lifetime')}</p><a class="course-button" href="/course-player.html?course_id=${encodeURIComponent(c.id)}">Open Course →</a></article>`).join(''):'<p class="notice">No enrolled courses yet. <a href="#available-courses">Browse available courses →</a></p>';renderCourseImages(box,courses);}catch(e){box.innerHTML='<p class="notice">'+esc(e.message)+'</p>';}}
 async function loadAvailable(){const box=document.getElementById('availableList');try{const d=await api('/api/student/course-catalog');const courses=Array.isArray(d.courses)?d.courses:[];box.innerHTML=courses.length?courses.map(c=>{const enrolled=Number(c.is_enrolled)===1;const pending=c.payment_status==='pending';const rejected=c.payment_status==='rejected';const fee=Number(c.fee||0);let action=enrolled?`<a class="course-button" href="/course-player.html?course_id=${encodeURIComponent(c.id)}">Open Course →</a>`:fee===0?`<button class="course-button" data-enrol="${esc(c.id)}">Enrol Free</button>`:pending?'<span class="pill">Payment Pending</span>':rejected?`<a class="course-button" href="/payment.html?course_id=${encodeURIComponent(c.id)}">Resubmit Payment</a>`:`<a class="course-button" href="/payment.html?course_id=${encodeURIComponent(c.id)}">Buy Now</a>`;return `<article class="course-item"><h3>${esc(c.name)}</h3><p>${esc(c.description||'Course access and learning materials.')}</p><p class="fee">${fee===0?'FREE':'Course Fee: ₹'+fee}</p>${action}</article>`}).join(''):'<p class="notice">No published courses are available right now.</p>';renderCourseImages(box,courses);}catch(e){box.innerHTML='<p class="notice">'+esc(e.message)+'</p>';}}
 async function enrolFree(id,button){button.disabled=true;button.textContent='Please wait...';try{const d=await api('/api/student/courses/'+id+'/enrol',{method:'POST'});alert(d.message||'Enrolment successful');await Promise.all([loadEnrolled(),loadAvailable()]);}catch(e){alert(e.message);button.disabled=false;button.textContent='Enrol Free';}}
 document.getElementById('availableList').addEventListener('click',e=>{const b=e.target.closest('button[data-enrol]');if(b)enrolFree(b.dataset.enrol,b)});document.getElementById('logoutBtn').onclick=async()=>{try{await fetch('/api/logout',{method:'POST',headers})}catch{}sessionStorage.removeItem('edb_token');location.href='/login.html';};
-</script>  <script src="/assets/global-chrome.js"></script>
-</body></html>
+</script>
+<script src="/assets/global-chrome.js"></script>
+</body>
+</html>
