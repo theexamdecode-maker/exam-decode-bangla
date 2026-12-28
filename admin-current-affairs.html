@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Manage Current Affairs | Exam Decode Bangla</title>
+<link rel="stylesheet" href="/assets/styles.css"><link rel="stylesheet" href="/assets/global-chrome.css"><link rel="stylesheet" href="/assets/upgrade.css"><link rel="stylesheet" href="/assets/current-affairs.css"></head>
+<body data-ca-page="admin">
+<main class="ca-main">
+<header class="ca-admin-head"><div><h1>Current Affairs Management</h1><p>Write, publish and manage your Google Drive articles.</p></div><a href="/current-affairs.html" target="_blank" rel="noopener" class="ca-btn">View student page ↗</a></header>
+<div class="ca-admin-layout">
+<section class="ca-editor" id="caEditor"><div class="ca-admin-head"><h2 id="caEditorTitle">Add Current Affairs</h2><button class="ca-btn" type="button" id="caNew">+ New article</button></div>
+<form class="ca-form" id="caForm">
+<div class="ca-field"><label for="aTitle">Title</label><input id="aTitle" maxlength="220" placeholder="Enter the headline in Bangla or English" required></div>
+<div class="ca-row"><div class="ca-field"><label for="aDate">Article date</label><input id="aDate" type="date" min="2000-01-01" max="2100-12-31" required></div><div class="ca-field"><label for="aCategory">Category</label><select id="aCategory" required></select></div></div>
+<div class="ca-field"><label for="aBody">Current Affairs text</label><textarea id="aBody" maxlength="24000" placeholder="বাংলা বা ইংরেজিতে বিস্তারিত লিখুন…&#10;&#10;Important points:&#10;• …" required></textarea><p class="ca-tip">Paragraphs, line breaks and exam points remain as written.</p></div>
+<div class="ca-field"><label for="aSource">Source link (optional)</label><input id="aSource" type="url" maxlength="1000" placeholder="https://..."></div>
+<div class="ca-field"><label for="aImage">Image (optional)</label><input id="aImage" type="file" accept="image/jpeg,image/png,image/webp"><p class="ca-tip">JPG, PNG or WebP • max 3 MB • no PDFs.</p><img id="caPreview" class="ca-preview" alt="Image preview" hidden><button class="ca-btn danger" type="button" id="caRemoveImage" hidden>Remove image</button></div>
+<div class="ca-field"><label for="aAlt">Image description (optional)</label><input id="aAlt" maxlength="220" placeholder="Describe the image"></div>
+<div class="ca-field"><label for="aStatus">Visibility</label><select id="aStatus"><option value="draft">Draft — only admin</option><option value="published">Published — visible to students</option><option value="archived">Archived — hidden from students</option></select></div>
+<div class="ca-status" id="caAdminStatus" role="status" aria-live="polite"></div>
+<div class="ca-actions"><button id="caSave" type="submit" class="ca-btn primary">Save article</button></div>
+</form></section>
+<section class="ca-admin-list"><h2>Saved articles <span id="caAdminCount" style="font-size:12px;color:#627089;font-weight:600"></span></h2>
+<form id="caAdminFilters" class="ca-admin-toolbar">
+<div class="ca-field"><label for="filterSearch">Search</label><input id="filterSearch" type="search" maxlength="120" placeholder="Title or summary"></div>
+<div class="ca-field"><label for="filterMonth">Month</label><select id="filterMonth"><option value="">All months</option></select></div>
+<div class="ca-field"><label for="filterCategory">Category</label><select id="filterCategory"></select></div>
+<div class="ca-field"><label for="filterStatus">Status</label><select id="filterStatus"><option value="">All statuses</option><option value="draft">Draft</option><option value="published">Published</option><option value="archived">Archived</option></select></div>
+<div class="ca-actions" style="align-self:end"><button type="submit" class="ca-btn">Search</button></div>
+</form>
+<div id="caListStatus" role="status" aria-live="polite" class="ca-status">Loading articles…</div>
+<div id="caAdminRows" class="ca-table-list"></div>
+<div class="ca-pager"><button type="button" class="ca-btn" id="adminPrev" disabled>← Previous</button><span id="adminPageLabel"></span><button type="button" class="ca-btn" id="adminNext" disabled>Next →</button></div>
+</section></div>
+</main>
+<script src="/assets/global-chrome.js"></script><script src="/assets/current-affairs.js"></script>
+</body></html>
