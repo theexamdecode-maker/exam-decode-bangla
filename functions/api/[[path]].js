@@ -2309,6 +2309,51 @@ async function handleWorkspaceAPI(request,env,resource,id=null) {
 // =====================================================
 // MAIN REQUEST HANDLER
 // =====================================================
+// =====================================================
+// CURRENT AFFAIRS - GOOGLE DRIVE ONLY. D1 is used only for existing admin authentication.
+// =====================================================
+async function handleCurrentAffairs(request, env, parts, url) {
+  const admin=!!parts[1],id=parts[2]||"",image=!!parts[3],method=request.method;
+  if(admin){
+    if(!env.DB)return json({success:false,error:"Database binding for admin authentication is missing."},500);
+    const auth=await requireStudentAdmin(request,env);if(auth.error)return auth.error;
+  }else if(method!=="GET")return json({success:false,error:"Method not allowed."},405);
+  const remote=env.GOOGLE_CA_API_URL,secret=env.GOOGLE_CA_API_SECRET;
+  if(!remote||!secret||secret.length<32)return json({success:false,error:"Current Affairs Google Drive service is not configured."},503);
+  let action,data;
+  if(method==="GET"){
+    action=image?"image":id?"get":"list";
+    data=id?{id}:{month:url.searchParams.get("month")||"",category:url.searchParams.get("category")||"",q:url.searchParams.get("q")||"",status:admin?url.searchParams.get("status")||"":"",page:url.searchParams.get("page")||1,limit:20};
+  }else if(admin&&!image&&((method==="POST"&&!id)||(method==="PUT"&&id)||(method==="DELETE"&&id))){
+    const length=Number(request.headers.get("content-length")||0);
+    if(length>4500000)return json({success:false,error:"Image or request is too large (maximum image size 3 MB)."},413);
+    let raw;try{raw=await request.text();}catch{return json({success:false,error:"Invalid request."},400);}
+    if(new TextEncoder().encode(raw).length>4500000)return json({success:false,error:"Request is too large."},413);
+    let body;try{body=JSON.parse(raw);}catch{return json({success:false,error:"Invalid JSON."},400);}
+    if(!body||typeof body!=="object"||Array.isArray(body))return json({success:false,error:"Invalid article."},400);
+    data={title:body.title,date:body.date,category:body.category,body:body.body,sourceUrl:body.sourceUrl,imageAlt:body.imageAlt,status:body.status,revision:body.revision,removeImage:body.removeImage===true,image:body.image,id};
+    action=method==="DELETE"?"archive":"save";
+  }else return json({success:false,error:"Method not allowed."},405);
+  try{
+    const endpoint=new URL(remote);
+    if(endpoint.protocol!=="https:"||endpoint.hostname!=="script.google.com"||!/^\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(endpoint.pathname))return json({success:false,error:"Invalid Current Affairs Apps Script deployment URL."},503);
+    const upstream=await fetch(endpoint.href,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({secret,action,data,admin}),redirect:"follow"});
+    const result=await upstream.json().catch(()=>null);
+    if(!upstream.ok||!result||result.success!==true){
+      const code=[400,401,403,404,405,409,413,429,503].includes(result?.status)?result.status:502;
+      return json({success:false,error:typeof result?.error==="string"?result.error:"Google Drive service unavailable."},code);
+    }
+    if(image){
+      const mime=result.data?.mime,b64=result.data?.base64;
+      if(!["image/jpeg","image/png","image/webp"].includes(mime)||typeof b64!=="string"||b64.length>4194310)return json({success:false,error:"Invalid image."},502);
+      const decoded=atob(b64),bytes=Uint8Array.from(decoded,c=>c.charCodeAt(0));
+      if(bytes.length>3*1024*1024)return json({success:false,error:"Image too large."},502);
+      return new Response(bytes,{headers:{"Content-Type":mime,"Cache-Control":"no-store","X-Content-Type-Options":"nosniff"}});
+    }
+    return json({success:true,...result.data});
+  }catch(error){console.error("Current Affairs Drive connection failed:",error.message);return json({success:false,error:"Could not connect to Google Drive Current Affairs service."},502);}
+}
+
 export async function onRequest({ request, env }) {
   const url = new URL(request.url);
   const path = url.pathname.replace(/^\/api/, "");
@@ -2326,6 +2371,8 @@ export async function onRequest({ request, env }) {
   }
 
   try {
+    const caPath=path.match(/^\/(admin\/)?current-affairs(?:\/([a-f0-9-]{36})(\/image)?)?\/?$/);
+    if(caPath)return await handleCurrentAffairs(request,env,caPath,url);
     if (!env.DB) {
       return json({
         error: "Database binding DB is missing."
