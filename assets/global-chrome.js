@@ -27,8 +27,39 @@
   if(token){fetch('/api/me',{headers:{Authorization:'Bearer '+token}}).then(r=>r.ok?r.json():null).then(d=>{if(!d?.user)return;const a=document.querySelector('.header-actions a[href="/login.html"]');if(a){a.href=['admin','super_admin'].includes(d.user.role)?'/admin.html':d.user.role==='teacher'?'/teacher.html':'/student.html';a.textContent='Dashboard'}}).catch(()=>{})}
   // Only display actual published announcements from the configured API.
   Promise.all([fetch('/api/public/notifications').then(r=>r.ok?r.json():{}).catch(()=>({})),fetch('/api/public/site-settings').then(r=>r.ok?r.json():{}).catch(()=>({}))]).then(([n,s])=>{
-    const entries=[];if(s.settings?.home_announcement_enabled==='true'&&s.settings.home_announcement)entries.push(s.settings.home_announcement);if(n.notifications?.[0]?.title)entries.push(n.notifications[0].title);
-    if(!entries.length)return;const ticker=document.createElement('a');ticker.href='/notifications.html';ticker.className='edb-live-ticker';const label=document.createElement('b');label.textContent='Announcement';const detail=document.createElement('span');detail.textContent=entries.join(' · ');ticker.append(label,detail);document.querySelector('.site-header')?.after(ticker);
+    const entries=[];
+    const home=s.settings?.home_announcement;
+    if(s.settings?.home_announcement_enabled==='true'&&typeof home==='string'&&home.trim())entries.push(home.trim());
+    const latest=n.notifications?.[0]?.title;
+    if(typeof latest==='string'&&latest.trim()&&!entries.includes(latest.trim()))entries.push(latest.trim());
+    const header=document.querySelector('.site-header');
+    if(!entries.length||!header||document.querySelector('.edb-live-ticker'))return;
+    // Two identical text groups give a seamless loop. Text is inserted safely without HTML.
+    const message=entries.join('  •  ');
+    const ticker=document.createElement('div');ticker.className='edb-live-ticker';ticker.setAttribute('role','region');ticker.setAttribute('aria-label','Latest announcements');
+    const label=document.createElement('b');label.className='edb-ticker-label';label.textContent='Announcement';
+    const viewport=document.createElement('a');viewport.href='/notifications.html';viewport.className='edb-ticker-viewport';viewport.setAttribute('aria-label',message+' — View notifications');viewport.title=message;
+    const track=document.createElement('span');track.className='edb-ticker-track';track.setAttribute('aria-hidden','true');
+    const group=document.createElement('span');group.className='edb-ticker-group';
+    const text=document.createElement('span');text.className='edb-ticker-text';text.textContent=message;group.append(text);
+    const copy=group.cloneNode(true);copy.classList.add('edb-ticker-copy');track.append(group,copy);viewport.append(track);
+    const toggle=document.createElement('button');toggle.type='button';toggle.className='edb-ticker-toggle';toggle.textContent='Pause';toggle.setAttribute('aria-label','Pause announcement animation');toggle.setAttribute('aria-pressed','false');
+    toggle.addEventListener('click',()=>{const paused=ticker.dataset.paused==='true';ticker.dataset.paused=String(!paused);toggle.textContent=paused?'Pause':'Resume';toggle.setAttribute('aria-label',paused?'Pause announcement animation':'Resume announcement animation');toggle.setAttribute('aria-pressed',String(!paused));});
+    ticker.append(label,viewport,toggle);header.after(ticker);
+    // Set each group to at least the visible width, preserving a readable speed on all screen sizes.
+    let frame=0;
+    const resize=()=>{cancelAnimationFrame(frame);frame=requestAnimationFrame(()=>{
+      const visible=viewport.clientWidth;if(!visible)return;
+      const width=Math.ceil(Math.max(visible,text.getBoundingClientRect().width+80));
+      const duration=Math.max(8,width/48);
+      ticker.style.setProperty('--edb-ticker-width',width+'px');
+      ticker.style.setProperty('--edb-ticker-duration',duration.toFixed(2)+'s');
+      ticker.dataset.ready='true';
+    });};
+    resize();
+    if(typeof ResizeObserver==='function'){const observer=new ResizeObserver(resize);observer.observe(viewport);observer.observe(text);}
+    else window.addEventListener('resize',resize,{passive:true});
+    if(document.fonts?.ready)document.fonts.ready.then(resize).catch(()=>{});
   });
  }
 })();
