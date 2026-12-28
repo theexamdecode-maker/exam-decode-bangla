@@ -17,6 +17,9 @@ button,input,select,textarea{max-width:100%;min-width:0}
 }
 </style>  <link rel="stylesheet" href="/assets/global-chrome.css">
 <link rel="stylesheet" href="/assets/upgrade.css">
+<style>
+.course-list .course-item .student-course-image{display:block;width:100%;height:auto;aspect-ratio:16/9;object-fit:contain;object-position:center;background:#f1f5f9;border-radius:8px;margin:0 0 14px}
+</style>
 </head><body><main class="dashboard">
 <header class="dash-header"><h1>Student Dashboard</h1><button class="logout" id="logoutBtn">Logout</button></header>
 <section class="welcome"><h2 id="studentWelcome">Welcome to Exam Decode Bangla</h2><p id="studentEmail">Loading your profile...</p><p>Access your courses, study materials, mock tests and results from one place.</p></section>
@@ -35,10 +38,49 @@ button,input,select,textarea{max-width:100%;min-width:0}
 const token=sessionStorage.getItem('edb_token');const headers={'Authorization':'Bearer '+token};
 function esc(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 async function api(url,options={}){const r=await fetch(url,{...options,headers:{...headers,...(options.headers||{})}});const d=await r.json();if(!r.ok||d.success===false)throw new Error(d.error||'Request failed');return d;}
+ // Convert public Google Drive sharing links to an embeddable image URL.
+ function courseImageUrl(value){
+  if(typeof value!=='string'||!value.trim())return '';
+  try {
+   const url=new URL(value.trim(),location.origin);
+   if(!['https:','http:'].includes(url.protocol)||url.username||url.password)return '';
+   if(url.hostname==='drive.google.com'||url.hostname==='www.drive.google.com'){
+    const match=url.pathname.match(/\/file\/d\/([A-Za-z0-9_-]+)(?:\/|$)/);
+    const id=match?.[1]||url.searchParams.get('id');
+    if(!id||!/^[A-Za-z0-9_-]+$/.test(id))return '';
+    const image=new URL('https://drive.google.com/thumbnail');
+    image.searchParams.set('id',id);
+    image.searchParams.set('sz','w1600');
+    const resourceKey=url.searchParams.get('resourcekey');
+    if(resourceKey)image.searchParams.set('resourcekey',resourceKey);
+    return image.href;
+   }
+   return url.href;
+  } catch {return '';}
+ }
+
+// Render the same saved thumbnail on both enrolled and available course cards.
+function renderCourseImages(box,courses){
+ const cards=box.querySelectorAll('.course-item');
+ courses.forEach((course,index)=>{
+  const card=cards[index],src=courseImageUrl(course.thumbnail_url);
+  if(!card||!src)return;
+  const image=document.createElement('img');
+  image.className='student-course-image';
+  image.alt=(course.name||'Course')+' — course artwork';
+  image.decoding='async';
+  image.referrerPolicy='no-referrer';
+  if(index>2)image.loading='lazy';
+  image.addEventListener('error',()=>image.remove(),{once:true});
+  card.prepend(image);
+  image.src=src;
+ });
+}
+
 if(!token)location.href='/login.html';else init();
 async function init(){try{const me=await api('/api/me');if(['admin','super_admin'].includes(me.user.role)){location.replace('/admin.html');return}if(me.user.role==='teacher'){location.replace('/teacher.html');return}document.getElementById('profileDetails').textContent=[me.user.name,me.user.email,me.user.phone].filter(Boolean).join(' · ');document.getElementById('studentWelcome').textContent='Welcome, '+me.user.name+'!';document.getElementById('studentEmail').textContent=me.user.email;await Promise.all([loadEnrolled(),loadAvailable()]);}catch(e){document.getElementById('availableList').innerHTML='<p class="notice">'+esc(e.message)+'</p>';}}
-async function loadEnrolled(){const box=document.getElementById('enrolledList');try{const d=await api('/api/student/courses');box.innerHTML=(d.courses||[]).length?(d.courses||[]).map(c=>`<article class="course-item"><span class="pill">Enrolled</span><h3>${esc(c.name)}</h3><p>Access: ${esc(c.access_type||'lifetime')}</p><a class="course-button" href="/course-player.html?course_id=${encodeURIComponent(c.id)}">Open Course →</a></article>`).join(''):'<p class="notice">You have not enrolled in any course yet. Explore available courses below.</p>';}catch(e){box.innerHTML='<p class="notice">'+esc(e.message)+'</p>';}}
-async function loadAvailable(){const box=document.getElementById('availableList');try{const d=await api('/api/student/course-catalog');const courses=d.courses||[];box.innerHTML=courses.length?courses.map(c=>{const enrolled=Number(c.is_enrolled)===1;const pending=c.payment_status==='pending';const rejected=c.payment_status==='rejected';const fee=Number(c.fee||0);let action=enrolled?`<a class="course-button" href="/course-player.html?course_id=${encodeURIComponent(c.id)}">Open Course →</a>`:fee===0?`<button class="course-button" data-enrol="${esc(c.id)}">Enrol Free</button>`:pending?'<span class="pill">Payment Pending</span>':rejected?`<a class="course-button" href="/payment.html?course_id=${encodeURIComponent(c.id)}">Resubmit Payment</a>`:`<a class="course-button" href="/payment.html?course_id=${encodeURIComponent(c.id)}">Buy Now</a>`;return `<article class="course-item">${c.thumbnail_url?`<img src="${esc(c.thumbnail_url)}" alt="${esc(c.name)}">`:''}<h3>${esc(c.name)}</h3><p>${esc(c.description||'Course access and learning materials.')}</p><p class="fee">${fee===0?'FREE':'Course Fee: ₹'+fee}</p>${action}</article>`}).join(''):'<p class="notice">No published courses are available right now.</p>';}catch(e){box.innerHTML='<p class="notice">'+esc(e.message)+'</p>';}}
+async function loadEnrolled(){const box=document.getElementById('enrolledList');try{const d=await api('/api/student/courses');const courses=Array.isArray(d.courses)?d.courses:[];box.innerHTML=courses.length?courses.map(c=>`<article class="course-item"><span class="pill">Enrolled</span><h3>${esc(c.name)}</h3><p>Access: ${esc(c.access_type||'lifetime')}</p><a class="course-button" href="/course-player.html?course_id=${encodeURIComponent(c.id)}">Open Course →</a></article>`).join(''):'<p class="notice">You have not enrolled in any course yet. Explore available courses below.</p>';renderCourseImages(box,courses);}catch(e){box.innerHTML='<p class="notice">'+esc(e.message)+'</p>';}}
+async function loadAvailable(){const box=document.getElementById('availableList');try{const d=await api('/api/student/course-catalog');const courses=Array.isArray(d.courses)?d.courses:[];box.innerHTML=courses.length?courses.map(c=>{const enrolled=Number(c.is_enrolled)===1;const pending=c.payment_status==='pending';const rejected=c.payment_status==='rejected';const fee=Number(c.fee||0);let action=enrolled?`<a class="course-button" href="/course-player.html?course_id=${encodeURIComponent(c.id)}">Open Course →</a>`:fee===0?`<button class="course-button" data-enrol="${esc(c.id)}">Enrol Free</button>`:pending?'<span class="pill">Payment Pending</span>':rejected?`<a class="course-button" href="/payment.html?course_id=${encodeURIComponent(c.id)}">Resubmit Payment</a>`:`<a class="course-button" href="/payment.html?course_id=${encodeURIComponent(c.id)}">Buy Now</a>`;return `<article class="course-item"><h3>${esc(c.name)}</h3><p>${esc(c.description||'Course access and learning materials.')}</p><p class="fee">${fee===0?'FREE':'Course Fee: ₹'+fee}</p>${action}</article>`}).join(''):'<p class="notice">No published courses are available right now.</p>';renderCourseImages(box,courses);}catch(e){box.innerHTML='<p class="notice">'+esc(e.message)+'</p>';}}
 async function enrolFree(id,button){button.disabled=true;button.textContent='Please wait...';try{const d=await api('/api/student/courses/'+id+'/enrol',{method:'POST'});alert(d.message||'Enrolment successful');await Promise.all([loadEnrolled(),loadAvailable()]);}catch(e){alert(e.message);button.disabled=false;button.textContent='Enrol Free';}}
 document.getElementById('availableList').addEventListener('click',e=>{const b=e.target.closest('button[data-enrol]');if(b)enrolFree(b.dataset.enrol,b)});document.getElementById('logoutBtn').onclick=async()=>{try{await fetch('/api/logout',{method:'POST',headers})}catch{}sessionStorage.removeItem('edb_token');location.href='/login.html';};
 </script>  <script src="/assets/global-chrome.js"></script>

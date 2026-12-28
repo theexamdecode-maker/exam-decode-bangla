@@ -1,5 +1,14 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="Explore learning programmes for WBPSC and other competitive examinations."><title>Our Courses | Exam Decode Bangla</title><link rel="stylesheet" href="/assets/styles.css">  <link rel="stylesheet" href="/assets/global-chrome.css">
 <link rel="stylesheet" href="/assets/upgrade.css">
+<style>
+/* Use the saved course artwork without cropping text or distorting its ratio. */
+#courseGrid .course-cover{position:relative;display:grid;place-items:center;overflow:hidden;width:100%;height:auto;aspect-ratio:16/9;border-radius:0;font-size:clamp(16px,2.2vw,26px);letter-spacing:.035em;line-height:1.25;text-align:center}
+#courseGrid .course-cover-fallback{max-width:100%;padding:18px;overflow-wrap:anywhere}
+#courseGrid .course-cover-image{position:absolute;inset:0;width:100%;height:100%;max-width:none;object-fit:contain;object-position:center;visibility:hidden}
+#courseGrid .course-cover.has-image{background:#f1f5f9}
+#courseGrid .course-cover.has-image .course-cover-image{visibility:visible}
+#courseGrid .course-cover.has-image .course-cover-fallback{visibility:hidden}
+</style>
 </head><body><header class="site-header">
 <a class="brand" href="/index.html" aria-label="Exam Decode Bangla home"><img src="/assets/exam-decode-logo.png" alt="Exam Decode Bangla logo"></a>
 <button class="menu-toggle" id="menuToggle" aria-label="Toggle navigation" aria-expanded="false">☰</button>
@@ -15,6 +24,26 @@
 <div class="page-card-grid" id="courseGrid"><p class="muted">Loading courses…</p></div><div id="courseStatus" class="muted" role="status" aria-live="polite"></div><div class="page-cta"><h3>Need help choosing a course?</h3><p>Contact us for course details and admission assistance.</p><a class="button" href="/contact.html">Contact Us</a></div></section></main><script>
 (async function(){
  const grid=document.getElementById('courseGrid'), status=document.getElementById('courseStatus');
+ // Convert public Google Drive sharing links to an embeddable image URL.
+ function courseImageUrl(value){
+  if(typeof value!=='string'||!value.trim())return '';
+  try {
+   const url=new URL(value.trim(),location.origin);
+   if(!['https:','http:'].includes(url.protocol)||url.username||url.password)return '';
+   if(url.hostname==='drive.google.com'||url.hostname==='www.drive.google.com'){
+    const match=url.pathname.match(/\/file\/d\/([A-Za-z0-9_-]+)(?:\/|$)/);
+    const id=match?.[1]||url.searchParams.get('id');
+    if(!id||!/^[A-Za-z0-9_-]+$/.test(id))return '';
+    const image=new URL('https://drive.google.com/thumbnail');
+    image.searchParams.set('id',id);
+    image.searchParams.set('sz','w1600');
+    const resourceKey=url.searchParams.get('resourcekey');
+    if(resourceKey)image.searchParams.set('resourcekey',resourceKey);
+    return image.href;
+   }
+   return url.href;
+  } catch {return '';}
+ }
  try {
   const response=await fetch('/api/public/courses'); const data=await response.json();
   if(!response.ok || !data.success) throw new Error(data.error || 'Unable to load courses.');
@@ -23,7 +52,18 @@
   courses.forEach((course,i)=>{
    const published=String(course.status||'').toLowerCase()==='published';
    const card=document.createElement('article'); card.className='page-card';
-   const cover=document.createElement('div'); cover.className='course-cover '+['cover-one','cover-two','cover-three'][i%3]; cover.textContent=(course.name||'COURSE').slice(0,28);
+   const cover=document.createElement('div'); cover.className='course-cover '+['cover-one','cover-two','cover-three'][i%3];
+   const fallback=document.createElement('span'); fallback.className='course-cover-fallback'; fallback.textContent=course.name||'COURSE'; cover.append(fallback);
+   const imageUrl=courseImageUrl(course.thumbnail_url);
+   if(imageUrl){
+    const image=document.createElement('img');
+    image.className='course-cover-image'; image.alt=(course.name||'Course')+' — course artwork';
+    image.decoding='async'; image.referrerPolicy='no-referrer';
+    if(i>2)image.loading='lazy';
+    image.addEventListener('load',()=>{cover.classList.add('has-image');fallback.setAttribute('aria-hidden','true');},{once:true});
+    image.addEventListener('error',()=>{cover.classList.remove('has-image');fallback.removeAttribute('aria-hidden');image.remove();},{once:true});
+    cover.append(image); image.src=imageUrl;
+   }
    const body=document.createElement('div'); body.className='card-body';
    const tag=document.createElement('span'); tag.className='tag'; tag.textContent=published?'EXAM PREPARATION':'COMING SOON';
    const title=document.createElement('h3'); title.textContent=course.name||'Untitled Course';
