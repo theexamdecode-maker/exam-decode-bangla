@@ -51,6 +51,25 @@ body.edb-dashboard #logoutBtn{display:none}
 body.student-clean .edb-side-nav .edb-nav-link{min-height:38px}
 @media(max-width:900px){#studentDashboard .student-header{margin-bottom:18px}#studentDashboard .student-welcome{margin-bottom:22px;padding:16px 18px}}
 @media(max-width:480px){#studentDashboard .course-list{grid-template-columns:minmax(0,1fr)}#studentDashboard .section-heading{gap:8px}#studentDashboard .section-heading h2{font-size:18px}#studentDashboard .student-header h1{font-size:25px}#studentDashboard .profile-panel{padding:6px 16px}}
+/* Compact learning progress, with real values from the student's API. */
+#studentDashboard .learning-progress{margin-bottom:28px}
+#studentDashboard .learning-progress h2{font-size:20px;margin:0 0 13px}
+#studentDashboard .progress-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+#studentDashboard .progress-metric{background:#fff;border:1px solid #e0e7f0;border-radius:12px;padding:14px 15px;min-width:0}
+#studentDashboard .progress-metric span{display:block;font-size:12px;color:#64748b;line-height:1.35}
+#studentDashboard .progress-metric strong{display:block;color:#18263d;letter-spacing:-.035em;font-size:clamp(20px,2.3vw,28px);line-height:1.3;margin:4px 0 2px;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+#studentDashboard .progress-metric small{font-size:11px;color:#64748b;display:block}
+#studentDashboard .progress-metric progress,#studentDashboard .course-progress progress{display:block;width:100%;height:7px;border:0;border-radius:20px;overflow:hidden;accent-color:#2563eb;background:#e6edf7}
+#studentDashboard progress::-webkit-progress-bar{background:#e6edf7;border-radius:20px}
+#studentDashboard progress::-webkit-progress-value{background:#2563eb;border-radius:20px}
+#studentDashboard progress::-moz-progress-bar{background:#2563eb;border-radius:20px}
+#studentDashboard .progress-note,#studentDashboard #latestMockResult,#studentDashboard #progressStatus{font-size:12px;line-height:1.5;margin:9px 0 0;color:#64748b;overflow-wrap:anywhere}
+#studentDashboard #progressStatus{color:#b45309}
+#studentDashboard .course-progress{width:100%;font-size:12px;color:#64748b;margin:2px 0 4px}
+#studentDashboard .course-progress-label{display:flex;justify-content:space-between;align-items:center;gap:5px;flex-wrap:wrap;margin-bottom:6px}
+#studentDashboard .course-progress-label strong{color:#2563eb;font-size:12px;font-weight:700}
+@media(max-width:1050px){#studentDashboard .progress-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:360px){#studentDashboard .progress-metrics{gap:8px}#studentDashboard .progress-metric{padding:10px}}
 </style>
 </head>
 <body class="student-clean">
@@ -62,6 +81,18 @@ body.student-clean .edb-side-nav .edb-nav-link{min-height:38px}
  <section class="student-welcome" id="dashboardWelcome">
   <h2 id="studentWelcome">Welcome!</h2>
   <p>Continue learning from your enrolled courses.</p>
+ </section>
+ <section class="learning-progress" id="learningProgress" aria-labelledby="learningProgressTitle">
+  <h2 id="learningProgressTitle">Learning Progress</h2>
+  <div class="progress-metrics">
+   <div class="progress-metric"><span>Enrolled courses</span><strong id="progressCourses">—</strong></div>
+   <div class="progress-metric"><span>Lessons completed</span><strong id="progressLessons">—</strong><progress id="overallProgressBar" max="100" value="0" aria-label="Overall lesson completion" hidden></progress><small id="progressPercent"></small></div>
+   <div class="progress-metric"><span>Mock tests submitted</span><strong id="progressTests">—</strong></div>
+   <div class="progress-metric"><span>Average mock score</span><strong id="progressAverage">—</strong></div>
+  </div>
+  <p id="latestMockResult" hidden></p>
+  <p class="progress-note">Lesson progress is based on lessons you mark complete.</p>
+  <p id="progressStatus" role="status">Loading progress…</p>
  </section>
  <section id="my-courses" aria-label="Enrolled courses">
   <div class="section-heading">
@@ -129,6 +160,54 @@ function renderCourseImages(box,courses){
  });
 }
 
+let progressData=null;
+let progressLoadFailed=false;
+function countNumber(value){return Math.max(0,Math.floor(Number(value)||0));}
+function completion(total,done){
+ total=countNumber(total);done=Math.min(total,countNumber(done));
+ return {total,done,percent:total?Math.round(done*100/total):0};
+}
+function displayScore(n){return Number(n).toLocaleString('en-IN',{maximumFractionDigits:1});}
+function renderCourseProgress(){
+ const rows=new Map((progressData?.courses||[]).map(c=>[String(c.course_id),c]));
+ document.querySelectorAll('[data-course-progress]').forEach(box=>{
+  const row=rows.get(box.dataset.courseProgress);
+  if(!row){box.textContent=progressLoadFailed?'Progress unavailable':progressData?'Progress not available':'Loading progress…';return;}
+  const {total,done,percent}=completion(row.total_lessons,row.completed_lessons);
+  if(!total){box.textContent='No published lessons yet';return;}
+  box.innerHTML=`<div class="course-progress-label"><span>${done} of ${total} lessons complete</span><strong>${percent}%</strong></div><progress max="100" value="${percent}" aria-label="Course lesson completion"></progress>`;
+ });
+}
+async function loadProgress(){
+ const status=document.getElementById('progressStatus');
+ try{
+  const data=await api('/api/student/progress');
+  if(!data.summary||!Array.isArray(data.courses))throw new Error('Invalid progress response');
+  progressData=data;progressLoadFailed=false;
+  const stats=data.summary;
+  const {total,done,percent}=completion(stats.total_lessons,stats.completed_lessons);
+  document.getElementById('progressCourses').textContent=countNumber(stats.courses_enrolled);
+  document.getElementById('progressLessons').textContent=total?done+' / '+total:'—';
+  const bar=document.getElementById('overallProgressBar');bar.hidden=!total;bar.value=percent;
+  document.getElementById('progressPercent').textContent=total?percent+'% complete':'No published lessons yet';
+  document.getElementById('progressTests').textContent=countNumber(stats.tests_completed);
+  const avg=stats.average_score_percent;
+  document.getElementById('progressAverage').textContent=avg!==null&&avg!==undefined&&Number.isFinite(Number(avg))?displayScore(avg)+'%':'—';
+  const latest=document.getElementById('latestMockResult'),result=data.latest_result;
+  latest.hidden=!result;
+  if(result)latest.textContent='Latest mock test: '+(result.title||'Mock test')+' · '+displayScore(result.marks_obtained)+' / '+displayScore(result.total_marks);
+  status.textContent='';
+ }catch(e){
+  progressLoadFailed=true;progressData=null;
+  for(const id of ['progressCourses','progressLessons','progressTests','progressAverage'])document.getElementById(id).textContent='—';
+  document.getElementById('overallProgressBar').hidden=true;
+  document.getElementById('progressPercent').textContent='';
+  document.getElementById('latestMockResult').hidden=true;
+  status.textContent='Learning progress is unavailable. Please reload to try again.';
+ }
+ renderCourseProgress();
+}
+
 const dashboard=document.getElementById('studentDashboard');
 const views={
  overview:{title:'Student Dashboard',welcome:true,enrolled:true,catalogue:false,profile:false},
@@ -143,6 +222,7 @@ function showView(){
  dashboard.dataset.view=key;
  document.getElementById('viewTitle').textContent=view.title;
  document.getElementById('dashboardWelcome').hidden=!view.welcome;
+ document.getElementById('learningProgress').hidden=key!=='overview';
  document.getElementById('my-courses').hidden=!view.enrolled;
  document.getElementById('available-courses').hidden=!view.catalogue;
  document.getElementById('profile').hidden=!view.profile;
@@ -188,17 +268,18 @@ async function init(){
   document.getElementById('profileName').textContent=me.user.name||'Not provided';
   document.getElementById('profileEmail').textContent=me.user.email||'Not provided';
   document.getElementById('profilePhone').textContent=me.user.phone||'Not provided';
-  await Promise.all([loadEnrolled(),loadAvailable()]);
+  await Promise.all([loadEnrolled(),loadAvailable(),loadProgress()]);
  }catch(e){
   const message='<p class="notice">'+esc(e.message)+'</p>';
   document.getElementById('enrolledList').innerHTML=message;
   document.getElementById('availableList').innerHTML=message;
   document.getElementById('profileStatus').textContent=e.message;
+  document.getElementById('progressStatus').textContent='Learning progress is unavailable.';
  }
 }
-async function loadEnrolled(){const box=document.getElementById('enrolledList');try{const d=await api('/api/student/courses');const courses=Array.isArray(d.courses)?d.courses:[];box.innerHTML=courses.length?courses.map(c=>`<article class="course-item"><span class="pill">Enrolled</span><h3>${esc(c.name)}</h3><p>Access: ${esc(c.access_type||'lifetime')}</p><a class="course-button" href="/course-player.html?course_id=${encodeURIComponent(c.id)}">Open Course →</a></article>`).join(''):'<p class="notice">No enrolled courses yet. <a href="#available-courses">Browse available courses →</a></p>';renderCourseImages(box,courses);}catch(e){box.innerHTML='<p class="notice">'+esc(e.message)+'</p>';}}
+async function loadEnrolled(){const box=document.getElementById('enrolledList');try{const d=await api('/api/student/courses');const courses=Array.isArray(d.courses)?d.courses:[];box.innerHTML=courses.length?courses.map(c=>`<article class="course-item"><span class="pill">Enrolled</span><h3>${esc(c.name)}</h3><p>Access: ${esc(c.access_type||'lifetime')}</p><div class="course-progress" data-course-progress="${esc(c.id)}">Loading progress…</div><a class="course-button" href="/course-player.html?course_id=${encodeURIComponent(c.id)}">Open Course →</a></article>`).join(''):'<p class="notice">No enrolled courses yet. <a href="#available-courses">Browse available courses →</a></p>';renderCourseImages(box,courses);renderCourseProgress();}catch(e){box.innerHTML='<p class="notice">'+esc(e.message)+'</p>';}}
 async function loadAvailable(){const box=document.getElementById('availableList');try{const d=await api('/api/student/course-catalog');const courses=Array.isArray(d.courses)?d.courses:[];box.innerHTML=courses.length?courses.map(c=>{const enrolled=Number(c.is_enrolled)===1;const pending=c.payment_status==='pending';const rejected=c.payment_status==='rejected';const fee=Number(c.fee||0);let action=enrolled?`<a class="course-button" href="/course-player.html?course_id=${encodeURIComponent(c.id)}">Open Course →</a>`:fee===0?`<button class="course-button" data-enrol="${esc(c.id)}">Enrol Free</button>`:pending?'<span class="pill">Payment Pending</span>':rejected?`<a class="course-button" href="/payment.html?course_id=${encodeURIComponent(c.id)}">Resubmit Payment</a>`:`<a class="course-button" href="/payment.html?course_id=${encodeURIComponent(c.id)}">Buy Now</a>`;return `<article class="course-item"><h3>${esc(c.name)}</h3><p>${esc(c.description||'Course access and learning materials.')}</p><p class="fee">${fee===0?'FREE':'Course Fee: ₹'+fee}</p>${action}</article>`}).join(''):'<p class="notice">No published courses are available right now.</p>';renderCourseImages(box,courses);}catch(e){box.innerHTML='<p class="notice">'+esc(e.message)+'</p>';}}
-async function enrolFree(id,button){button.disabled=true;button.textContent='Please wait...';try{const d=await api('/api/student/courses/'+id+'/enrol',{method:'POST'});alert(d.message||'Enrolment successful');await Promise.all([loadEnrolled(),loadAvailable()]);}catch(e){alert(e.message);button.disabled=false;button.textContent='Enrol Free';}}
+async function enrolFree(id,button){button.disabled=true;button.textContent='Please wait...';try{const d=await api('/api/student/courses/'+id+'/enrol',{method:'POST'});alert(d.message||'Enrolment successful');await Promise.all([loadEnrolled(),loadAvailable(),loadProgress()]);}catch(e){alert(e.message);button.disabled=false;button.textContent='Enrol Free';}}
 document.getElementById('availableList').addEventListener('click',e=>{const b=e.target.closest('button[data-enrol]');if(b)enrolFree(b.dataset.enrol,b)});document.getElementById('logoutBtn').onclick=async()=>{try{await fetch('/api/logout',{method:'POST',headers})}catch{}sessionStorage.removeItem('edb_token');location.href='/login.html';};
 </script>
 <script src="/assets/global-chrome.js"></script>

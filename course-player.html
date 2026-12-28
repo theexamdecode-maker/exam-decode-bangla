@@ -190,6 +190,18 @@ button:disabled{
     height:60px;
   }
 }
+/* Self-reported lesson completion, compatible with external video embeds. */
+.lesson-progress-summary{margin:0 0 10px;font-size:13px;color:#475569}
+.lesson-progress-summary progress{display:block;width:100%;height:8px;margin-top:7px;border:0;border-radius:20px;accent-color:#2563eb;overflow:hidden;background:#e2e8f0}
+.lesson-progress-summary progress::-webkit-progress-bar{background:#e2e8f0;border-radius:20px}
+.lesson-progress-summary progress::-webkit-progress-value{background:#2563eb;border-radius:20px}
+.lesson-progress-summary progress::-moz-progress-bar{background:#2563eb;border-radius:20px}
+.lesson-complete-indicator{display:table;color:#166534;background:#dcfce7;border-radius:6px;padding:2px 6px;font-size:11px;font-weight:700;margin-top:4px}
+.lesson-complete-indicator[hidden],#lessonProgressBar[hidden]{display:none!important}
+.completion-controls{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:14px}
+#markComplete{font-size:13px}
+#completionStatus{font-size:12px;color:#64748b;min-width:0;overflow-wrap:anywhere;margin:0}
+#completionStatus[data-error="true"]{color:#b45309}
 </style>
 <style id="edb-responsive-safety">
 /* EDB RESPONSIVE SAFETY */
@@ -247,6 +259,10 @@ button,input,select,textarea{max-width:100%;min-width:0}
         </button>
       </div>
 
+      <div class="completion-controls">
+        <button id="markComplete" type="button" disabled>Mark complete</button>
+        <p id="completionStatus" role="status">Loading lesson progress…</p>
+      </div>
       <p class="muted" style="font-size:12px;margin-top:18px">
         Videos play inside the Exam Decode Bangla course player.
         Download protection depends on the video provider.
@@ -256,6 +272,10 @@ button,input,select,textarea{max-width:100%;min-width:0}
 
     <aside class="panel">
       <h2 style="margin-top:0">Course Content</h2>
+      <div class="lesson-progress-summary">
+        <span id="lessonProgressText">Loading progress…</span>
+        <progress id="lessonProgressBar" max="100" value="0" aria-label="Completed lessons" hidden></progress>
+      </div>
       <div id="playlist" class="empty">Loading lessons…</div>
     </aside>
 
@@ -278,6 +298,10 @@ const headers={
 
 let lessons=[];
 let current=-1;
+let completedLessonIds=new Set();
+let completionReady=false;
+let completionLoading=true;
+let savingCompletion=false;
 
 const $=id=>document.getElementById(id);
 
@@ -291,13 +315,16 @@ async function load(){
   if(!courseId){
     $('playlist').textContent=
       'Course ID is missing. Open this page with ?course_id=YOUR_COURSE_ID';
+    completionLoading=false;
+    setCompletionStatus('Select a course to view progress.',true);
+    renderCompletion();
     return;
   }
 
   try{
 
     const r=await fetch(
-      '/api/student/courses/'+courseId+'/content',
+      '/api/student/courses/'+encodeURIComponent(courseId)+'/content',
       {headers}
     );
 
@@ -338,6 +365,12 @@ async function load(){
         const small=document.createElement('small');
         small.textContent=l.duration||'Video lesson';
         b.appendChild(small);
+        const completedLabel=document.createElement('span');
+        completedLabel.className='lesson-complete-indicator';
+        completedLabel.textContent='✓ Completed';
+        completedLabel.hidden=true;
+        b.appendChild(completedLabel);
+
 
         b.addEventListener('click',()=>{
           play(Number(b.dataset.index));
@@ -355,9 +388,13 @@ async function load(){
     }else{
       play(0);
     }
+    await loadCourseProgress();
 
   }catch(e){
     $('playlist').textContent=e.message;
+    completionLoading=false;
+    setCompletionStatus('Progress unavailable.',true);
+    renderCompletion();
   }
 }
 
@@ -405,6 +442,57 @@ function play(i){
 
   $('prev').disabled=i===0;
   $('next').disabled=i===lessons.length-1;
+  renderCompletion();
+}
+
+function setCompletionStatus(message,isError=false){
+  const el=$('completionStatus');el.textContent=message;el.dataset.error=String(isError);
+}
+function renderCompletion(){
+  const completed=lessons.filter(l=>completedLessonIds.has(String(l.id))).length;
+  const total=lessons.length;
+  const percent=total?Math.round(completed*100/total):0;
+  $('lessonProgressText').textContent=completionReady?(total?completed+' of '+total+' lessons complete · '+percent+'%':'No published lessons yet'):completionLoading?'Loading progress…':'Progress unavailable';
+  const bar=$('lessonProgressBar');bar.hidden=!completionReady||!total;bar.value=percent;
+  const marked=current>=0&&completedLessonIds.has(String(lessons[current]?.id));
+  const button=$('markComplete');
+  button.disabled=!completionReady||savingCompletion||current<0;
+  button.textContent=savingCompletion?'Saving…':marked?'Mark incomplete':'Mark complete';
+  document.querySelectorAll('.lesson').forEach((b,i)=>{
+    const label=b.querySelector('.lesson-complete-indicator');
+    if(label)label.hidden=!completionReady||!completedLessonIds.has(String(lessons[i]?.id));
+  });
+}
+async function loadCourseProgress(){
+  try{
+    const r=await fetch('/api/student/courses/'+encodeURIComponent(courseId)+'/progress',{headers});
+    const d=await r.json();
+    if(!r.ok||!d.success||!Array.isArray(d.completed_lesson_ids))throw Error(d.error||'Progress unavailable');
+    completedLessonIds=new Set(d.completed_lesson_ids.map(String));
+    completionReady=true;
+    setCompletionStatus(lessons.length?'Mark a lesson complete when you finish it.':'No lessons to complete yet.');
+  }catch(e){
+    completionReady=false;
+    setCompletionStatus('Could not load progress. Refresh the page to try again.',true);
+  }
+  completionLoading=false;
+  renderCompletion();
+}
+async function toggleLessonCompletion(){
+  if(!completionReady||savingCompletion||current<0)return;
+  const lesson=lessons[current],id=String(lesson.id);
+  const completed=!completedLessonIds.has(id);
+  savingCompletion=true;renderCompletion();setCompletionStatus('Saving progress…');
+  try{
+    const r=await fetch('/api/student/courses/'+encodeURIComponent(courseId)+'/lessons/'+encodeURIComponent(id)+'/progress',{
+      method:'PUT',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify({completed})
+    });
+    const d=await r.json();
+    if(!r.ok||!d.success||String(d.lesson_id)!==id||typeof d.completed!=='boolean')throw Error(d.error||'Could not save progress.');
+    if(d.completed)completedLessonIds.add(id);else completedLessonIds.delete(id);
+    setCompletionStatus(d.completed?'Lesson marked complete.':'Lesson marked incomplete.');
+  }catch(e){setCompletionStatus(e.message||'Could not save progress.',true);}
+  finally{savingCompletion=false;renderCompletion();}
 }
 
 function escapeHtml(s){
@@ -418,6 +506,7 @@ function escapeHtml(s){
   }[c]));
 }
 
+$('markComplete').onclick=toggleLessonCompletion;
 $('prev').onclick=()=>play(current-1);
 $('next').onclick=()=>play(current+1);
 
