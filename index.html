@@ -1,11 +1,132 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="Exam Decode Bangla - a dedicated learning platform for WBPSC and other competitive examinations."><title>Exam Decode Bangla | Learn. Practice. Succeed.</title><link rel="stylesheet" href="/assets/styles.css">  <link rel="stylesheet" href="/assets/global-chrome.css">
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="Prepare for WBPSC and competitive examinations with courses, mock tests, exam notifications and current affairs from Exam Decode Bangla.">
+<meta name="theme-color" content="#07556e">
+<title>Exam Decode Bangla | Learn. Practice. Succeed.</title>
+<link rel="stylesheet" href="/assets/styles.css">
+<link rel="stylesheet" href="/assets/global-chrome.css">
 <link rel="stylesheet" href="/assets/upgrade.css">
-</head><body>
+<style>
+/* Homepage only: shared navigation, announcement ticker and all other pages remain unchanged. */
+body[data-edb-home]{--home-ink:#123b52;--home-sub:#426475;--home-accent:#087c80;--home-blue:#096a98;--home-line:#d6e9eb;background:radial-gradient(ellipse at 94% 7%,#9ce4db99,transparent 32%),radial-gradient(ellipse at 3% 38%,#c7eaf8,transparent 38%),linear-gradient(155deg,#e5f4fb 0%,#edfaf8 52%,#e9f1fa 100%);color:var(--home-ink);min-height:100vh}
+body[data-edb-home] .site-header .brand{display:flex;align-items:center;gap:10px;white-space:nowrap;flex:0 0 auto}
+body[data-edb-home] .site-header .brand img{width:48px;height:48px;border-radius:50%;aspect-ratio:1;object-fit:contain}
+body[data-edb-home] .home-brand-name{font-size:13px;letter-spacing:-.025em;line-height:1.25;font-weight:800;color:#133a50}
+body[data-edb-home] .home-brand-name strong{color:#087d7a}
+body[data-edb-home] .site-header .header-actions>.button{background:linear-gradient(105deg,#0a6993,#087d76);border:0;box-shadow:0 3px 10px #087b7d22}
+body[data-edb-home] .site-header nav a.active{color:#086e83}
+body[data-edb-home] .home-main,body[data-edb-home] .home-main *{box-sizing:border-box}
+body[data-edb-home] .home-main{max-width:none;width:100%;margin:0;padding:0;flex:1}
+body[data-edb-home] .home-wrap{max-width:1360px;width:100%;padding:28px clamp(18px,4.1vw,54px) 60px;margin:0 auto}
+body[data-edb-home] .home-hero{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);min-height:445px;border-radius:26px;overflow:hidden;position:relative;isolation:isolate;background:radial-gradient(ellipse at 8% 96%,#07738d95,transparent 58%),linear-gradient(119deg,#072e47 0%,#07567b 54%,#087e6e 100%);box-shadow:0 17px 48px #07516724;border:1px solid #d5f2ed}
+body[data-edb-home] .home-hero-copy{display:flex;flex-direction:column;justify-content:center;align-items:flex-start;position:relative;z-index:2;padding:clamp(32px,4vw,59px);color:#f0ffff}
+body[data-edb-home] .home-kicker{font-size:11px;font-weight:750;letter-spacing:.11em;text-transform:uppercase;display:flex;gap:8px;align-items:center;color:#baf2ef;margin:0 0 18px;line-height:1.5}
+body[data-edb-home] .home-kicker:before{content:"";width:21px;height:2px;background:#75ecd2;border-radius:4px;flex:0 0 auto}
+body[data-edb-home] .home-hero h1{font-size:clamp(39px,4.1vw,65px);font-weight:800;line-height:1.085;letter-spacing:-.05em;color:#fff;margin:0 0 19px;text-wrap:balance}
+body[data-edb-home] .home-hero h1 em{font-style:normal;color:#8bf1d4;display:block}
+body[data-edb-home] .home-intro{max-width:460px;color:#e1f3f6;font-size:clamp(14px,1.25vw,17px);line-height:1.75;margin:0 0 25px}
+body[data-edb-home] .home-actions{display:flex;flex-wrap:wrap;gap:12px}
+body[data-edb-home] .home-btn{display:inline-flex;align-items:center;justify-content:center;gap:9px;min-height:47px;border-radius:9px;border:1px solid transparent;padding:12px 19px;font-family:inherit;font-size:13px;font-weight:700;line-height:1.4;text-decoration:none;white-space:normal;transition:transform .18s,background .18s,box-shadow .18s}
+body[data-edb-home] .home-btn-primary{background:#a9f1df;color:#063d46;box-shadow:0 6px 16px #03252d2e}
+body[data-edb-home] .home-btn-primary:hover{background:#d0ffed;transform:translateY(-2px)}
+body[data-edb-home] .home-btn-outline{background:#ffffff0e;color:#f6ffff;border-color:#ffffff55}
+body[data-edb-home] .home-btn-outline:hover{background:#ffffff24}
+body[data-edb-home] .home-hero-visual{position:relative;min-height:100%;overflow:hidden;display:flex;align-items:stretch;background:linear-gradient(145deg,#0b8494,#339d88)}
+body[data-edb-home] .home-hero-visual::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(90deg,#0755752e 0%,transparent 23%),linear-gradient(0deg,#083e4730,transparent 35%)}
+body[data-edb-home] .home-hero-photo{position:absolute;width:100%;height:100%;inset:0;object-fit:cover;object-position:56% 50%}
+body[data-edb-home] .home-section{margin-top:38px}
+body[data-edb-home] .home-section-head{display:flex;justify-content:space-between;align-items:flex-end;gap:15px;margin:0 0 17px;flex-wrap:wrap}
+body[data-edb-home] .home-section-head h2{font-size:clamp(23px,2.5vw,33px);font-weight:780;letter-spacing:-.035em;line-height:1.2;color:var(--home-ink);margin:0}
+body[data-edb-home] .home-section-head p{font-size:13px;line-height:1.5;color:var(--home-sub);margin:5px 0 0}
+body[data-edb-home] .home-text-link{color:#096a84;font-size:13px;font-weight:750;text-decoration:none;display:inline-flex;align-items:center;gap:7px;white-space:nowrap}
+body[data-edb-home] .home-text-link:hover{text-decoration:underline}
+body[data-edb-home] .home-quick-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-top:19px}
+body[data-edb-home] .home-quick{display:flex;align-items:center;gap:13px;min-width:0;min-height:100px;padding:17px 15px;background:linear-gradient(140deg,#fff,#f3fdfb);border:1px solid #cfebeb;border-radius:16px;color:var(--home-ink);text-decoration:none;box-shadow:0 6px 22px #0b60720d;transition:transform .2s,border-color .2s,box-shadow .2s}
+body[data-edb-home] .home-quick-icon{display:grid;place-items:center;font-size:22px;line-height:1;width:44px;height:44px;flex:0 0 44px;border-radius:12px;background:#e0f4ff;color:#17648e;font-weight:750}
+body[data-edb-home] .home-quick:nth-child(2) .home-quick-icon{background:#def7eb;color:#167456}
+body[data-edb-home] .home-quick:nth-child(3) .home-quick-icon{background:#e6efff;color:#3860bb}
+body[data-edb-home] .home-quick:nth-child(4) .home-quick-icon{background:#fff2dc;color:#8d6221}
+body[data-edb-home] .home-quick-copy{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+body[data-edb-home] .home-quick b{font-size:14px;font-weight:750;line-height:1.35}
+body[data-edb-home] .home-quick small{font-size:11px;line-height:1.5;color:var(--home-sub)}
+body[data-edb-home] .home-arrow{color:var(--home-accent);font-size:15px;flex:0 0 auto;font-weight:750}
+body[data-edb-home] .home-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;align-items:stretch}
+@media(min-width:1001px){body[data-edb-home] .home-grid:has(> .home-card:nth-child(2):last-child){grid-template-columns:repeat(2,minmax(0,1fr))}}
+body[data-edb-home] .home-card{min-width:0;background:linear-gradient(150deg,#fff 55%,#f6fdfc);border:1px solid #d6e9eb;border-radius:17px;overflow:hidden;box-shadow:0 7px 25px #0b607210;display:flex;flex-direction:column;transition:transform .2s,border-color .2s,box-shadow .2s}
+body[data-edb-home] .home-course-cover{aspect-ratio:16/9;position:relative;display:grid;place-items:center;overflow:hidden;background:radial-gradient(circle at 77% 5%,#65d4d5bb,transparent 42%),linear-gradient(130deg,#0c4a74,#168c85);color:#effffc}
+body[data-edb-home] .home-course-cover::after{content:"";position:absolute;right:-20px;top:-60px;width:180px;height:180px;border:1px solid #ffffff36;border-radius:50%;box-shadow:0 0 0 26px #ffffff12,0 0 0 61px #ffffff0a;pointer-events:none}
+body[data-edb-home] .home-course-cover>span{font-size:42px;line-height:1;display:grid;place-items:center;width:85px;height:85px;border-radius:22px;background:#ffffff18;border:1px solid #ffffff3b;font-weight:650}
+body[data-edb-home] .home-course-cover.has-image{background:#eff7f8}
+body[data-edb-home] .home-course-cover.has-image::after,body[data-edb-home] .home-course-cover.has-image>span{display:none}
+body[data-edb-home] .home-course-cover img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;visibility:hidden}
+body[data-edb-home] .home-course-cover.has-image img{visibility:visible}
+body[data-edb-home] .home-card-copy{padding:18px 19px;display:flex;flex-direction:column;align-items:flex-start;gap:10px;flex:1;min-width:0}
+body[data-edb-home] .home-card h3{font-size:18px;line-height:1.4;letter-spacing:-.015em;font-weight:750;color:var(--home-ink);margin:0;overflow-wrap:anywhere}
+body[data-edb-home] .home-card p{font-size:13px;line-height:1.7;color:var(--home-sub);margin:0;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
+body[data-edb-home] .home-card-bottom{display:flex;align-items:center;justify-content:space-between;margin-top:auto;flex-wrap:wrap;gap:10px;width:100%;padding-top:13px;border-top:1px solid #e3eff0}
+body[data-edb-home] .home-fee{font-size:16px;font-weight:760;color:#10485c}
+body[data-edb-home] .home-pill{display:inline-flex;align-items:center;padding:4px 8px;border-radius:6px;font-size:10px;font-weight:750;line-height:1.45;color:#096870;background:#e0f5ef;max-width:100%;overflow-wrap:anywhere}
+body[data-edb-home] .home-pill[data-topic="International"]{background:#eee5fc;color:#6241a7}
+body[data-edb-home] .home-pill[data-topic="Science & Technology"]{background:#e3f2fe;color:#1b6d96}
+body[data-edb-home] .home-pill[data-topic="Economy"]{background:#fff1db;color:#976020}
+body[data-edb-home] .home-pill[data-topic="West Bengal"]{background:#dff5e7;color:#1c7950}
+body[data-edb-home] .home-status{grid-column:1/-1;background:#f8ffff;border:1px solid #d6e9eb;border-radius:14px;padding:20px;color:#476779;font-size:14px;margin:0}
+body[data-edb-home] .home-news-grid{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:20px;align-items:start;margin-top:40px}
+body[data-edb-home] .home-news-grid .home-section{margin:0;min-width:0}
+body[data-edb-home] .home-news-list{display:grid;gap:12px}
+body[data-edb-home] .home-news-link{display:flex;align-items:flex-start;gap:14px;text-decoration:none;color:var(--home-ink);border:1px solid #d6e9eb;background:#faffff;border-radius:14px;padding:15px;transition:transform .2s,border-color .2s,box-shadow .2s;box-shadow:0 3px 14px #084c5a0a}
+body[data-edb-home] .home-news-copy{min-width:0;flex:1}
+body[data-edb-home] .home-news-meta{display:flex;align-items:center;flex-wrap:wrap;gap:7px;margin:0 0 8px;color:#456978;font-size:11px}
+body[data-edb-home] .home-news-link h3{font-size:16px;line-height:1.45;font-weight:750;margin:0;color:var(--home-ink);overflow-wrap:anywhere}
+body[data-edb-home] .home-news-link p{margin:5px 0 0;font-size:12px;line-height:1.55;color:var(--home-sub);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
+body[data-edb-home] .home-news-photo{width:110px;aspect-ratio:4/3;border-radius:9px;overflow:hidden;background:#e5f2f2;flex:0 0 110px}
+body[data-edb-home] .home-news-photo img{display:block;width:100%;height:100%;object-fit:contain}
+body[data-edb-home] .home-notice-icon{display:grid;place-items:center;flex:0 0 34px;width:34px;height:34px;background:#e4f4f1;color:#167b73;border-radius:9px;font-size:19px;line-height:1}
+body[data-edb-home] .home-cta{margin-top:39px;padding:27px clamp(20px,3.6vw,40px);border-radius:20px;background:radial-gradient(ellipse at 95% 100%,#57c9a55e,transparent 60%),linear-gradient(120deg,#075478,#087b71);display:flex;align-items:center;justify-content:space-between;gap:20px;color:#f5ffff;box-shadow:0 9px 24px #0b607221}
+body[data-edb-home] .home-cta h2{margin:0;font-size:clamp(23px,2.3vw,31px);line-height:1.2;letter-spacing:-.025em;font-weight:780;color:#fff}
+body[data-edb-home] .home-cta p{margin:7px 0 0;font-size:14px;line-height:1.5;color:#d9f6f2}
+body[data-edb-home] .page-footer{background:linear-gradient(110deg,#092f47,#07564f);color:#d5f3f1}
+body[data-edb-home] .home-main :focus-visible{outline:3px solid #168f98;outline-offset:4px}
+@media(hover:hover) and (pointer:fine){body[data-edb-home] :is(.home-quick,.home-card,.home-news-link):hover{border-color:#77c5c4;box-shadow:0 12px 28px #0864771a;transform:translateY(-3px)}}
+@keyframes homeAppear{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:translateY(0)}}
+@media(prefers-reduced-motion:no-preference){body[data-edb-home] .home-hero-copy{animation:homeAppear .52s ease-out both}body[data-edb-home] .home-quick{animation:homeAppear .4s ease-out both}body[data-edb-home] .home-quick:nth-child(2){animation-delay:.06s}body[data-edb-home] .home-quick:nth-child(3){animation-delay:.12s}body[data-edb-home] .home-quick:nth-child(4){animation-delay:.18s}}
+@media(prefers-reduced-motion:reduce){body[data-edb-home] :is(.home-quick,.home-card,.home-news-link,.home-btn){transition:none;transform:none}}
+@media(max-width:1250px){body[data-edb-home] .home-brand-name{display:none}}
+@media(max-width:1000px){body[data-edb-home] .home-quick-grid{grid-template-columns:repeat(2,minmax(0,1fr))}body[data-edb-home] .home-hero{min-height:410px}body[data-edb-home] .home-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:760px){
+ body[data-edb-home] .home-brand-name{display:block;font-size:12px}
+ body[data-edb-home] .home-wrap{padding:17px 14px 40px}
+ body[data-edb-home] .home-hero{grid-template-columns:1fr;border-radius:20px;min-height:0}
+ body[data-edb-home] .home-hero-copy{padding:30px 23px}
+ body[data-edb-home] .home-hero h1{font-size:clamp(35px,8.6vw,52px)}
+ body[data-edb-home] .home-hero-visual{min-height:0;aspect-ratio:16/10}
+ body[data-edb-home] .home-hero-photo{object-position:55% 40%}
+ body[data-edb-home] .home-quick-grid{gap:10px;margin-top:14px}
+ body[data-edb-home] .home-quick{gap:8px;min-height:91px;padding:13px 10px;border-radius:13px}
+ body[data-edb-home] .home-quick-icon{flex-basis:34px;width:34px;height:34px;font-size:17px;border-radius:9px}
+ body[data-edb-home] .home-quick b{font-size:13px}
+ body[data-edb-home] .home-quick small{font-size:10px}
+ body[data-edb-home] .home-quick .home-arrow{display:none}
+ body[data-edb-home] .home-section{margin-top:29px}
+ body[data-edb-home] .home-section-head{gap:10px;margin-bottom:12px}
+ body[data-edb-home] .home-grid{grid-template-columns:minmax(0,1fr);gap:13px}
+ body[data-edb-home] .home-news-grid{grid-template-columns:minmax(0,1fr);gap:28px;margin-top:29px}
+ body[data-edb-home] .home-news-photo{width:80px;flex-basis:80px}
+ body[data-edb-home] .home-news-link{padding:12px;gap:10px}
+ body[data-edb-home] .home-cta{align-items:flex-start;flex-direction:column;gap:15px;margin-top:29px;padding:24px 20px}
+}
+@media(max-width:350px){body[data-edb-home] .home-brand-name{display:none}body[data-edb-home] .home-quick-grid{grid-template-columns:1fr}body[data-edb-home] .home-actions{flex-direction:column;align-items:stretch;width:100%}}
+</style>
+</head>
+<body data-edb-home>
 <header class="site-header">
-<a class="brand" href="/index.html" aria-label="Exam Decode Bangla home"><img src="/assets/exam-decode-logo.png" alt="Exam Decode Bangla logo"></a>
+<a class="brand" href="/index.html" aria-label="Exam Decode Bangla home"><img src="/assets/exam-decode-logo.png" alt="Exam Decode Bangla logo"><span class="home-brand-name">Exam Decode <strong>Bangla</strong></span></a>
 <button class="menu-toggle" id="menuToggle" aria-label="Toggle navigation" aria-expanded="false">☰</button>
 <nav id="mainNav" aria-label="Main navigation">
-<a href="/index.html">Home</a><a href="/courses.html">Courses</a><a href="/mock-test.html">Mock Tests</a><a href="/current-affairs.html">Current Affairs</a><a href="/notifications.html">Notifications</a><a href="/offers.html">Offers</a><a href="/about.html">About</a><a href="/contact.html">Contact</a>
+<a href="/index.html" class="active" aria-current="page">Home</a><a href="/courses.html">Courses</a><a href="/mock-test.html">Mock Tests</a><a href="/current-affairs.html">Current Affairs</a><a href="/notifications.html">Notifications</a><a href="/offers.html">Offers</a><a href="/about.html">About</a><a href="/contact.html">Contact</a>
 </nav>
 <div class="header-actions"><div class="header-socials" aria-label="Social media">
 <a href="https://www.youtube.com/@TheExamDecode" target="_blank" rel="noopener" aria-label="YouTube">▶</a>
@@ -13,14 +134,123 @@
 <a href="https://t.me/ExamDecodeBangla" target="_blank" rel="noopener" aria-label="Telegram">➤</a>
 </div><a class="button button-small" href="/login.html">Login</a></div>
 </header>
-<main>
-<section class="edb-hero"><div class="edb-hero-copy"><p class="edb-kicker">WBPSC &amp; competitive examinations</p><h1>Prepare with purpose.<br><em>Achieve your goals.</em></h1><p>Build strong concepts, practise with mock tests and access your courses at Exam Decode Bangla.</p><div class="edb-actions"><a class="button" href="/courses.html">Explore courses →</a><a class="button edb-outline" href="/register.html">Create an account</a></div></div><div class="edb-hero-card"><img src="/assets/exam-decode-logo.webp" alt="Exam Decode Bangla"><h2>Learn. Practice. Succeed.</h2><a href="/student.html"><span>01</span><div><b>My learning</b><small>Courses and video classes</small></div><strong>→</strong></a><a href="/mock-test.html"><span>02</span><div><b>Mock tests</b><small>Build exam confidence</small></div><strong>→</strong></a><a href="/current-affairs.html"><span>03</span><div><b>Current affairs</b><small>Daily exam-focused updates</small></div><strong>→</strong></a><a href="/notifications.html"><span>04</span><div><b>Exam notifications</b><small>Stay informed</small></div><strong>→</strong></a></div></section>
-<section class="edb-home-links"><h2>Plan your next step</h2><div class="edb-feature-grid"><a href="/courses.html"><b>Courses</b><p>Find learning programmes for your target exam.</p><strong>View courses →</strong></a><a href="/mock-test.html"><b>Practice tests</b><p>Attempt mock tests and review your performance.</p><strong>Start practising →</strong></a><a href="/offers.html"><b>Offers</b><p>Check current course offers.</p><strong>Browse offers →</strong></a></div></section>
+<main class="home-main" id="mainContent">
+<div class="home-wrap">
+<section class="home-hero" aria-labelledby="homeHeading">
+ <div class="home-hero-copy">
+  <p class="home-kicker">WBPSC &amp; Competitive examinations</p>
+  <h1 id="homeHeading">Prepare smarter.<em>Achieve more.</em></h1>
+  <p class="home-intro">Build your knowledge, practise with exam-focused mock tests and stay updated — all in one place with Exam Decode Bangla.</p>
+  <div class="home-actions">
+   <a class="home-btn home-btn-primary" href="/courses.html">Explore courses <span aria-hidden="true">→</span></a>
+   <a class="home-btn home-btn-outline" href="/register.html">Create an account</a>
+  </div>
+ </div>
+ <div class="home-hero-visual">
+  <img class="home-hero-photo" src="/assets/home-study-hero.webp" width="1200" height="900" alt="Student preparing for examinations at a study desk" fetchpriority="high">
+ </div>
+</section>
+<nav class="home-quick-grid" aria-label="Quick access">
+ <a class="home-quick" href="/student.html"><span class="home-quick-icon" aria-hidden="true">▤</span><span class="home-quick-copy"><b>My learning</b><small>Courses &amp; video classes</small></span><span class="home-arrow" aria-hidden="true">→</span></a>
+ <a class="home-quick" href="/mock-test.html"><span class="home-quick-icon" aria-hidden="true">✓</span><span class="home-quick-copy"><b>Mock tests</b><small>Practise and review</small></span><span class="home-arrow" aria-hidden="true">→</span></a>
+ <a class="home-quick" href="/current-affairs.html"><span class="home-quick-icon" aria-hidden="true">≡</span><span class="home-quick-copy"><b>Current affairs</b><small>Daily exam updates</small></span><span class="home-arrow" aria-hidden="true">→</span></a>
+ <a class="home-quick" href="/notifications.html"><span class="home-quick-icon" aria-hidden="true">◷</span><span class="home-quick-copy"><b>Notifications</b><small>Important exam news</small></span><span class="home-arrow" aria-hidden="true">→</span></a>
+</nav>
+<section class="home-section" aria-labelledby="coursesHeading">
+ <div class="home-section-head"><div><h2 id="coursesHeading">Explore our courses</h2><p>Choose a preparation programme for your target exam.</p></div><a class="home-text-link" href="/courses.html">All courses <span aria-hidden="true">→</span></a></div>
+ <div id="homeCourses" class="home-grid" aria-live="polite" aria-busy="true"><p class="home-status">Loading courses…</p></div>
+</section>
+<div class="home-news-grid">
+ <section class="home-section" aria-labelledby="caHeading">
+  <div class="home-section-head"><div><h2 id="caHeading">Latest Current Affairs</h2><p lang="bn">দৈনিক পরীক্ষামুখী গুরুত্বপূর্ণ তথ্য</p></div><a class="home-text-link" href="/current-affairs.html">Read all <span aria-hidden="true">→</span></a></div>
+  <div id="homeCurrentAffairs" class="home-news-list" aria-live="polite" aria-busy="true"><p class="home-status">Loading current affairs…</p></div>
+ </section>
+ <section class="home-section" aria-labelledby="noticesHeading">
+  <div class="home-section-head"><div><h2 id="noticesHeading">Exam notifications</h2><p>Latest announcements and updates.</p></div><a class="home-text-link" href="/notifications.html">View all <span aria-hidden="true">→</span></a></div>
+  <div id="homeNotices" class="home-news-list" aria-live="polite" aria-busy="true"><p class="home-status">Loading notifications…</p></div>
+ </section>
+</div>
+<section class="home-cta" aria-labelledby="ctaHeading"><div><h2 id="ctaHeading">Ready to start preparing?</h2><p>Find your course, check available offers and get help with admission.</p></div><div class="home-actions"><a class="home-btn home-btn-primary" href="/offers.html">View offers <span aria-hidden="true">→</span></a><a class="home-btn home-btn-outline" href="/contact.html">Contact us</a></div></section>
+</div>
 </main>
 <footer class="page-footer">
 <span>© <span id="year"></span> Exam Decode Bangla. All Rights Reserved.</span>
 <span class="version-label">Version 2.0</span><span class="footer-credit">Developed by Mrityunjay Kumar</span>
 <span class="footer-links"><a href="/index.html">Home</a><a href="/contact.html">Contact</a></span>
 <span class="footer-socials"><a href="https://www.youtube.com/@TheExamDecode" target="_blank" rel="noopener">YouTube</a><a href="https://www.facebook.com/examdecodebangla/" target="_blank" rel="noopener">Facebook</a><a href="https://t.me/ExamDecodeBangla" target="_blank" rel="noopener">Telegram</a></span>
-</footer><a class="whatsapp-float" href="https://wa.me/918293707067?text=Hello%20Exam%20Decode%20Bangla!%20I%20want%20to%20know%20more%20about%20your%20courses%20and%20admission%20process." target="_blank" rel="noopener" aria-label="Chat with us on WhatsApp">☏</a><script src="/assets/site.js"></script>  <script src="/assets/global-chrome.js"></script>
-</body></html>
+</footer><a class="whatsapp-float" href="https://wa.me/918293707067?text=Hello%20Exam%20Decode%20Bangla!%20I%20want%20to%20know%20more%20about%20your%20courses%20and%20admission%20process." target="_blank" rel="noopener" aria-label="Chat with us on WhatsApp">☏</a>
+<script src="/assets/site.js"></script>
+<script src="/assets/global-chrome.js"></script>
+<script>
+(() => {
+ "use strict";
+ const $=id=>document.getElementById(id);
+ const el=(tag,cls,value)=>{const node=document.createElement(tag);if(cls)node.className=cls;if(value!==undefined)node.textContent=String(value);return node};
+ const asText=(v)=>typeof v==="string"?v.trim():"";
+ function imageUrl(value){
+  if(!asText(value))return "";
+  try{
+   const url=new URL(value,location.origin);
+   if(!["https:","http:"].includes(url.protocol)||url.username||url.password)return "";
+   if(["drive.google.com","www.drive.google.com"].includes(url.hostname)){
+    const id=url.pathname.match(/\/file\/d\/([A-Za-z0-9_-]+)(?:\/|$)/)?.[1]||url.searchParams.get("id");
+    if(!id||!/^[A-Za-z0-9_-]+$/.test(id))return "";
+    const image=new URL("https://drive.google.com/thumbnail");image.searchParams.set("id",id);image.searchParams.set("sz","w1000");
+    const key=url.searchParams.get("resourcekey");if(key)image.searchParams.set("resourcekey",key);return image.href;
+   }return url.href;
+  }catch{return ""}
+ }
+ function dateLabel(value){
+  if(!value)return "";
+  const raw=String(value);const d=new Date(/^\d{4}-\d{2}-\d{2}$/.test(raw)?raw+"T00:00:00Z":raw);
+  return Number.isNaN(d.getTime())?"":d.toLocaleDateString("en-IN",{day:"numeric",month:"short",year:"numeric",timeZone:"Asia/Kolkata"});
+ }
+ function meta(category,date){
+  const row=el("div","home-news-meta");
+  if(category){const pill=el("span","home-pill",category);pill.dataset.topic=category;row.append(pill)}
+  const label=dateLabel(date);if(label){const time=el("time","",label);time.dateTime=String(date);row.append(time)}return row;
+ }
+ function link(href,label,cls="home-text-link"){const a=el("a",cls,label);a.href=href;return a}
+ function courseCard(course){
+  const card=el("article","home-card"),cover=el("div","home-course-cover"),fallback=el("span","","▤");
+  fallback.setAttribute("aria-hidden","true");cover.append(fallback);
+  const url=imageUrl(course.thumbnail_url);
+  if(url){const img=el("img");img.alt=(asText(course.name)||"Course")+" artwork";img.decoding="async";img.loading="lazy";img.referrerPolicy="no-referrer";
+   img.addEventListener("load",()=>cover.classList.add("has-image"),{once:true});
+   img.addEventListener("error",()=>{cover.classList.remove("has-image");img.remove()},{once:true});cover.append(img);img.src=url;}
+  const copy=el("div","home-card-copy"),title=el("h3","",asText(course.name)||"Course");
+  copy.append(title);
+  const desc=asText(course.description);if(desc)copy.append(el("p","",desc));
+  const b=el("div","home-card-bottom"),fee=Number(course.fee),hasFee=course.fee!==null&&course.fee!==undefined&&String(course.fee).trim()!==""&&Number.isFinite(fee)&&fee>=0;
+  if(hasFee)b.append(el("span","home-fee",fee===0?"Free course":"₹"+fee.toLocaleString("en-IN")));
+  b.append(link("/login.html","Student login →"));copy.append(b);card.append(cover,copy);return card;
+ }
+ function currentAffairsCard(a){
+  const card=link("/current-affairs.html?id="+encodeURIComponent(a.id),"","home-news-link");
+  if(a.hasImage){const media=el("div","home-news-photo"),img=el("img");img.alt="";img.loading="lazy";img.decoding="async";img.addEventListener("error",()=>media.remove(),{once:true});media.append(img);card.append(media);img.src="/api/current-affairs/"+encodeURIComponent(a.id)+"/image"}
+  const copy=el("div","home-news-copy");copy.append(meta(asText(a.category),a.date),el("h3","",asText(a.title)||"Current affairs"));
+  const summary=asText(a.summary);if(summary)copy.append(el("p","",summary));card.append(copy,el("span","home-arrow","→"));return card;
+ }
+ function noticeCard(n){
+  const card=link("/notifications.html","","home-news-link"),icon=el("span","home-notice-icon","◷");icon.setAttribute("aria-hidden","true");
+  const copy=el("div","home-news-copy"),info=meta(asText(n.category),n.published_at||n.created_at);if(info.childNodes.length)copy.append(info);copy.append(el("h3","",asText(n.title)||"Exam notification"));card.append(icon,copy,el("span","home-arrow","→"));return card;
+ }
+ async function load({id,url,field,render,limit,empty,error,accept}){
+  const target=$(id);
+  try{
+   const response=await fetch(url,{headers:{Accept:"application/json"},cache:"no-store"});
+   if(!response.ok)throw new Error("Unable to load");
+   const data=await response.json();
+   if(data.success===false||!Array.isArray(data[field]))throw new Error("Unexpected response");
+   const rows=data[field].filter(r=>r&&(!accept||accept(r))).slice(0,limit);
+   target.replaceChildren(...(rows.length?rows.map(render):[el("p","home-status",empty)]));
+  }catch{target.replaceChildren(el("p","home-status",error))}
+  finally{target.setAttribute("aria-busy","false")}
+ }
+ load({id:"homeCourses",url:"/api/public/courses",field:"courses",render:courseCard,limit:3,accept:c=>asText(c.status).toLowerCase()==="published"||!c.status,empty:"New courses will appear here when published. Check the course catalogue for updates.",error:"Courses are temporarily unavailable. Please visit the course catalogue."});
+ load({id:"homeCurrentAffairs",url:"/api/current-affairs?limit=3&page=1",field:"articles",render:currentAffairsCard,limit:3,accept:a=>Boolean(a.id),empty:"Published current affairs will appear here.",error:"The current affairs feed is temporarily unavailable."});
+ load({id:"homeNotices",url:"/api/public/notifications",field:"notifications",render:noticeCard,limit:3,empty:"No new notifications right now.",error:"Notifications are temporarily unavailable."});
+})();
+</script>
+</body>
+</html>
