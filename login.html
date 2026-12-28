@@ -187,7 +187,7 @@ button:disabled {cursor:wait;opacity:.65}
     <div class="pane signup-pane" id="signupPane" inert aria-hidden="true">
       <div id="registerView">
         <h1>Sign up</h1>
-        <p class="description">Create your student account. If your academy added you already, use the same email and mobile.</p>
+        <p class="description">Create your student account. If Exam Decode Bangla already added your account, use the same email and mobile.</p>
         <form id="registerForm" class="form">
           <div class="field">
             <label for="fullName">Full name</label>
@@ -439,8 +439,10 @@ button:disabled {cursor:wait;opacity:.65}
     finally { working(verifyForm,false); }
   });
   const query = new URLSearchParams(location.search);
-  const initial = query.get("mode") === "signup" || location.hash === "#signup" ? "signup" :
-                  query.get("mode") === "verify" || location.hash === "#verify" ? "verify" : "login";
+  const requestedMode = query.get("mode");
+  const initial = requestedMode === "verify" || location.hash === "#verify" ? "verify" :
+                  requestedMode === "login" ? "login" :
+                  requestedMode === "signup" || location.hash === "#signup" || /\/register(?:\.html)?\/?$/.test(location.pathname) ? "signup" : "login";
   setMode(initial,{focus:false});
 })();
 </script>
