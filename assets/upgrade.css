@@ -10,3 +10,13 @@ body.auth-page{min-height:100vh;display:flex;align-items:center;justify-content:
 @media(max-width:1100px){.header-socials{display:none!important}.site-header nav{gap:12px}.site-header nav a{font-size:12px}}
 @media(max-width:760px){.site-header{height:68px;gap:8px;padding:0 14px}.site-header nav{top:67px}.site-header nav a{font-size:14px}.edb-hero{grid-template-columns:1fr;padding:45px 19px;gap:30px;min-height:0}.edb-hero h1{font-size:clamp(36px,10vw,50px)}.edb-hero-copy>p:not(.edb-kicker){font-size:15px}.edb-hero-card{padding:20px}.edb-feature-grid{grid-template-columns:1fr}.edb-home-links{padding:0 19px 35px}.edb-dashboard .panel,.edb-dashboard .course-section{padding:14px}.edb-dashboard .dash-grid{grid-template-columns:1fr!important}.edb-dashboard .tablewrap table,.edb-dashboard .tablebox table{display:table;max-width:none}.page-hero{padding:42px 18px}.page-content{padding:30px 16px 45px}.edb-dashboard .grid{grid-template-columns:1fr!important}.page-footer{gap:12px}.auth-card{padding:24px!important}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;transition-duration:.01ms!important}}
+
+/* Current Affairs adds one navigation destination: keep every link reachable on tablets. */
+@media (min-width:761px) and (max-width:1100px){
+  .site-header:has(#menuToggle){height:68px;min-height:68px;padding:0 22px}
+  .site-header:has(#menuToggle) .menu-toggle{display:block;margin-left:auto;flex:0 0 auto}
+  .site-header:has(#menuToggle) #mainNav{display:none;position:absolute;top:67px;left:0;right:0;width:100%;max-width:100%;background:#fff;padding:18px 24px;gap:14px;flex-direction:column;align-items:flex-start;box-shadow:0 12px 30px #17355320}
+  .site-header:has(#menuToggle) #mainNav.open{display:flex}
+  .site-header:has(#menuToggle) #mainNav a{font-size:14px;white-space:normal}
+  .site-header:has(#menuToggle) .header-actions{flex:0 0 auto;margin-left:0}
+}
