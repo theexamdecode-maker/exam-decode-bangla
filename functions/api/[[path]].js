@@ -1459,6 +1459,127 @@ async function handleAdminDeleteLesson(request, env, lessonId) {
   return json({ success: true, message: "Lesson deleted." });
 }
 
+// =====================================================
+// STUDENT LEARNING PROGRESS
+// Only small completion records are stored in D1; course media stays in Drive/YouTube.
+// A completion is explicitly marked by the student, not inferred from opening a video.
+// =====================================================
+const studentProgressSchemaReady = new WeakSet();
+async function ensureStudentProgressSchema(env) {
+  const db=env.DB;
+  if(studentProgressSchemaReady.has(db)) return;
+  await db.batch([
+    db.prepare(`CREATE TABLE IF NOT EXISTS edb_lesson_progress (
+      student_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      lesson_id TEXT NOT NULL REFERENCES lessons(id) ON DELETE CASCADE,
+      completed_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (student_id, lesson_id)
+    ) WITHOUT ROWID`),
+    db.prepare("CREATE INDEX IF NOT EXISTS idx_edb_lesson_progress_lesson ON edb_lesson_progress(lesson_id)")
+  ]);
+  studentProgressSchemaReady.add(db);
+}
+
+async function requireProgressStudent(request,env){
+  const user=await authenticateUser(request,env);
+  if(!user)return {error:json({success:false,error:"Please login again."},401)};
+  if(user.role!=="student")return {error:json({success:false,error:"Student account required."},403)};
+  return {user};
+}
+
+async function handleStudentProgress(request,env){
+  const auth=await requireProgressStudent(request,env);
+  if(auth.error)return auth.error;
+  const studentId=auth.user.id;
+  await ensureStudentProgressSchema(env);
+  const [courseRows,testStats,latest]=await Promise.all([
+    env.DB.prepare(`
+      SELECT c.id AS course_id,COUNT(l.id) AS total_lessons,
+        COUNT(p.lesson_id) AS completed_lessons
+      FROM enrollments e JOIN courses c ON c.id=e.course_id
+      LEFT JOIN modules m ON m.course_id=c.id
+      LEFT JOIN lessons l ON l.module_id=m.id AND l.status='published'
+      LEFT JOIN edb_lesson_progress p ON p.lesson_id=l.id AND p.student_id=e.student_id
+      WHERE e.student_id=? AND e.status='active' AND c.status='published'
+      GROUP BY c.id
+    `).bind(studentId).all(),
+    env.DB.prepare(`
+      SELECT COUNT(a.id) AS tests_completed,
+        AVG(CASE WHEN r.total_marks>0 THEN 100.0*r.marks_obtained/r.total_marks END) AS average_score_percent
+      FROM test_attempts a LEFT JOIN results r ON r.attempt_id=a.id AND r.student_id=a.student_id
+      WHERE a.student_id=? AND a.status='submitted'
+    `).bind(studentId).first(),
+    env.DB.prepare(`
+      SELECT mt.title,r.marks_obtained,r.total_marks,a.submitted_at
+      FROM results r JOIN test_attempts a ON a.id=r.attempt_id AND a.student_id=r.student_id
+      JOIN mock_tests mt ON mt.id=r.test_id
+      WHERE r.student_id=? AND a.status='submitted'
+      ORDER BY a.submitted_at DESC,r.id DESC LIMIT 1
+    `).bind(studentId).first()
+  ]);
+  const courses=courseRows.results||[];
+  return json({success:true,courses,
+    summary:{courses_enrolled:courses.length,
+      total_lessons:courses.reduce((n,c)=>n+Number(c.total_lessons||0),0),
+      completed_lessons:courses.reduce((n,c)=>n+Number(c.completed_lessons||0),0),
+      tests_completed:Number(testStats?.tests_completed||0),
+      average_score_percent:testStats?.average_score_percent??null},
+    latest_result:latest||null
+  });
+}
+
+async function handleStudentCourseProgress(request,env,courseId){
+  const auth=await requireProgressStudent(request,env);
+  if(auth.error)return auth.error;
+  const studentId=auth.user.id;
+  const access=await env.DB.prepare(`
+    SELECT c.id FROM courses c JOIN enrollments e ON e.course_id=c.id
+    WHERE c.id=? AND c.status='published' AND e.student_id=? AND e.status='active' LIMIT 1
+  `).bind(courseId,studentId).first();
+  if(!access)return json({success:false,error:"You do not have active access to this course."},403);
+  await ensureStudentProgressSchema(env);
+  const rows=await env.DB.prepare(`
+    SELECT l.id AS lesson_id,CASE WHEN p.lesson_id IS NULL THEN 0 ELSE 1 END AS completed
+    FROM modules m JOIN lessons l ON l.module_id=m.id AND l.status='published'
+    LEFT JOIN edb_lesson_progress p ON p.lesson_id=l.id AND p.student_id=?
+    WHERE m.course_id=?
+  `).bind(studentId,courseId).all();
+  const lessons=rows.results||[];
+  return json({success:true,completed_lesson_ids:lessons.filter(l=>Number(l.completed)===1).map(l=>l.lesson_id),total_lessons:lessons.length});
+}
+
+async function handleStudentMarkLesson(request,env,courseId,lessonId){
+  const auth=await requireProgressStudent(request,env);
+  if(auth.error)return auth.error;
+  let data;
+  try{data=await request.json()}catch{return json({success:false,error:"Invalid request."},400)}
+  if(typeof data?.completed!=="boolean")return json({success:false,error:"completed must be true or false."},400);
+  const studentId=auth.user.id;
+  // Only an actively enrolled student can change their own published lesson completion.
+  const accessibleLesson=`
+    SELECT l.id FROM lessons l JOIN modules m ON m.id=l.module_id
+    JOIN courses c ON c.id=m.course_id JOIN enrollments e ON e.course_id=c.id
+    WHERE l.id=? AND c.id=? AND e.student_id=? AND e.status='active'
+      AND c.status='published' AND l.status='published'
+  `;
+  const lesson=await env.DB.prepare(accessibleLesson).bind(lessonId,courseId,studentId).first();
+  if(!lesson)return json({success:false,error:"Lesson is not available for your course."},403);
+  await ensureStudentProgressSchema(env);
+  if(data.completed){
+    await env.DB.prepare(`
+      INSERT INTO edb_lesson_progress (student_id,lesson_id)
+      SELECT ?,accessible.id FROM (${accessibleLesson}) accessible WHERE 1=1
+      ON CONFLICT(student_id,lesson_id) DO NOTHING
+    `).bind(studentId,lessonId,courseId,studentId).run();
+  }else{
+    await env.DB.prepare(`
+      DELETE FROM edb_lesson_progress WHERE student_id=? AND lesson_id=? AND EXISTS (${accessibleLesson})
+    `).bind(studentId,lessonId,lessonId,courseId,studentId).run();
+  }
+  const row=await env.DB.prepare("SELECT 1 AS completed FROM edb_lesson_progress WHERE student_id=? AND lesson_id=?").bind(studentId,lessonId).first();
+  return json({success:true,lesson_id:lessonId,completed:Boolean(row)});
+}
+
 async function handleGetStudentCourses(request, env) {
   const user = await authenticateUser(request, env);
   if (!user) return json({ success: false, error: "Please login to view enrolled courses." }, 401);
@@ -1821,6 +1942,65 @@ async function handleDeveloperNotifications(request, env, id = null) {
     return json({ success: true, message: "Notice deleted." });
   }
   return json({ success: false, error: "Method not allowed." }, 405);
+}
+
+// Notifications are text-only and share the existing developer/public notifications table.
+// Both admin roles may manage notices; student/teacher sessions cannot read drafts or write.
+async function handleAdminNotifications(request, env, id = null) {
+  const auth = await requireStudentAdmin(request, env);
+  if (auth.error) return auth.error;
+  const method = request.method;
+  const columns = "id,title,body,category,published,published_at,created_at";
+  const getNotice = async (noticeId) => env.DB.prepare("SELECT "+columns+" FROM notifications WHERE id=?").bind(noticeId).first();
+  if (method === "GET") {
+    if (id) {
+      const notification = await getNotice(id);
+      return notification ? json({success:true,notification}) : json({success:false,error:"Notification not found."},404);
+    }
+    const rows = await env.DB.prepare("SELECT "+columns+" FROM notifications ORDER BY COALESCE(published_at,created_at) DESC, created_at DESC, id DESC").all();
+    return json({success:true, notifications:rows.results||[]});
+  }
+  if (!(method==="POST"&&!id) && !(["PUT","PATCH"].includes(method)&&id)) {
+    return json({success:false,error:"Method not allowed."},405);
+  }
+  if (Number(request.headers.get("content-length")||0)>65536) return json({success:false,error:"Notice is too large."},413);
+  let raw,payload;
+  try {
+    raw=await request.text();
+    if (new TextEncoder().encode(raw).length>65536) return json({success:false,error:"Notice is too large."},413);
+    payload=JSON.parse(raw);
+  } catch {
+    return json({success:false,error:"Invalid JSON body."},400);
+  }
+  if (!payload||typeof payload!=="object"||Array.isArray(payload)) return json({success:false,error:"Invalid notification."},400);
+  if (typeof payload.published!=="boolean") return json({success:false,error:"Choose draft or published status."},400);
+  const published=payload.published?1:0;
+  const now=new Date().toISOString();
+  if (method==="PATCH") {
+    // A status-only change cannot overwrite another administrator's title or details.
+    const result=await env.DB.prepare(`UPDATE notifications SET published=?,published_at=CASE WHEN ?=1 THEN COALESCE(published_at,?) ELSE NULL END WHERE id=?`)
+      .bind(published,published,now,id).run();
+    if(result.meta?.changes===0) return json({success:false,error:"Notification not found."},404);
+    const notification=await getNotice(id);
+    return notification?json({success:true,notification}):json({success:false,error:"Notification not found."},404);
+  }
+  if (typeof payload.title!=="string"||typeof payload.body!=="string"||(payload.category!==undefined&&typeof payload.category!=="string")) {
+    return json({success:false,error:"Title, category and notice details must be text."},400);
+  }
+  const title=payload.title.trim(), content=payload.body.trim(), category=(payload.category||"general").trim()||"general";
+  if(!title||!content) return json({success:false,error:"Title and notice details are required."},400);
+  if(title.length>200||content.length>12000||category.length>40) return json({success:false,error:"Title: maximum 200 characters; details: 12,000; category: 40."},400);
+  if(method==="POST") {
+    const noticeId=randomHex(16);
+    await env.DB.prepare("INSERT INTO notifications (id,title,body,category,published,published_at) VALUES (?,?,?,?,?,?)")
+      .bind(noticeId,title,content,category,published,published?now:null).run();
+    return json({success:true,id:noticeId,notification:await getNotice(noticeId)},201);
+  }
+  const result=await env.DB.prepare(`UPDATE notifications SET title=?,body=?,category=?,published=?,published_at=CASE WHEN ?=1 THEN COALESCE(published_at,?) ELSE NULL END WHERE id=?`)
+    .bind(title,content,category,published,published,now,id).run();
+  if(result.meta?.changes===0) return json({success:false,error:"Notification not found."},404);
+  const notification=await getNotice(id);
+  return notification?json({success:true,notification}):json({success:false,error:"Notification not found."},404);
 }
 
 async function handlePublicSiteSettings(request, env) {
@@ -2466,6 +2646,9 @@ export async function onRequest({ request, env }) {
     if (path === "/public/site-settings" && request.method === "GET") return await handlePublicSiteSettings(request, env);
     if (path === "/public/notifications" && request.method === "GET") return await handlePublicNotifications(request, env);
 
+    const adminNotice = path.match(/^\/admin\/notifications(?:\/([A-Za-z0-9_-]{1,128}))?\/?$/);
+    if (adminNotice) return await handleAdminNotifications(request,env,adminNotice[1]||null);
+
     // Admin Workspace v2 — preserve older list format on explicit legacy request.
     const workspacePath = path.match(/^\/admin\/(students|teachers|courses|payments|overview|stats|dashboard|analytics)(?:\/([A-Za-z0-9_-]{1,128}))?$/);
     if (workspacePath) {
@@ -2553,6 +2736,11 @@ export async function onRequest({ request, env }) {
     const paymentReview = path.match(/^\/admin\/payments\/([a-f0-9]+)\/(approve|reject)$/i);
     if (paymentReview && request.method === "POST") return await handleAdminVerifyPayment(request, env, paymentReview[1], paymentReview[2].toLowerCase());
 
+    if (path === "/student/progress" && request.method === "GET") return await handleStudentProgress(request, env);
+    const studentCourseProgress = path.match(/^\/student\/courses\/([a-f0-9]+)\/progress$/i);
+    if (studentCourseProgress && request.method === "GET") return await handleStudentCourseProgress(request, env, studentCourseProgress[1]);
+    const studentLessonProgress = path.match(/^\/student\/courses\/([a-f0-9]+)\/lessons\/([a-f0-9]+)\/progress$/i);
+    if (studentLessonProgress && request.method === "PUT") return await handleStudentMarkLesson(request, env, studentLessonProgress[1],studentLessonProgress[2]);
     if (path === "/student/courses" && request.method === "GET") return await handleGetStudentCourses(request, env);
     const studentCourseContent = path.match(/^\/student\/courses\/([a-f0-9]+)\/content$/i);
     if (studentCourseContent && request.method === "GET") return await handleStudentCourseContent(request, env, studentCourseContent[1]);
