@@ -43,9 +43,7 @@
     const group=document.createElement('span');group.className='edb-ticker-group';
     const text=document.createElement('span');text.className='edb-ticker-text';text.textContent=message;group.append(text);
     const copy=group.cloneNode(true);copy.classList.add('edb-ticker-copy');track.append(group,copy);viewport.append(track);
-    const toggle=document.createElement('button');toggle.type='button';toggle.className='edb-ticker-toggle';toggle.textContent='Pause';toggle.setAttribute('aria-label','Pause announcement animation');toggle.setAttribute('aria-pressed','false');
-    toggle.addEventListener('click',()=>{const paused=ticker.dataset.paused==='true';ticker.dataset.paused=String(!paused);toggle.textContent=paused?'Pause':'Resume';toggle.setAttribute('aria-label',paused?'Pause announcement animation':'Resume announcement animation');toggle.setAttribute('aria-pressed',String(!paused));});
-    ticker.append(label,viewport,toggle);header.after(ticker);
+    ticker.append(label,viewport);header.after(ticker);
     // Set each group to at least the visible width, preserving a readable speed on all screen sizes.
     let frame=0;
     const resize=()=>{cancelAnimationFrame(frame);frame=requestAnimationFrame(()=>{

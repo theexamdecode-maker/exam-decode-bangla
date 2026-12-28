@@ -16,11 +16,12 @@ body.edb-dashboard{margin:0;min-height:100vh;background:#f4f7fb;overflow-x:hidde
 .edb-live-ticker[data-ready="true"] .edb-ticker-copy{display:flex}
 .edb-live-ticker[data-ready="true"] .edb-ticker-track{animation:edb-announcement-scroll var(--edb-ticker-duration,20s) linear infinite}
 @keyframes edb-announcement-scroll{from{transform:translate3d(0,0,0)}to{transform:translate3d(-50%,0,0)}}
-.edb-live-ticker[data-paused="true"] .edb-ticker-track,.edb-ticker-viewport:hover .edb-ticker-track,.edb-ticker-viewport:focus-visible .edb-ticker-track{animation-play-state:paused}
-.edb-ticker-toggle{flex:0 0 auto;padding:4px 9px;border:1px solid #aec4ed;background:#f7faff;color:#1e50a9;border-radius:6px;font:600 11px/1.5 system-ui,sans-serif;cursor:pointer}
-.edb-ticker-toggle:hover{background:#dbe8ff}
-.edb-ticker-toggle:focus-visible,.edb-ticker-viewport:focus-visible{outline:2px solid #2563eb;outline-offset:2px}
-@media(max-width:480px){.edb-live-ticker{gap:8px;padding:7px 10px;font-size:12px}.edb-ticker-label{font-size:10px;padding:4px 6px}.edb-ticker-toggle{padding:3px 6px;font-size:10px}}
+/* Hover anywhere on the announcement bar to pause; resume on mouse exit. */
+.edb-live-ticker:hover .edb-ticker-track,.edb-ticker-viewport:focus-visible .edb-ticker-track{animation-play-state:paused}
+/* Hide any legacy button if an older script is still cached. */
+.edb-ticker-toggle{display:none!important}
+.edb-ticker-viewport:focus-visible{outline:2px solid #2563eb;outline-offset:2px}
+@media(max-width:480px){.edb-live-ticker{gap:8px;padding:7px 10px;font-size:12px}.edb-ticker-label{font-size:10px;padding:4px 6px}}
 @media(prefers-reduced-motion:reduce){.edb-live-ticker[data-ready="true"] .edb-ticker-track{animation:none!important;transform:none;display:block;width:auto;white-space:normal}.edb-ticker-group{width:auto!important;min-width:0;padding:0;display:block}.edb-ticker-text{white-space:normal;overflow-wrap:anywhere}.edb-live-ticker[data-ready="true"] .edb-ticker-copy,.edb-ticker-toggle{display:none}.edb-ticker-viewport{white-space:normal}}
 
 @media(max-width:900px){.edb-mobile-bar{position:sticky;top:0;display:flex;justify-content:space-between;align-items:center;gap:8px;background:#111e35;padding:12px 16px;color:white;z-index:110}.edb-mobile-bar a{color:white;text-decoration:none;font-weight:700;font-size:14px}.edb-mobile-bar button{border:1px solid #ffffff30;border-radius:7px;background:#ffffff15;color:white;padding:7px 10px;font:inherit}.edb-side-nav{display:none;width:min(285px,92vw);top:57px;box-shadow:12px 0 32px #111e353b}.edb-side-nav.open{display:flex}.edb-page-shell{margin-left:0;padding:18px 14px}.edb-page-shell>header{padding:14px!important}}
