@@ -8,87 +8,182 @@
 <link rel="stylesheet" href="/assets/global-chrome.css">
 <link rel="stylesheet" href="/assets/upgrade.css">
 <style>
-/* Student dashboard only. Other pages and the shared sidebar are unchanged. */
-body.student-clean{background:#f4f7fb;color:#18263d}
+/* Exam Decode Bangla student workspace — scoped to this page. */
+body.student-clean{--student-ink:#152442;--student-muted:#65738b;--student-line:#e1e8f3;--student-accent:#245ce7;background:#f3f6fc;color:var(--student-ink);font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
 body.student-clean [hidden]{display:none!important}
-#studentDashboard{width:100%;max-width:1170px;margin:0 auto;padding:24px clamp(16px,4vw,42px) 48px;min-width:0}
-body.student-clean.edb-dashboard .edb-page-shell>main#studentDashboard{max-width:1170px}
-#studentDashboard h1,#studentDashboard h2,#studentDashboard h3{color:#18263d;letter-spacing:-.025em}
-#studentDashboard .student-header{display:flex;align-items:center;justify-content:space-between;gap:16px;margin:0 0 22px;flex-wrap:wrap}
-#studentDashboard .student-header h1{font-size:clamp(25px,2.6vw,34px);line-height:1.2;margin:0}
+body.student-clean .edb-side-nav{background:linear-gradient(165deg,#101f3b 0%,#122644 58%,#101b32 100%);border-right:1px solid #304367;box-shadow:12px 0 36px #1a315b09;padding:24px 16px;gap:22px}
+body.student-clean .edb-side-brand{padding:2px 4px 22px;gap:10px;border-color:#ffffff1c}
+body.student-clean .edb-side-brand img{display:block;width:48px;height:48px;aspect-ratio:1/1;flex:0 0 48px;object-fit:contain;object-position:center;overflow:hidden;background:#fff;border:1px solid #ffffffaa;border-radius:50%;box-shadow:0 3px 12px #08102140}
+body.student-clean .edb-side-brand b{font-size:13px;line-height:1.4;color:#fff}
+body.student-clean .edb-side-brand small{color:#aebddd;font-size:11px}
+body.student-clean .edb-side-nav nav{gap:5px}
+body.student-clean .edb-side-nav .edb-nav-link{min-height:43px;padding:9px 10px;gap:10px;border:1px solid transparent;border-radius:10px;font-weight:550;color:#c7d4e9!important}
+body.student-clean .edb-side-nav .edb-nav-link span{display:grid;place-items:center;width:27px;height:27px;background:#ffffff0c;border-radius:7px;font-size:13px;color:#cad8f1}
+body.student-clean .edb-side-nav .edb-nav-link:hover{background:#ffffff12;color:#fff!important}
+body.student-clean .edb-side-nav .edb-nav-link.active{background:linear-gradient(100deg,#2655dc,#3776f7);border-color:#6192ff45;box-shadow:0 4px 16px #081a5140;color:#fff!important;font-weight:700}
+body.student-clean .edb-side-nav .edb-nav-link.active span{color:#fff;background:#ffffff21}
+body.student-clean .edb-signout{background:#ffffff0c!important;border-color:#ffffff22!important;border-radius:10px;font-weight:600}
+body.student-clean .edb-signout:hover{background:#ffffff1b!important}
+body.student-clean .edb-page-shell{padding:26px clamp(20px,3vw,50px) 54px;background:radial-gradient(ellipse at 100% -10%,#e4edfd 0,transparent 50%),#f3f6fc}
+body.student-clean .edb-mobile-bar{background:#142747;border-bottom:1px solid #3a4e73}
+#studentDashboard{width:100%;max-width:1240px;margin:0 auto;padding:26px clamp(16px,4vw,40px) 48px;min-width:0}
+body.student-clean.edb-dashboard .edb-page-shell>main#studentDashboard{max-width:1240px}
+#studentDashboard h1,#studentDashboard h2,#studentDashboard h3{color:var(--student-ink);letter-spacing:-.035em}
+#studentDashboard .student-header{display:flex;justify-content:space-between;align-items:center;gap:16px;margin:0 0 24px;flex-wrap:wrap}
+#studentDashboard .student-header h1{font-size:clamp(25px,3vw,35px);line-height:1.2;font-weight:780;margin:0}
+#studentDashboard .student-header-actions{display:flex;align-items:center;gap:10px}
+#studentDashboard .student-profile-link{display:flex;align-items:center;gap:9px;background:#fff;border:1px solid var(--student-line);border-radius:12px;padding:5px 12px 5px 5px;color:var(--student-ink);text-decoration:none;font-weight:650;font-size:12px;box-shadow:0 2px 5px #22375706}
+#studentDashboard .student-profile-link:hover{border-color:#a8bce8;background:#f8faff}
+#studentDashboard .student-avatar{display:grid;place-items:center;min-width:33px;height:33px;border-radius:9px;background:#e9efff;color:#2856c8;font-weight:800;font-size:12px;letter-spacing:.01em}
+#studentDashboard[data-view="profile"] .student-profile-link{display:none}
 body.edb-dashboard #logoutBtn{display:none}
-#studentDashboard .student-welcome{padding:20px 24px;margin-bottom:28px;background:#e9f0fe;border:1px solid #dce7fb;border-radius:14px}
-#studentDashboard .student-welcome h2{font-size:clamp(19px,2vw,24px);line-height:1.3;margin:0 0 5px;overflow-wrap:anywhere}
-#studentDashboard .student-welcome p{font-size:14px;color:#51647e;margin:0}
-#studentDashboard .section-heading{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin:0 0 16px}
-#studentDashboard .section-heading h2{font-size:20px;line-height:1.3;margin:0}
-#studentDashboard .browse-link{font-size:13px;font-weight:650;color:#2563eb;text-decoration:none;white-space:nowrap}
+#studentDashboard .student-welcome{position:relative;isolation:isolate;overflow:hidden;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:24px;padding:clamp(22px,3.2vw,34px);min-height:196px;border-radius:20px;background:radial-gradient(ellipse at 88% 15%,#487bf7 0,transparent 46%),linear-gradient(115deg,#142c57,#1c4aa0 70%,#2459bd);box-shadow:0 12px 28px #234d9b19;color:#fff;margin-bottom:28px}
+#studentDashboard .student-welcome::after{content:"";position:absolute;width:380px;height:380px;right:-100px;top:-178px;border:1px solid #ffffff17;border-radius:50%;box-shadow:0 0 0 30px #ffffff09,0 0 0 65px #ffffff07,0 0 0 100px #ffffff04;z-index:-1;pointer-events:none}
+#studentDashboard .student-welcome h2{font-size:clamp(23px,3vw,35px);line-height:1.2;color:#fff;font-weight:760;margin:0 0 9px;overflow-wrap:anywhere}
+#studentDashboard .student-welcome p{color:#e1eaff;font-size:14px;line-height:1.6;margin:0 0 18px;max-width:480px}
+#studentDashboard .hero-action{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:10px 15px;color:#1d428f;background:#fff;border-radius:9px;font-size:13px;line-height:1.4;font-weight:750;text-decoration:none;box-shadow:0 4px 12px #101c5030;white-space:normal}
+#studentDashboard .hero-action:hover{background:#edf3ff}
+#studentDashboard .hero-progress{display:grid;justify-items:center;gap:8px;min-width:142px;border-radius:16px;padding:12px 16px;background:#ffffff11;border:1px solid #ffffff22;text-align:center}
+#studentDashboard .completion-ring{--completion:0%;position:relative;isolation:isolate;width:112px;height:112px;border-radius:50%;background:conic-gradient(#83e3d4 var(--completion),#ffffff26 0);display:grid;place-items:center}
+#studentDashboard .completion-ring::before{content:"";position:absolute;inset:9px;border-radius:50%;background:#214b9c;z-index:-1}
+#studentDashboard .completion-ring strong{font-size:29px;font-weight:760;letter-spacing:-.05em;line-height:1;color:#fff;font-variant-numeric:tabular-nums}
+#studentDashboard .hero-progress-label{font-size:11px;font-weight:600;color:#e3edff}
+#studentDashboard .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+#studentDashboard .learning-progress{margin-bottom:30px}
+#studentDashboard .section-heading{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin:0 0 14px}
+#studentDashboard .section-heading h2,#studentDashboard .learning-progress h2{font-size:21px;line-height:1.3;margin:0;font-weight:740}
+#studentDashboard .browse-link{display:inline-flex;align-items:center;gap:5px;font-size:13px;font-weight:700;color:var(--student-accent);text-decoration:none;white-space:nowrap}
 #studentDashboard .browse-link:hover{text-decoration:underline}
 #studentDashboard[data-view="my-courses"] .section-heading h2{display:none}
 #studentDashboard[data-view="my-courses"] .section-heading{justify-content:flex-end}
-#studentDashboard .course-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,250px),1fr));gap:16px;align-items:stretch}
-#studentDashboard .course-item{display:flex;flex-direction:column;align-items:flex-start;gap:10px;background:#fff;border:1px solid #e0e7f0;border-radius:13px;padding:16px;min-width:0;overflow:hidden}
-#studentDashboard .course-item h3{font-size:17px;line-height:1.4;margin:0;overflow-wrap:anywhere}
-#studentDashboard .course-item p{font-size:13px;line-height:1.55;color:#64748b;margin:0;overflow-wrap:anywhere}
-#studentDashboard .course-item .student-course-image{display:block;width:100%;height:auto;aspect-ratio:16/9;object-fit:contain;object-position:center;background:#f1f5f9;border-radius:8px;margin:0 0 3px}
-#studentDashboard .course-item .pill{font-size:11px;line-height:1.4;font-weight:650;padding:4px 9px;margin:0;border-radius:20px;background:#e7efff;color:#1d4ed8}
-#studentDashboard .course-item .fee{font-size:14px;font-weight:700;color:#18263d}
-#studentDashboard .course-button,#logoutBtn{display:inline-flex;align-items:center;justify-content:center;border:0;border-radius:8px;background:#2563eb;color:#fff;font-family:inherit;font-size:13px;line-height:1.5;font-weight:650;padding:10px 15px;text-decoration:none;cursor:pointer;max-width:100%;white-space:normal;text-align:center}
-#studentDashboard .course-item .course-button{margin-top:auto}
-#studentDashboard .course-item .course-button:hover{background:#1d4ed8}
+#studentDashboard .progress-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+#studentDashboard .progress-metric{position:relative;background:#fff;border:1px solid var(--student-line);border-radius:15px;padding:16px 17px;min-width:0;display:flex;flex-direction:column;gap:8px;box-shadow:0 3px 8px #1b3e7e05}
+#studentDashboard .metric-icon{display:grid;place-items:center;width:35px;height:35px;background:#eaf0ff;color:#2c5bdc;border-radius:10px;font-size:18px;font-weight:800;line-height:1}
+#studentDashboard .metric-green .metric-icon{background:#e9f8f2;color:#108057}
+#studentDashboard .metric-violet .metric-icon{background:#f0ebff;color:#7250c7}
+#studentDashboard .metric-amber .metric-icon{background:#fff3de;color:#a86818;font-size:15px}
+#studentDashboard .metric-label{display:block;font-size:12px;color:var(--student-muted);font-weight:600;line-height:1.3}
+#studentDashboard .progress-metric strong{display:block;color:var(--student-ink);font-size:clamp(24px,2.7vw,31px);line-height:1.15;letter-spacing:-.048em;font-weight:770;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+#studentDashboard .progress-metric strong:empty::after{content:"—"}
+#studentDashboard .progress-note,#studentDashboard #progressStatus{font-size:12px;line-height:1.5;margin:9px 0 0;color:var(--student-muted);overflow-wrap:anywhere}
+#studentDashboard #progressStatus{color:#b45309}
+#studentDashboard #progressStatus:empty{display:none}
+#studentDashboard #latestMockResult{display:block;font-size:13px;font-weight:650;line-height:1.5;background:#eaf0fe;border:1px solid #dce7fb;border-radius:10px;padding:10px 14px;margin:12px 0 0;color:#2f4877;overflow-wrap:anywhere}
+#studentDashboard .course-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,263px),1fr));gap:18px;align-items:stretch}
+#studentDashboard .course-item{display:flex;flex-direction:column;align-items:flex-start;gap:11px;min-width:0;overflow:hidden;background:#fff;border:1px solid var(--student-line);border-radius:16px;padding:17px;box-shadow:0 4px 10px #172e6307;transition:box-shadow .2s,border-color .2s}
+#studentDashboard .course-item:hover{border-color:#b7c8ef;box-shadow:0 9px 24px #244a9410}
+#studentDashboard .course-item h3{font-size:17px;line-height:1.4;margin:0;overflow-wrap:anywhere;font-weight:720}
+#studentDashboard .course-item p{font-size:13px;line-height:1.6;color:var(--student-muted);margin:0;overflow-wrap:anywhere}
+#studentDashboard .course-item .student-course-image{display:block;width:calc(100% + 34px);max-width:none;height:auto;aspect-ratio:16/9;object-fit:contain;object-position:center;background:#edf2fa;border-radius:0;margin:-17px -17px 5px;border-bottom:1px solid #e4eaf4}
+#studentDashboard .course-item .pill{font-size:11px;line-height:1.4;font-weight:650;padding:5px 9px;margin:0;border-radius:20px;background:#e8f5ef;color:#13714b}
+#studentDashboard .course-item .payment-pending{background:#fff3de;color:#a15c13}
+#studentDashboard .course-item .fee{font-size:15px;font-weight:740;color:var(--student-ink)}
+#studentDashboard .course-progress{width:100%;font-size:12px;color:var(--student-muted);margin:4px 0 8px}
+#studentDashboard .course-progress-label{display:flex;justify-content:space-between;align-items:center;gap:5px;flex-wrap:wrap;margin-bottom:7px}
+#studentDashboard .course-progress-label strong{color:#245ce7;font-size:12px;font-weight:750}
+#studentDashboard .course-progress progress{display:block;width:100%;height:8px;border:0;border-radius:20px;overflow:hidden;accent-color:#245ce7;background:#e6edf7}
+#studentDashboard .course-progress progress::-webkit-progress-bar{background:#e6edf7;border-radius:20px}
+#studentDashboard .course-progress progress::-webkit-progress-value{background:linear-gradient(90deg,#315fe9,#5c8cff);border-radius:20px}
+#studentDashboard .course-progress progress::-moz-progress-bar{background:#245ce7;border-radius:20px}
+#studentDashboard .course-button,#logoutBtn{display:inline-flex;align-items:center;justify-content:center;border:0;border-radius:10px;background:linear-gradient(100deg,#2655dc,#3776f7);color:#fff;font-family:inherit;font-size:13px;line-height:1.5;font-weight:700;padding:11px 15px;text-decoration:none;cursor:pointer;max-width:100%;white-space:normal;text-align:center}
+#studentDashboard .course-item .course-button{margin-top:auto;width:100%}
+#studentDashboard .course-item .course-button:hover{background:#1e4bc6}
 #studentDashboard .course-item .course-button:disabled{opacity:.6;cursor:wait}
-#studentDashboard .course-list>.notice{grid-column:1/-1;padding:20px;border:1px solid #e0e7f0;border-radius:12px;background:#fff;color:#64748b;font-size:14px;margin:0;display:block;overflow-wrap:anywhere}
-#studentDashboard .course-list>.notice a{font-weight:650}
-#studentDashboard .catalogue-intro{font-size:14px;color:#64748b;margin:0 0 18px}
-#studentDashboard .profile-panel{background:#fff;border:1px solid #e0e7f0;border-radius:13px;padding:8px 22px;max-width:620px}
+#studentDashboard .course-list>.notice{grid-column:1/-1;display:block;padding:23px;border:1px solid var(--student-line);border-radius:15px;background:#fff;color:var(--student-muted);font-size:14px;margin:0;overflow-wrap:anywhere}
+#studentDashboard .course-list>.notice a{font-weight:700}
+#studentDashboard .catalogue-intro{font-size:14px;color:var(--student-muted);margin:0 0 18px}
+#studentDashboard .profile-panel{background:#fff;border:1px solid var(--student-line);border-radius:16px;padding:9px 24px;max-width:680px;box-shadow:0 3px 10px #22375706}
 #studentDashboard .profile-panel dl{margin:0}
-#studentDashboard .profile-panel dl>div{display:grid;gap:5px;padding:16px 0;border-bottom:1px solid #e2e8f0}
+#studentDashboard .profile-panel dl>div{display:grid;gap:5px;padding:18px 0;border-bottom:1px solid #e8edf5}
 #studentDashboard .profile-panel dl>div:last-child{border:0}
-#studentDashboard .profile-panel dt{font-size:12px;font-weight:650;color:#64748b}
-#studentDashboard .profile-panel dd{font-size:15px;color:#18263d;margin:0;overflow-wrap:anywhere}
+#studentDashboard .profile-panel dt{font-size:12px;font-weight:650;color:var(--student-muted)}
+#studentDashboard .profile-panel dd{font-size:15px;color:var(--student-ink);margin:0;overflow-wrap:anywhere}
 #studentDashboard #profileStatus{font-size:13px;color:#b45309;margin:12px 0}
 #studentDashboard #profileStatus:empty{display:none}
-body.student-clean .edb-side-nav .edb-nav-link{min-height:38px}
-@media(max-width:900px){#studentDashboard .student-header{margin-bottom:18px}#studentDashboard .student-welcome{margin-bottom:22px;padding:16px 18px}}
-@media(max-width:480px){#studentDashboard .course-list{grid-template-columns:minmax(0,1fr)}#studentDashboard .section-heading{gap:8px}#studentDashboard .section-heading h2{font-size:18px}#studentDashboard .student-header h1{font-size:25px}#studentDashboard .profile-panel{padding:6px 16px}}
-/* Compact learning progress, with real values from the student's API. */
-#studentDashboard .learning-progress{margin-bottom:28px}
-#studentDashboard .learning-progress h2{font-size:20px;margin:0 0 13px}
-#studentDashboard .progress-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
-#studentDashboard .progress-metric{background:#fff;border:1px solid #e0e7f0;border-radius:12px;padding:14px 15px;min-width:0}
-#studentDashboard .progress-metric span{display:block;font-size:12px;color:#64748b;line-height:1.35}
-#studentDashboard .progress-metric strong{display:block;color:#18263d;letter-spacing:-.035em;font-size:clamp(20px,2.3vw,28px);line-height:1.3;margin:4px 0 2px;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
-#studentDashboard .progress-metric small{font-size:11px;color:#64748b;display:block}
-#studentDashboard .progress-metric progress,#studentDashboard .course-progress progress{display:block;width:100%;height:7px;border:0;border-radius:20px;overflow:hidden;accent-color:#2563eb;background:#e6edf7}
-#studentDashboard progress::-webkit-progress-bar{background:#e6edf7;border-radius:20px}
-#studentDashboard progress::-webkit-progress-value{background:#2563eb;border-radius:20px}
-#studentDashboard progress::-moz-progress-bar{background:#2563eb;border-radius:20px}
-#studentDashboard .progress-note,#studentDashboard #latestMockResult,#studentDashboard #progressStatus{font-size:12px;line-height:1.5;margin:9px 0 0;color:#64748b;overflow-wrap:anywhere}
-#studentDashboard #progressStatus{color:#b45309}
-#studentDashboard .course-progress{width:100%;font-size:12px;color:#64748b;margin:2px 0 4px}
-#studentDashboard .course-progress-label{display:flex;justify-content:space-between;align-items:center;gap:5px;flex-wrap:wrap;margin-bottom:6px}
-#studentDashboard .course-progress-label strong{color:#2563eb;font-size:12px;font-weight:700}
-@media(max-width:1050px){#studentDashboard .progress-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(max-width:360px){#studentDashboard .progress-metrics{gap:8px}#studentDashboard .progress-metric{padding:10px}}
+@media(max-width:1130px) and (min-width:901px){#studentDashboard .progress-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:900px){body.student-clean .edb-page-shell{padding:20px 16px 36px}#studentDashboard .student-header{margin-bottom:18px}#studentDashboard .progress-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}#studentDashboard .student-welcome{margin-bottom:24px}}
+@media(max-width:540px){#studentDashboard .student-header h1{font-size:25px}#studentDashboard .student-header-actions{gap:7px}#studentDashboard .student-profile-link{padding:4px}#studentDashboard .student-profile-link>span:last-child{display:none}#studentDashboard .student-welcome{grid-template-columns:minmax(0,1fr) auto;gap:10px;padding:18px;min-height:0;border-radius:16px}#studentDashboard .student-welcome h2{font-size:22px}#studentDashboard .student-welcome p{font-size:12px;margin-bottom:13px}#studentDashboard .hero-progress{padding:7px;min-width:90px;gap:6px;border:0;background:transparent}#studentDashboard .completion-ring{width:80px;height:80px}#studentDashboard .completion-ring::before{inset:7px}#studentDashboard .completion-ring strong{font-size:21px}#studentDashboard .hero-progress-label{font-size:10px;max-width:86px}#studentDashboard .progress-metrics{gap:10px}#studentDashboard .progress-metric{padding:12px;gap:6px}#studentDashboard .course-list{grid-template-columns:minmax(0,1fr)}#studentDashboard .section-heading h2{font-size:19px}#studentDashboard .profile-panel{padding:6px 16px}}
+@media(max-width:360px){#studentDashboard .student-welcome{grid-template-columns:minmax(0,1fr)}#studentDashboard .hero-progress{grid-template-columns:auto minmax(0,1fr);justify-items:start;justify-content:start;text-align:left}#studentDashboard .hero-progress-label{max-width:none}#studentDashboard .progress-metric{padding:10px}}
+/* Calm, finite entrance animations. No continuous bouncing or flashing. */
+@property --completion{
+ syntax:"<percentage>";
+ inherits:false;
+ initial-value:0%;
+}
+@keyframes edbStudentEnter{
+ from{opacity:0;transform:translateY(12px)}
+ to{opacity:1;transform:translateY(0)}
+}
+@keyframes edbStudentSidebarEnter{
+ from{opacity:0;transform:translateX(-10px)}
+ to{opacity:1;transform:translateX(0)}
+}
+@keyframes edbStudentProgressFill{
+ from{transform:scaleX(0)}
+ to{transform:scaleX(1)}
+}
+@keyframes edbStudentHeroGlow{
+ from{opacity:.25;transform:translate(-12px,9px) scale(.94)}
+ to{opacity:1;transform:translate(0,0) scale(1)}
+}
+@media(prefers-reduced-motion:no-preference){
+ body.student-clean .edb-side-nav{animation:edbStudentSidebarEnter .45s cubic-bezier(.2,.7,.2,1) backwards}
+ #studentDashboard .student-header{animation:edbStudentEnter .42s cubic-bezier(.2,.7,.2,1) backwards}
+ #studentDashboard .student-welcome{animation:edbStudentEnter .58s cubic-bezier(.2,.7,.2,1) .06s backwards}
+ #studentDashboard .student-welcome::after{animation:edbStudentHeroGlow 2.4s cubic-bezier(.2,.7,.2,1) .18s backwards}
+ #studentDashboard .section-heading,#studentDashboard .catalogue-intro,#studentDashboard .profile-panel{animation:edbStudentEnter .45s ease-out .1s backwards}
+ #studentDashboard .progress-metric{animation:edbStudentEnter .45s ease-out .16s backwards;transition:box-shadow .2s ease,border-color .2s ease}
+ #studentDashboard .progress-metric:nth-child(2){animation-delay:.22s}
+ #studentDashboard .progress-metric:nth-child(3){animation-delay:.28s}
+ #studentDashboard .progress-metric:nth-child(4){animation-delay:.34s}
+ #studentDashboard #latestMockResult{animation:edbStudentEnter .45s ease-out .32s backwards}
+ #studentDashboard .course-item{animation:edbStudentEnter .5s ease-out .12s backwards;transition:transform .22s ease,box-shadow .22s ease,border-color .22s ease}
+ #studentDashboard .course-item:nth-child(2n){animation-delay:.18s}
+ #studentDashboard .course-item:nth-child(3n){animation-delay:.24s}
+ #studentDashboard .completion-ring{transition:--completion 1.25s cubic-bezier(.16,1,.3,1)}
+ #studentDashboard .course-progress progress::-webkit-progress-value{transform-origin:left center;animation:edbStudentProgressFill .85s cubic-bezier(.15,.8,.3,1) backwards}
+ #studentDashboard .course-progress progress::-moz-progress-bar{transform-origin:left center;animation:edbStudentProgressFill .85s cubic-bezier(.15,.8,.3,1) backwards}
+ #studentDashboard .hero-action,#studentDashboard .student-profile-link,#studentDashboard .course-button{transition:transform .18s ease,background .18s ease,box-shadow .18s ease,border-color .18s ease}
+ body.student-clean .edb-side-nav .edb-nav-link{transition:background .18s ease,box-shadow .18s ease,border-color .18s ease}
+}
+@media(hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference){
+ #studentDashboard .course-item:hover{transform:translateY(-4px)}
+ #studentDashboard .progress-metric:hover{border-color:#c6d5f4;box-shadow:0 6px 18px #244a940c}
+ #studentDashboard .hero-action:hover,#studentDashboard .course-button:hover,#studentDashboard .student-profile-link:hover{transform:translateY(-2px)}
+}
+@media(prefers-reduced-motion:reduce){
+ body.student-clean .edb-side-nav,body.student-clean #studentDashboard *,body.student-clean #studentDashboard *::before,body.student-clean #studentDashboard *::after{animation:none!important;transition:none!important}
+}
 </style>
 </head>
 <body class="student-clean">
 <main class="dashboard" id="studentDashboard" data-view="overview">
  <header class="student-header">
   <h1 id="viewTitle">Student Dashboard</h1>
-  <button id="logoutBtn" type="button">Sign out</button>
+  <div class="student-header-actions">
+   <a class="student-profile-link" href="#profile" aria-label="My profile"><span class="student-avatar" id="studentInitials" aria-hidden="true">S</span><span>My profile</span></a>
+   <button id="logoutBtn" type="button">Sign out</button>
+  </div>
  </header>
  <section class="student-welcome" id="dashboardWelcome">
-  <h2 id="studentWelcome">Welcome!</h2>
-  <p>Continue learning from your enrolled courses.</p>
+  <div class="welcome-copy">
+   <h2 id="studentWelcome">Welcome!</h2>
+   <p>Continue learning from your enrolled courses.</p>
+   <a id="heroCourseLink" class="hero-action" href="#available-courses">Browse courses →</a>
+  </div>
+  <div class="hero-progress">
+   <div class="completion-ring" id="completionRing" aria-hidden="true"><strong id="progressPercent">—</strong></div>
+   <progress class="sr-only" id="overallProgressBar" max="100" value="0" aria-label="Overall lesson completion" hidden></progress>
+   <span class="hero-progress-label" id="heroProgressLabel">Overall lesson progress</span>
+  </div>
  </section>
  <section class="learning-progress" id="learningProgress" aria-labelledby="learningProgressTitle">
-  <h2 id="learningProgressTitle">Learning Progress</h2>
+  <div class="section-heading"><h2 id="learningProgressTitle">Learning Progress</h2><a class="browse-link" href="/mock-test.html">Practice mock tests →</a></div>
   <div class="progress-metrics">
-   <div class="progress-metric"><span>Enrolled courses</span><strong id="progressCourses">—</strong></div>
-   <div class="progress-metric"><span>Lessons completed</span><strong id="progressLessons">—</strong><progress id="overallProgressBar" max="100" value="0" aria-label="Overall lesson completion" hidden></progress><small id="progressPercent"></small></div>
-   <div class="progress-metric"><span>Mock tests submitted</span><strong id="progressTests">—</strong></div>
-   <div class="progress-metric"><span>Average mock score</span><strong id="progressAverage">—</strong></div>
+   <div class="progress-metric"><span class="metric-icon" aria-hidden="true">▤</span><span class="metric-label">Enrolled courses</span><strong id="progressCourses">—</strong></div>
+   <div class="progress-metric metric-green"><span class="metric-icon" aria-hidden="true">✓</span><span class="metric-label">Lessons completed</span><strong id="progressLessons">—</strong></div>
+   <div class="progress-metric metric-violet"><span class="metric-icon" aria-hidden="true">✎</span><span class="metric-label">Mock tests submitted</span><strong id="progressTests">—</strong></div>
+   <div class="progress-metric metric-amber"><span class="metric-icon" aria-hidden="true">%</span><span class="metric-label">Average mock score</span><strong id="progressAverage">—</strong></div>
   </div>
   <p id="latestMockResult" hidden></p>
   <p class="progress-note">Lesson progress is based on lessons you mark complete.</p>
@@ -189,7 +284,12 @@ async function loadProgress(){
   document.getElementById('progressCourses').textContent=countNumber(stats.courses_enrolled);
   document.getElementById('progressLessons').textContent=total?done+' / '+total:'—';
   const bar=document.getElementById('overallProgressBar');bar.hidden=!total;bar.value=percent;
-  document.getElementById('progressPercent').textContent=total?percent+'% complete':'No published lessons yet';
+  document.getElementById('progressPercent').textContent=total?percent+'%':'—';
+  const ring=document.getElementById('completionRing');
+  // Ensure the first paint has a starting value, even if the API resolves immediately.
+  getComputedStyle(ring).getPropertyValue('--completion');
+  ring.style.setProperty('--completion',percent+'%');
+  document.getElementById('heroProgressLabel').textContent=total?'Overall lesson progress':'No published lessons yet';
   document.getElementById('progressTests').textContent=countNumber(stats.tests_completed);
   const avg=stats.average_score_percent;
   document.getElementById('progressAverage').textContent=avg!==null&&avg!==undefined&&Number.isFinite(Number(avg))?displayScore(avg)+'%':'—';
@@ -201,7 +301,9 @@ async function loadProgress(){
   progressLoadFailed=true;progressData=null;
   for(const id of ['progressCourses','progressLessons','progressTests','progressAverage'])document.getElementById(id).textContent='—';
   document.getElementById('overallProgressBar').hidden=true;
-  document.getElementById('progressPercent').textContent='';
+  document.getElementById('progressPercent').textContent='—';
+  document.getElementById('completionRing').style.setProperty('--completion','0%');
+  document.getElementById('heroProgressLabel').textContent='Progress unavailable';
   document.getElementById('latestMockResult').hidden=true;
   status.textContent='Learning progress is unavailable. Please reload to try again.';
  }
@@ -251,6 +353,15 @@ window.addEventListener('hashchange',()=>{
  requestAnimationFrame(()=>window.scrollTo({top:0,behavior:'instant'}));
 });
 document.addEventListener('DOMContentLoaded',()=>{
+ // Student sidebar uses the original square PNG; retain a round fallback if PNG is missing.
+ const logo=document.querySelector('.edb-side-brand img');
+ if(logo){
+  const fallback=logo.getAttribute('src');
+  if(fallback&&fallback!=='/assets/exam-decode-logo.png'){
+   logo.addEventListener('error',()=>{logo.src=fallback;},{once:true});
+  }
+  logo.src='/assets/exam-decode-logo.png';
+ }
  showView();
  const nav=document.getElementById('edb-nav');
  if(nav)nav.addEventListener('click',event=>{
@@ -265,6 +376,8 @@ async function init(){
   if(['admin','super_admin'].includes(me.user.role)){location.replace('/admin.html');return}
   if(me.user.role==='teacher'){location.replace('/teacher.html');return}
   document.getElementById('studentWelcome').textContent=me.user.name?'Welcome, '+me.user.name+'!':'Welcome!';
+  const initials=String(me.user.name||'Student').trim().split(/\s+/).filter(Boolean).slice(0,2).map(part=>Array.from(part)[0]||'').join('').toLocaleUpperCase();
+  document.getElementById('studentInitials').textContent=initials||'S';
   document.getElementById('profileName').textContent=me.user.name||'Not provided';
   document.getElementById('profileEmail').textContent=me.user.email||'Not provided';
   document.getElementById('profilePhone').textContent=me.user.phone||'Not provided';
@@ -277,8 +390,8 @@ async function init(){
   document.getElementById('progressStatus').textContent='Learning progress is unavailable.';
  }
 }
-async function loadEnrolled(){const box=document.getElementById('enrolledList');try{const d=await api('/api/student/courses');const courses=Array.isArray(d.courses)?d.courses:[];box.innerHTML=courses.length?courses.map(c=>`<article class="course-item"><span class="pill">Enrolled</span><h3>${esc(c.name)}</h3><p>Access: ${esc(c.access_type||'lifetime')}</p><div class="course-progress" data-course-progress="${esc(c.id)}">Loading progress…</div><a class="course-button" href="/course-player.html?course_id=${encodeURIComponent(c.id)}">Open Course →</a></article>`).join(''):'<p class="notice">No enrolled courses yet. <a href="#available-courses">Browse available courses →</a></p>';renderCourseImages(box,courses);renderCourseProgress();}catch(e){box.innerHTML='<p class="notice">'+esc(e.message)+'</p>';}}
-async function loadAvailable(){const box=document.getElementById('availableList');try{const d=await api('/api/student/course-catalog');const courses=Array.isArray(d.courses)?d.courses:[];box.innerHTML=courses.length?courses.map(c=>{const enrolled=Number(c.is_enrolled)===1;const pending=c.payment_status==='pending';const rejected=c.payment_status==='rejected';const fee=Number(c.fee||0);let action=enrolled?`<a class="course-button" href="/course-player.html?course_id=${encodeURIComponent(c.id)}">Open Course →</a>`:fee===0?`<button class="course-button" data-enrol="${esc(c.id)}">Enrol Free</button>`:pending?'<span class="pill">Payment Pending</span>':rejected?`<a class="course-button" href="/payment.html?course_id=${encodeURIComponent(c.id)}">Resubmit Payment</a>`:`<a class="course-button" href="/payment.html?course_id=${encodeURIComponent(c.id)}">Buy Now</a>`;return `<article class="course-item"><h3>${esc(c.name)}</h3><p>${esc(c.description||'Course access and learning materials.')}</p><p class="fee">${fee===0?'FREE':'Course Fee: ₹'+fee}</p>${action}</article>`}).join(''):'<p class="notice">No published courses are available right now.</p>';renderCourseImages(box,courses);}catch(e){box.innerHTML='<p class="notice">'+esc(e.message)+'</p>';}}
+async function loadEnrolled(){const box=document.getElementById('enrolledList');try{const d=await api('/api/student/courses');const courses=Array.isArray(d.courses)?d.courses:[];const heroLink=document.getElementById('heroCourseLink');heroLink.href=courses.length?'#my-courses':'#available-courses';heroLink.textContent=courses.length?'Continue learning →':'Browse courses →';box.innerHTML=courses.length?courses.map(c=>`<article class="course-item"><span class="pill">Enrolled</span><h3>${esc(c.name)}</h3><p>Access: ${esc(c.access_type||'lifetime')}</p><div class="course-progress" data-course-progress="${esc(c.id)}">Loading progress…</div><a class="course-button" href="/course-player.html?course_id=${encodeURIComponent(c.id)}">Open Course →</a></article>`).join(''):'<p class="notice">No enrolled courses yet. <a href="#available-courses">Browse available courses →</a></p>';renderCourseImages(box,courses);renderCourseProgress();}catch(e){box.innerHTML='<p class="notice">'+esc(e.message)+'</p>';}}
+async function loadAvailable(){const box=document.getElementById('availableList');try{const d=await api('/api/student/course-catalog');const courses=Array.isArray(d.courses)?d.courses:[];box.innerHTML=courses.length?courses.map(c=>{const enrolled=Number(c.is_enrolled)===1;const pending=c.payment_status==='pending';const rejected=c.payment_status==='rejected';const fee=Number(c.fee||0);let action=enrolled?`<a class="course-button" href="/course-player.html?course_id=${encodeURIComponent(c.id)}">Open Course →</a>`:fee===0?`<button class="course-button" data-enrol="${esc(c.id)}">Enrol Free</button>`:pending?'<span class="pill payment-pending">Payment Pending</span>':rejected?`<a class="course-button" href="/payment.html?course_id=${encodeURIComponent(c.id)}">Resubmit Payment</a>`:`<a class="course-button" href="/payment.html?course_id=${encodeURIComponent(c.id)}">Buy Now</a>`;return `<article class="course-item"><h3>${esc(c.name)}</h3><p>${esc(c.description||'Course access and learning materials.')}</p><p class="fee">${fee===0?'FREE':'Course Fee: ₹'+fee}</p>${action}</article>`}).join(''):'<p class="notice">No published courses are available right now.</p>';renderCourseImages(box,courses);}catch(e){box.innerHTML='<p class="notice">'+esc(e.message)+'</p>';}}
 async function enrolFree(id,button){button.disabled=true;button.textContent='Please wait...';try{const d=await api('/api/student/courses/'+id+'/enrol',{method:'POST'});alert(d.message||'Enrolment successful');await Promise.all([loadEnrolled(),loadAvailable(),loadProgress()]);}catch(e){alert(e.message);button.disabled=false;button.textContent='Enrol Free';}}
 document.getElementById('availableList').addEventListener('click',e=>{const b=e.target.closest('button[data-enrol]');if(b)enrolFree(b.dataset.enrol,b)});document.getElementById('logoutBtn').onclick=async()=>{try{await fetch('/api/logout',{method:'POST',headers})}catch{}sessionStorage.removeItem('edb_token');location.href='/login.html';};
 </script>
