@@ -96,8 +96,18 @@ body[data-edb-contact] .page-footer{background:linear-gradient(110deg,#092f47,#0
 }
 @media(max-width:350px){body[data-edb-contact] .home-brand-name{display:none}body[data-edb-contact] .contact-actions{flex-direction:column;align-items:stretch}}
 </style>
+<!-- Exam Decode Bangla PWA -->
+<link rel="manifest" href="/manifest.json">
+<link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Exam Decode Bangla">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="stylesheet" href="/assets/pwa.css">
+<script defer src="/assets/pwa.js"></script>
 </head>
 <body data-edb-contact>
+<p class="edb-offline-banner" role="status" data-pwa-offline-banner hidden>You are offline. Only basic saved website information is available; reconnect for live content.</p>
 <header class="site-header">
 <a class="brand" href="/index.html" aria-label="Exam Decode Bangla home"><img src="/assets/exam-decode-logo.png" alt="Exam Decode Bangla logo"><span class="home-brand-name">Exam Decode <strong>Bangla</strong></span></a>
 <button class="menu-toggle" id="menuToggle" aria-label="Toggle navigation" aria-expanded="false">☰</button>

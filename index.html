@@ -173,8 +173,18 @@ body[data-edb-home] .home-carousel .home-card-copy{min-height:155px}
 @media(prefers-reduced-motion:reduce){body[data-edb-home] .home-slide-button,body[data-edb-home] .home-slide-dot::before{transition:none}}
 
 </style>
+<!-- Exam Decode Bangla PWA -->
+<link rel="manifest" href="/manifest.json">
+<link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Exam Decode Bangla">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="stylesheet" href="/assets/pwa.css">
+<script defer src="/assets/pwa.js"></script>
 </head>
 <body data-edb-home>
+<p class="edb-offline-banner" role="status" data-pwa-offline-banner hidden>You are offline. Only basic saved website information is available; reconnect for live content.</p>
 <header class="site-header">
 <a class="brand" href="/index.html" aria-label="Exam Decode Bangla home"><img src="/assets/exam-decode-logo.png" alt="Exam Decode Bangla logo"><span class="home-brand-name">Exam Decode <strong>Bangla</strong></span></a>
 <button class="menu-toggle" id="menuToggle" aria-label="Toggle navigation" aria-expanded="false">☰</button>
@@ -197,6 +207,7 @@ body[data-edb-home] .home-carousel .home-card-copy{min-height:155px}
   <div class="home-actions">
    <a class="home-btn home-btn-primary" href="/courses.html">Explore courses <span aria-hidden="true">→</span></a>
    <a class="home-btn home-btn-outline" href="/register.html">Create an account</a>
+   <a class="home-btn home-btn-outline edb-install-link" href="/install.html" data-pwa-install-link><span aria-hidden="true">↓</span> Install free app</a>
   </div>
  </div>
  <div class="home-hero-visual">
@@ -230,7 +241,7 @@ body[data-edb-home] .home-carousel .home-card-copy{min-height:155px}
 <footer class="page-footer">
 <span>© <span id="year"></span> Exam Decode Bangla. All Rights Reserved.</span>
 <span class="version-label">Version 2.0</span><span class="footer-credit">Developed by Mrityunjay Kumar</span>
-<span class="footer-links"><a href="/index.html">Home</a><a href="/contact.html">Contact</a></span>
+<span class="footer-links"><a href="/index.html">Home</a><a href="/contact.html">Contact</a><a href="/install.html" data-pwa-install-link>Install App</a></span>
 <span class="footer-socials"><a href="https://www.youtube.com/@TheExamDecode" target="_blank" rel="noopener">YouTube</a><a href="https://www.facebook.com/examdecodebangla/" target="_blank" rel="noopener">Facebook</a><a href="https://t.me/ExamDecodeBangla" target="_blank" rel="noopener">Telegram</a></span>
 </footer><a class="whatsapp-float" href="https://wa.me/918293707067?text=Hello%20Exam%20Decode%20Bangla!%20I%20want%20to%20know%20more%20about%20your%20courses%20and%20admission%20process." target="_blank" rel="noopener" aria-label="Chat with us on WhatsApp">☏</a>
 <script src="/assets/site.js"></script>

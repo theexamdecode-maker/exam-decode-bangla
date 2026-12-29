@@ -37,3 +37,6 @@ This is a **starter project**, not a production-ready LMS yet. The public websit
 
 ## Local preview
 Serve this folder with any static web server. The `/api/*` routes require Cloudflare Pages Functions and a D1 binding to work.
+
+## Free installable PWA
+The website includes a Progressive Web App layer. See [PWA-DEPLOYMENT.md](PWA-DEPLOYMENT.md) for installation, existing-project deployment and safe offline/update behavior.
