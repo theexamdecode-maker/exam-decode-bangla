@@ -119,6 +119,59 @@ body[data-edb-home] .home-main :focus-visible{outline:3px solid #168f98;outline-
  body[data-edb-home] .home-cta{align-items:flex-start;flex-direction:column;gap:15px;margin-top:29px;padding:24px 20px}
 }
 @media(max-width:350px){body[data-edb-home] .home-brand-name{display:none}body[data-edb-home] .home-quick-grid{grid-template-columns:1fr}body[data-edb-home] .home-actions{flex-direction:column;align-items:stretch;width:100%}}
+
+/* Homepage responsive slide cards; other pages and the announcement ticker are untouched. */
+body[data-edb-home] .home-carousel{min-width:0;width:100%;position:relative;--home-carousel-gap:14px;--home-carousel-columns:1;--home-carousel-gaps:0px}
+body[data-edb-home] .home-carousel[data-carousel="quick"]{margin-top:19px}
+body[data-edb-home] .home-carousel .home-carousel-track{
+ display:grid;grid-template-columns:none!important;grid-auto-flow:column;
+ grid-auto-columns:calc((100% - var(--home-carousel-gaps)) / var(--home-carousel-columns));
+ gap:var(--home-carousel-gap);align-items:stretch;width:100%;min-width:0;
+ margin:0;padding:4px 0 12px;overflow-x:auto;overflow-y:hidden;
+ position:relative;scroll-snap-type:x mandatory;overscroll-behavior-x:contain;
+ scrollbar-width:none;-webkit-overflow-scrolling:touch;scroll-behavior:auto;
+}
+body[data-edb-home] .home-carousel-track::-webkit-scrollbar{display:none}
+body[data-edb-home] .home-carousel-track > :is(.home-quick,.home-card,.home-news-link){scroll-snap-align:start;scroll-snap-stop:normal;min-width:0;flex-shrink:0;animation:none}
+body[data-edb-home] .home-carousel-track > :is(.home-quick,.home-card,.home-news-link):focus-visible{outline-offset:-3px}
+body[data-edb-home] .home-quick:nth-child(5) .home-quick-icon{background:#e0f5ee;color:#0b806d}
+body[data-edb-home] .home-carousel-controls{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:35px;padding:0 3px}
+body[data-edb-home] .home-carousel-controls[hidden]{display:none!important}
+body[data-edb-home] .home-slide-button{
+ flex:0 0 auto;display:grid;place-items:center;width:36px;height:36px;border-radius:11px;
+ border:1px solid #bfdde1;background:#faffff;color:#11667a;font:750 19px/1 system-ui,sans-serif;cursor:pointer;
+ box-shadow:0 3px 9px #0a60700c;transition:color .18s,background .18s,border-color .18s,transform .18s;
+}
+body[data-edb-home] .home-slide-button:hover{background:#e0f5f0;border-color:#87c8c6;transform:translateY(-1px)}
+body[data-edb-home] .home-slide-dots{display:flex;justify-content:center;align-items:center;gap:7px;flex-wrap:wrap;min-width:0;padding:3px}
+body[data-edb-home] .home-slide-dot{display:grid;place-items:center;width:20px;height:23px;cursor:pointer;background:transparent;border:0;padding:0;border-radius:10px}
+body[data-edb-home] .home-slide-dot::before{content:"";display:block;width:7px;height:7px;border-radius:10px;background:#a4c7cd;transition:width .28s cubic-bezier(.2,.7,.2,1),background .28s}
+body[data-edb-home] .home-slide-dot[aria-current="true"]::before{width:19px;background:linear-gradient(100deg,#096b99,#0b947c)}
+body[data-edb-home] .home-carousel .home-news-link{min-height:122px}
+body[data-edb-home] .home-carousel[data-carousel="notices"] .home-news-link{min-height:122px}
+body[data-edb-home] .home-carousel .home-quick{min-height:100px}
+body[data-edb-home] .home-carousel .home-card-copy{min-height:155px}
+@media(min-width:761px){
+ body[data-edb-home] .home-carousel[data-carousel="courses"][data-single-wide="true"] .home-card{display:grid;grid-template-columns:minmax(0,.95fr) minmax(0,1.05fr);align-items:stretch}
+ body[data-edb-home] .home-carousel[data-carousel="courses"][data-single-wide="true"] .home-course-cover{height:100%;min-height:210px;aspect-ratio:auto}
+ body[data-edb-home] .home-carousel[data-carousel="courses"][data-single-wide="true"] .home-card-copy{justify-content:center;padding:clamp(19px,3vw,36px)}
+ body[data-edb-home] .home-carousel[data-carousel="courses"][data-single-wide="true"] .home-card-bottom{margin-top:16px}
+}
+@media(max-width:760px){
+ body[data-edb-home] .home-carousel[data-carousel="quick"]{margin-top:14px}
+ body[data-edb-home] .home-carousel{--home-carousel-gap:11px}
+ body[data-edb-home] .home-carousel .home-quick{min-height:86px;padding:15px}
+ body[data-edb-home] .home-carousel .home-quick .home-arrow{display:block}
+ body[data-edb-home] .home-carousel .home-quick-icon{flex:0 0 41px;width:41px;height:41px}
+ body[data-edb-home] .home-carousel .home-quick b{font-size:14px}
+ body[data-edb-home] .home-carousel .home-quick small{font-size:11px}
+ body[data-edb-home] .home-carousel .home-card-copy{min-height:0}
+ body[data-edb-home] .home-carousel-controls{min-height:32px}
+ body[data-edb-home] .home-slide-button{width:33px;height:33px;border-radius:10px}
+ body[data-edb-home] .home-carousel .home-news-link,body[data-edb-home] .home-carousel[data-carousel="notices"] .home-news-link{min-height:104px}
+}
+@media(prefers-reduced-motion:reduce){body[data-edb-home] .home-slide-button,body[data-edb-home] .home-slide-dot::before{transition:none}}
+
 </style>
 </head>
 <body data-edb-home>
@@ -155,6 +208,7 @@ body[data-edb-home] .home-main :focus-visible{outline:3px solid #168f98;outline-
  <a class="home-quick" href="/mock-test.html"><span class="home-quick-icon" aria-hidden="true">✓</span><span class="home-quick-copy"><b>Mock tests</b><small>Practise and review</small></span><span class="home-arrow" aria-hidden="true">→</span></a>
  <a class="home-quick" href="/current-affairs.html"><span class="home-quick-icon" aria-hidden="true">≡</span><span class="home-quick-copy"><b>Current affairs</b><small>Daily exam updates</small></span><span class="home-arrow" aria-hidden="true">→</span></a>
  <a class="home-quick" href="/notifications.html"><span class="home-quick-icon" aria-hidden="true">◷</span><span class="home-quick-copy"><b>Notifications</b><small>Important exam news</small></span><span class="home-arrow" aria-hidden="true">→</span></a>
+ <a class="home-quick" href="/current-affairs-quiz.html"><span class="home-quick-icon" aria-hidden="true">?</span><span class="home-quick-copy"><b>Daily CA Quiz</b><small>Daily MCQs &amp; merit list</small></span><span class="home-arrow" aria-hidden="true">→</span></a>
 </nav>
 <section class="home-section" aria-labelledby="coursesHeading">
  <div class="home-section-head"><div><h2 id="coursesHeading">Explore our courses</h2><p>Choose a preparation programme for your target exam.</p></div><a class="home-text-link" href="/courses.html">All courses <span aria-hidden="true">→</span></a></div>
@@ -235,7 +289,114 @@ body[data-edb-home] .home-main :focus-visible{outline:3px solid #168f98;outline-
   const card=link("/notifications.html","","home-news-link"),icon=el("span","home-notice-icon","◷");icon.setAttribute("aria-hidden","true");
   const copy=el("div","home-news-copy"),info=meta(asText(n.category),n.published_at||n.created_at);if(info.childNodes.length)copy.append(info);copy.append(el("h3","",asText(n.title)||"Exam notification"));card.append(icon,copy,el("span","home-arrow","→"));return card;
  }
- async function load({id,url,field,render,limit,empty,error,accept}){
+ /* Real, link-preserving horizontal carousels. Native scroll snapping supports touch
+    swipes, while timed scrollTo uses the browser's smooth animation. No duplicate cards. */
+ function makeCarousel(track,kind,label,delay){
+  const slides=[...track.children].filter(n=>!n.classList.contains("home-status"));
+  if(slides.length<2||track.classList.contains("home-carousel-track"))return;
+  const shell=el("div","home-carousel");shell.dataset.carousel=kind;
+  shell.setAttribute("role","region");shell.setAttribute("aria-roledescription","carousel");shell.setAttribute("aria-label",label);
+  track.before(shell);shell.append(track);track.classList.add("home-carousel-track");
+  track.tabIndex=0;track.setAttribute("aria-label",label+" – swipe or use the arrow keys");
+  const controls=el("div","home-carousel-controls");
+  const previous=el("button","home-slide-button","‹"),next=el("button","home-slide-button","›"),dots=el("div","home-slide-dots");
+  previous.type=next.type="button";previous.setAttribute("aria-label","Previous "+label+" cards");next.setAttribute("aria-label","Next "+label+" cards");
+  dots.setAttribute("role","group");dots.setAttribute("aria-label","Slide navigation");
+  controls.append(previous,dots,next);shell.append(controls);
+  const motion=window.matchMedia("(prefers-reduced-motion: reduce)");
+  let visibleCount=1,maxIndex=slides.length-1,index=0,dotButtons=[],pendingIndex=null;
+  let timer=null,settleTimer=null,frame=0,inView=!("IntersectionObserver" in window),hover=false,focused=false,pointerDown=false,lastWidth=0;
+  const clamp=(v,min,max)=>Math.max(min,Math.min(max,v));
+  function cardOffset(i){
+   const left=slides[i].offsetLeft-slides[0].offsetLeft;
+   return clamp(left,0,Math.max(0,track.scrollWidth-track.clientWidth));
+  }
+  function nearest(){
+   let best=0,distance=Infinity;
+   for(let i=0;i<=maxIndex;i++){const d=Math.abs(track.scrollLeft-cardOffset(i));if(d<distance){best=i;distance=d}}
+   return best;
+  }
+  function setIndex(i){
+   index=clamp(i,0,maxIndex);
+   dotButtons.forEach((b,j)=>{if(j===index)b.setAttribute("aria-current","true");else b.removeAttribute("aria-current")});
+  }
+  function stop(){if(timer!==null){clearTimeout(timer);timer=null}}
+  function schedule(){
+   stop();if(motion.matches||document.hidden||!inView||hover||focused||pointerDown||maxIndex<1)return;
+   timer=setTimeout(()=>{timer=null;go(index+1,true)},delay);
+  }
+  function settled(){
+   clearTimeout(settleTimer);
+   settleTimer=setTimeout(()=>{pendingIndex=null;setIndex(nearest());schedule()},150);
+  }
+  function go(wanted,smooth=true){
+   if(maxIndex<1)return;
+   const count=maxIndex+1,i=((wanted%count)+count)%count;
+   stop();pendingIndex=i;setIndex(i);
+   const left=cardOffset(i);
+   // Smooth even when returning to the first slide after the last.
+   track.scrollTo({left,behavior:smooth&&!motion.matches?"smooth":"auto"});
+   settled();
+  }
+  function buildDots(){
+   dots.replaceChildren();dotButtons=[];
+   for(let i=0;i<=maxIndex;i++){
+    const b=el("button","home-slide-dot");b.type="button";
+    b.setAttribute("aria-label","Go to "+label+" slide "+(i+1)+" of "+(maxIndex+1));
+    b.addEventListener("click",()=>go(i));dots.append(b);dotButtons.push(b);
+   }
+   controls.hidden=maxIndex<1;setIndex(index);
+  }
+  function fit(){
+   const width=track.clientWidth;if(width<1||Math.abs(width-lastWidth)<1)return;lastWidth=width;
+   const oldIndex=index;
+   let ideal=1;
+   if(kind==="quick")ideal=width>=1020?3:width>=590?2:1;
+   if(kind==="courses")ideal=width>=1030?3:width>=650?2:1;
+   // Leave at least one real card outside the viewport whenever there are two or more.
+   visibleCount=Math.max(1,Math.min(ideal,slides.length-1));
+   maxIndex=slides.length-visibleCount;
+   const gap=parseFloat(getComputedStyle(shell).getPropertyValue("--home-carousel-gap"))||14;
+   shell.style.setProperty("--home-carousel-columns",String(visibleCount));
+   shell.style.setProperty("--home-carousel-gaps",((visibleCount-1)*gap)+"px");
+   shell.dataset.singleWide=String(kind==="courses"&&visibleCount===1&&width>=650);
+   pendingIndex=null;index=clamp(oldIndex,0,maxIndex);buildDots();
+   track.scrollTo({left:cardOffset(index),behavior:"auto"});schedule();
+  }
+  previous.addEventListener("click",()=>go(index-1));
+  next.addEventListener("click",()=>go(index+1));
+  track.addEventListener("scroll",()=>{
+   stop();
+   if(frame)cancelAnimationFrame(frame);
+   frame=requestAnimationFrame(()=>{frame=0;if(pendingIndex===null)setIndex(nearest());settled()});
+  },{passive:true});
+  track.addEventListener("keydown",e=>{
+   if(e.key!=="ArrowLeft"&&e.key!=="ArrowRight"&&e.key!=="Home"&&e.key!=="End")return;
+   if(e.altKey||e.ctrlKey||e.metaKey)return;
+   e.preventDefault();go(e.key==="Home"?0:e.key==="End"?maxIndex:index+(e.key==="ArrowLeft"?-1:1));
+  });
+  shell.addEventListener("pointerenter",e=>{if(e.pointerType!=="touch"){hover=true;stop()}});
+  shell.addEventListener("pointerleave",e=>{if(e.pointerType!=="touch"){hover=false;schedule()}});
+  shell.addEventListener("focusin",()=>{focused=true;stop()});
+  shell.addEventListener("focusout",e=>{if(!shell.contains(e.relatedTarget)){focused=false;schedule()}});
+  track.addEventListener("pointerdown",()=>{pointerDown=true;pendingIndex=null;stop()},{passive:true});
+  const release=()=>{if(!pointerDown)return;pointerDown=false;settled()};
+  window.addEventListener("pointerup",release,{passive:true});
+  window.addEventListener("pointercancel",release,{passive:true});
+  track.addEventListener("wheel",()=>{pendingIndex=null;stop();settled()},{passive:true});
+  document.addEventListener("visibilitychange",schedule);
+  if(motion.addEventListener)motion.addEventListener("change",schedule);
+  else if(motion.addListener)motion.addListener(schedule);
+  if("IntersectionObserver" in window){
+   const observer=new IntersectionObserver(entries=>{inView=entries.some(e=>e.isIntersecting);schedule()},{threshold:0.15});
+   observer.observe(shell);
+  }
+  if("ResizeObserver" in window)new ResizeObserver(fit).observe(track);
+  window.addEventListener("resize",fit,{passive:true});
+  fit();
+ }
+
+ async function load({id,url,field,render,limit,empty,error,accept,carousel,label,delay}){
   const target=$(id);
   try{
    const response=await fetch(url,{headers:{Accept:"application/json"},cache:"no-store"});
@@ -245,11 +406,12 @@ body[data-edb-home] .home-main :focus-visible{outline:3px solid #168f98;outline-
    const rows=data[field].filter(r=>r&&(!accept||accept(r))).slice(0,limit);
    target.replaceChildren(...(rows.length?rows.map(render):[el("p","home-status",empty)]));
   }catch{target.replaceChildren(el("p","home-status",error))}
-  finally{target.setAttribute("aria-busy","false")}
+  finally{target.setAttribute("aria-busy","false");if(carousel)makeCarousel(target,carousel,label,delay)}
  }
- load({id:"homeCourses",url:"/api/public/courses",field:"courses",render:courseCard,limit:3,accept:c=>asText(c.status).toLowerCase()==="published"||!c.status,empty:"New courses will appear here when published. Check the course catalogue for updates.",error:"Courses are temporarily unavailable. Please visit the course catalogue."});
- load({id:"homeCurrentAffairs",url:"/api/current-affairs?limit=3&page=1",field:"articles",render:currentAffairsCard,limit:3,accept:a=>Boolean(a.id),empty:"Published current affairs will appear here.",error:"The current affairs feed is temporarily unavailable."});
- load({id:"homeNotices",url:"/api/public/notifications",field:"notifications",render:noticeCard,limit:3,empty:"No new notifications right now.",error:"Notifications are temporarily unavailable."});
+ makeCarousel(document.querySelector(".home-quick-grid"),"quick","Quick access",4700);
+ load({id:"homeCourses",url:"/api/public/courses",field:"courses",render:courseCard,limit:6,carousel:"courses",label:"Courses",delay:5300,accept:c=>asText(c.status).toLowerCase()==="published"||!c.status,empty:"New courses will appear here when published. Check the course catalogue for updates.",error:"Courses are temporarily unavailable. Please visit the course catalogue."});
+ load({id:"homeCurrentAffairs",url:"/api/current-affairs?limit=6&page=1",field:"articles",render:currentAffairsCard,limit:6,carousel:"affairs",label:"Current affairs",delay:6100,accept:a=>Boolean(a.id),empty:"Published current affairs will appear here.",error:"The current affairs feed is temporarily unavailable."});
+ load({id:"homeNotices",url:"/api/public/notifications",field:"notifications",render:noticeCard,limit:6,carousel:"notices",label:"Notifications",delay:6800,empty:"No new notifications right now.",error:"Notifications are temporarily unavailable."});
 })();
 </script>
 </body>
