@@ -1,0 +1,65 @@
+/* Scoped daily quiz interface */
+body[data-quiz-page]{background:linear-gradient(145deg,#e9f6fa,#eef8f4 55%,#edf3fc);color:#142e40;min-height:100vh}
+.quiz-main{width:min(1140px,calc(100% - 40px));margin:34px auto 65px;font-family:inherit}
+.quiz-main *{box-sizing:border-box}
+.quiz-main [hidden]{display:none!important}
+.quiz-hero{position:relative;overflow:hidden;padding:clamp(25px,5vw,54px);border-radius:25px;background:linear-gradient(115deg,#103c62,#096e83 60%,#138975);color:white;box-shadow:0 16px 35px #115b7822;margin-bottom:24px;animation:quiz-in .35s ease-out}
+.quiz-hero:after{content:'';pointer-events:none;position:absolute;right:-75px;top:-95px;width:330px;height:330px;border:1px solid #ffffff36;border-radius:50%;box-shadow:0 0 0 35px #ffffff0a,0 0 0 70px #ffffff08}
+.quiz-hero h1{font-size:clamp(28px,4vw,45px);line-height:1.1;color:white;margin:12px 0;text-wrap:balance;letter-spacing:-.035em}
+.quiz-hero p{color:#dff8ff;margin:8px 0;max-width:690px}
+.quiz-kicker{font-size:.75rem;font-weight:800;letter-spacing:.13em;text-transform:uppercase;color:#b6f8ed}
+.quiz-hero a{color:#e4feff}
+.quiz-rule{display:flex;gap:9px;flex-wrap:wrap;margin-top:22px}
+.quiz-rule span{background:#ffffff18;border:1px solid #ffffff40;border-radius:30px;padding:8px 13px;font-weight:600;font-size:.81rem}
+.quiz-box{background:#fff;border:1px solid #d6e6ec;border-radius:18px;box-shadow:0 6px 28px #1b475c08;padding:clamp(17px,3vw,27px);margin-bottom:18px}
+.quiz-box h2,.quiz-box h3{color:#142e40;margin:0 0 12px}
+.quiz-box h2{font-size:1.26rem}.quiz-box h3{font-size:1.04rem}
+.quiz-main .muted{color:#5a737f;font-size:.9rem}
+.quiz-main label{font-weight:650;font-size:.85rem;display:block;margin-bottom:5px;color:#25485a}
+.quiz-main input:not([type=radio]),.quiz-main select,.quiz-main textarea{width:100%;border:1px solid #c8d9e2;border-radius:10px;background:#f8fbfc;padding:12px;font:inherit;color:#17364a;min-width:0;outline:none}
+.quiz-main input:focus,.quiz-main select:focus,.quiz-main textarea:focus{border-color:#148b92;box-shadow:0 0 0 3px #148b9220}
+.quiz-main textarea{resize:vertical;min-height:76px}
+.quiz-main .quiz-btn{display:inline-flex;align-items:center;justify-content:center;text-decoration:none;gap:6px;font:inherit;font-weight:700;font-size:.9rem;line-height:1.35;border-radius:10px;padding:12px 17px;border:1px solid #bcd5dd;color:#145b6d;background:#fff;cursor:pointer;transition:background .17s,transform .17s;white-space:normal}
+.quiz-main .quiz-btn:hover:not(:disabled){background:#e7f5f3;transform:translateY(-1px)}
+.quiz-main .quiz-btn.primary{background:linear-gradient(110deg,#176c9d,#098a78);color:#fff;border-color:transparent}
+.quiz-main .quiz-btn.primary:hover:not(:disabled){background:#086f76}
+.quiz-main .quiz-btn:disabled{opacity:.5;cursor:not-allowed}
+.quiz-actions,.quiz-toolbar{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.quiz-toolbar{align-items:end}.quiz-toolbar > div{flex:1;min-width:140px}
+.quiz-main .quiz-msg{color:#526d7a;font-size:.91rem;line-height:1.5;white-space:pre-wrap;margin:12px 0}
+.quiz-main .quiz-msg.error{color:#a12828;background:#fff2f0;border-radius:8px;padding:10px}
+.quiz-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(235px,1fr));gap:14px}
+.quiz-card{border:1px solid #d8e7eb;border-radius:14px;padding:18px;display:flex;flex-direction:column;gap:10px;background:#f9fcfd;min-width:0}
+.quiz-card strong{font-size:1rem;overflow-wrap:anywhere}
+.quiz-card .quiz-btn{margin-top:auto;align-self:start}
+.quiz-chip{display:inline-block;color:#08746a;background:#e7f7ee;border-radius:6px;padding:4px 8px;font-weight:700;font-size:.78rem;align-self:start}
+.quiz-chip.draft{color:#8a5b13;background:#fff3d9}
+.quiz-split{display:grid;grid-template-columns:1fr 1fr;gap:18px;align-items:start}
+.quiz-editor-layout{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:18px;align-items:start}
+.quiz-question{border:1px solid #d9e6e9;border-radius:14px;padding:18px;margin:14px 0;background:#fff;min-width:0}
+.quiz-question legend{font-weight:800;color:#1c6b7f;padding:0 7px;font-size:.86rem}
+.quiz-question p{font-weight:650;margin:0 0 13px;white-space:pre-wrap;overflow-wrap:anywhere}
+.quiz-main .quiz-option{display:flex;align-items:flex-start;gap:11px;cursor:pointer;border:1px solid #d7e5eb;border-radius:10px;padding:12px;margin:8px 0;background:#f8fbfc;font-size:.95rem;font-weight:500;line-height:1.45}
+.quiz-option:has(input:checked){border-color:#169d91;background:#e6f8f2}
+.quiz-option input{accent-color:#078b83;margin:4px 0 0;flex:none}
+.quiz-progress{height:8px;width:100%;accent-color:#078b83;margin:8px 0}
+.quiz-score{display:flex;align-items:center;gap:20px;flex-wrap:wrap;background:linear-gradient(110deg,#e1f5f5,#eaf8e9);border-radius:16px;padding:22px;margin-bottom:18px}
+.quiz-score strong{font-size:clamp(38px,6vw,58px);color:#08796e;line-height:1}
+.quiz-stat{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;margin-bottom:15px}
+.quiz-stat div{padding:12px;border-radius:10px;text-align:center;background:#f1f6f8}
+.quiz-stat strong{display:block;font-size:1.25rem}
+.quiz-table-wrap{overflow:auto}.quiz-table{width:100%;border-collapse:collapse;font-size:.9rem}
+.quiz-table th,.quiz-table td{text-align:left;padding:12px 8px;border-bottom:1px solid #e5edf0;white-space:nowrap}
+.quiz-table th{color:#5a7380;font-size:.77rem;text-transform:uppercase}
+.quiz-table tr.you{background:#e5f8f0}
+.quiz-review-note{font-size:.9rem;white-space:pre-wrap;overflow-wrap:anywhere;color:#435e70}
+.quiz-right{color:#08796e}.quiz-wrong{color:#ab3434}
+.quiz-editor-question{background:#f9fcfd}
+.quiz-editor-question label{margin-top:10px}
+.quiz-opt-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.quiz-main .quiz-danger{color:#a12828}
+.quiz-head-row{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+@keyframes quiz-in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+@media(max-width:820px){.quiz-split,.quiz-editor-layout{grid-template-columns:1fr}.quiz-main{width:calc(100% - 26px);margin-top:20px}}
+@media(max-width:460px){.quiz-opt-grid{grid-template-columns:1fr}.quiz-main .quiz-btn{padding:10px 11px}.quiz-table th,.quiz-table td{padding:10px 5px}}
+@media(prefers-reduced-motion:reduce){.quiz-hero{animation:none}.quiz-main .quiz-btn{transition:none}}
