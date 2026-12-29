@@ -107,6 +107,132 @@ async function submitQuiz(e){
  finally{sending=false;$("submit").disabled=false;$("back").disabled=false;}
 }
 let dirty=false,loading=false,saving=false;
+/* Bulk import is a local editor operation, not a new API or a Drive upload. */
+const BULK_LIMIT=256000;
+const bulkHeaders=["question","option_a","option_b","option_c","option_d","correct","explanation"];
+function parseBulkRows(text,delimiter){
+ const rows=[];let row=[],field="",quoted=false,closed=false;
+ const pushField=()=>{row.push(field);field="";closed=false};
+ const pushRow=()=>{pushField();if(row.some(x=>x.trim()!==""))rows.push(row);row=[]};
+ text=text.replace(/\r\n?/g,"\n");
+ for(let i=0;i<text.length;i++){
+  const c=text[i];
+  if(quoted){
+   if(c==='"'){if(text[i+1]==='"'){field+='"';i++}else{quoted=false;closed=true}}
+   else field+=c;
+  }else if(c===delimiter)pushField();
+  else if(c==="\n")pushRow();
+  else if(closed){if(c!==" "&&c!=="\t")throw Error("Invalid CSV: extra text after a closing quote.")}
+  else if(c==='"'){
+   if(field!=="")throw Error("Invalid CSV: quotes inside an unquoted field. Enclose the entire field in double quotes.");
+   quoted=true;
+  }else field+=c;
+ }
+ if(quoted)throw Error("Invalid CSV: a quoted field was not closed.");
+ if(field!==""||row.length||closed)pushRow();
+ return rows;
+}
+function parseBulkQuestions(raw){
+ if(typeof raw!=="string")throw Error("Choose a file or paste the questions.");
+ if(new TextEncoder().encode(raw).length>BULK_LIMIT)throw Error("The input is too large. Maximum 256 KB.");
+ const text=raw.replace(/^\uFEFF/,"").replace(/^(?:[ \t]*\r?\n)+/,"");if(!text.trim())throw Error("Choose a file or paste the questions.");
+ let source=[],jsonMode=false;
+ if(text.trimStart().startsWith("[")||text.trimStart().startsWith("{")){
+  jsonMode=true;
+  let data;try{data=JSON.parse(text)}catch{throw Error("Invalid JSON. Check brackets, double quotes and commas.")}
+  source=Array.isArray(data)?data:data?.questions;
+  if(!Array.isArray(source))throw Error("JSON must be an array of question objects or an object with a questions array.");
+ }else{
+  const first=text.split(/\r?\n/,1)[0],delimiter=first.includes("\t")?"\t":(!first.includes(",")&&first.includes(";")?";":",");
+  const rows=parseBulkRows(text,delimiter);if(!rows.length)throw Error("The file has no question rows.");
+  const header=rows.shift().map(x=>x.trim().toLowerCase().replace(/[\s-]+/g,"_"));
+  const aliases={
+   question:["question","text","question_text"],option_a:["option_a","a","option_1","option1"],option_b:["option_b","b","option_2","option2"],option_c:["option_c","c","option_3","option3"],option_d:["option_d","d","option_4","option4"],
+   correct:["correct","answer","correct_answer","correct_option"],explanation:["explanation","reason","description"]
+  };
+  const index={};
+  for(const key of bulkHeaders){
+   const matches=header.map((h,i)=>aliases[key].includes(h)?i:-1).filter(i=>i>=0);
+   if(matches.length>1)throw Error("Duplicate CSV column: "+key+".");
+   if(!matches.length&&key!=="explanation")throw Error("Missing CSV column: "+key+". Download the CSV template for the correct header.");
+   index[key]=matches[0]??-1;
+  }
+  // Reject columns like date to prevent users assuming an import spans multiple dates.
+  const recognized=new Set(Object.values(index));
+  if(header.some((h,i)=>!recognized.has(i)&&!["no","number","serial","sl","s_no"].includes(h)))throw Error("Unexpected CSV column. Use the template for one loaded quiz date.");
+  source=rows.map((r,i)=>{
+   if(index.explanation===header.length-1&&r.length===header.length-1)r.push("");
+   if(r.length!==header.length)throw Error("Question row "+(i+1)+": expected "+header.length+" columns, found "+r.length+". Quote text containing commas.");
+   return {text:r[index.question],options:["option_a","option_b","option_c","option_d"].map(k=>r[index[k]]),correct:r[index.correct],explanation:index.explanation<0?"":r[index.explanation]};
+  });
+ }
+ if(source.length<5||source.length>10)throw Error("Import 5–10 questions for one date. Found "+source.length+".");
+ const clean=(value,max,label,required=true)=>{
+  if(typeof value==="number"&&Number.isFinite(value))value=String(value);
+  if(value==null&&!required)value="";
+  if(typeof value!=="string")throw Error(label+" must be text.");
+  value=value.trim();if(required&&!value)throw Error(label+" is missing.");
+  if(value.length>max)throw Error(label+" exceeds "+max+" characters.");
+  return value;
+ };
+ const questions=source.map((q,i)=>{
+  const label="Question "+(i+1)+": ";
+  if(!q||typeof q!=="object"||Array.isArray(q))throw Error(label+"invalid question object.");
+  const question=clean(q.text??q.question,900,label+"question text");
+  const optionsInput=q.options??[q.option_a,q.option_b,q.option_c,q.option_d];
+  if(!Array.isArray(optionsInput)||optionsInput.length!==4)throw Error(label+"exactly four options are required.");
+  const options=optionsInput.map((v,j)=>clean(v,350,label+"option "+String.fromCharCode(65+j)));
+  if(new Set(options.map(v=>v.toLowerCase())).size!==4)throw Error(label+"options must be distinct.");
+  const a=q.correct??q.answer??q.correct_answer;let correct=-1;
+  if(jsonMode&&typeof a==="number"&&Number.isInteger(a)&&a>=0&&a<=3)correct=a;
+  else if(typeof a==="string"){
+   const v=a.trim().toUpperCase();
+   if(/^[A-D]$/.test(v))correct=v.charCodeAt(0)-65;
+   else if(/^[1-4]$/.test(v))correct=Number(v)-1;
+  }
+  if(correct<0)throw Error(label+"choose correct answer A–D (CSV: 1–4 also works; JSON number: 0–3).");
+  return {text:question,options,correct,explanation:clean(q.explanation,1800,label+"explanation",false)};
+ });
+ if(new Set(questions.map(q=>q.text.toLowerCase())).size!==questions.length)throw Error("Duplicate questions found. Each question must be different.");
+ return questions;
+}
+function bulkMessage(text,error=false){msg("bulkMsg",text,error);$("bulkMsg").classList.toggle("success",!!text&&!error)}
+function resetBulk(){if(!$("bulkText"))return;$("bulkFile").value="";$("bulkText").value="";$("bulkDate").textContent=dateLabel(activeDate);bulkMessage("")}
+function downloadBulkTemplate(){
+ const text="\uFEFF"+bulkHeaders.join(",")+"\r\n"+Array.from({length:5},()=>",,,,,,").join("\r\n")+"\r\n";
+ const url=URL.createObjectURL(new Blob([text],{type:"text/csv;charset=utf-8"}));
+ const a=el("a");a.href=url;a.download="daily-quiz-template.csv";document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+function fillBulkTemplate(){
+ if($("bulkText").value.trim()&&!confirm("Replace the text currently in the bulk input?"))return;
+ $("bulkText").value=JSON.stringify(Array.from({length:5},()=>({question:"",options:["","","",""],correct:"A",explanation:""})),null,2);
+ $("bulkFile").value="";bulkMessage("Fill in the JSON template, then click Import questions.");$("bulkText").focus();
+}
+async function readBulkFile(){
+ const file=$("bulkFile").files[0];if(!file)return;
+ if(file.size>BULK_LIMIT){$("bulkFile").value="";bulkMessage("Choose a file no larger than 256 KB.",true);return}
+ if(!/\.(csv|tsv|json|txt)$/i.test(file.name)){$("bulkFile").value="";bulkMessage("Use CSV (UTF-8), TSV, JSON or TXT. For Excel, export as CSV.",true);return}
+ const v=version;try{
+  const data=await file.text();if(v!==version||$("bulkFile").files[0]!==file)return;
+  if($("bulkText").value.trim()&&!confirm("Replace the text currently in the bulk input with this file?")){$("bulkFile").value="";return}
+  $("bulkText").value=data;bulkMessage("File loaded: "+file.name+". Click Import questions to validate and fill the editor.");
+ }catch(err){if(v===version)bulkMessage("Could not read the file. Try again or paste its text.",true)}
+}
+function applyBulkQuestions(){
+ if(saving||loading)return;
+ if($("editDate").value!==activeDate){bulkMessage("Load the selected quiz date before importing questions.",true);return}
+ try{
+  const questions=parseBulkQuestions($("bulkText").value);
+  const existing=[...$("editQuestions").querySelectorAll(".qText,.qOption,.qCorrect,.qExplanation")].some(x=>x.value.trim()!=="");
+  if(existing&&!confirm("Replace the existing question fields for "+dateLabel(activeDate)+"? Changes are not saved until you publish or save the draft."))return;
+  // Construct all question elements before modifying the editor. No partial import.
+  const fields=questions.map(editorQuestion);
+  $("editQuestions").replaceChildren(...fields);updateEditorCount();dirty=true;
+  bulkMessage(questions.length+" questions imported into "+dateLabel(activeDate)+". Review them below, then Save draft or Publish quiz.");
+  $("saveMsg").textContent="";
+ }catch(err){bulkMessage(err.message||"Invalid bulk input.",true)}
+}
+
 function editorQuestion(q={}){
  const f=el("fieldset",null,"quiz-question quiz-editor-question");f.append(el("legend","Question"));
  function input(label,tag,cls,value,max){const wrapper=el("label",label);const e=el(tag);e.className=cls;e.value=value||"";e.maxLength=max;if(tag==="textarea")e.rows=2;wrapper.append(e);f.append(wrapper);return e}
@@ -118,11 +244,11 @@ function editorQuestion(q={}){
  return f;
 }
 function updateEditorCount(){const rows=[...$("editQuestions").children];rows.forEach((f,i)=>{f.querySelector("legend").textContent="Question "+(i+1);f.querySelector("button").disabled=rows.length<=5});$("questionCount").textContent=rows.length+" / 10 questions";$("addQuestion").disabled=rows.length>=10}
-function editorSet(q){revision=q?.revision||0;$("editTitle").value=q?.title||"Daily Current Affairs Quiz";$("editStatus").textContent=q?.status==="published"?"Published":"Draft";$("editStatus").classList.toggle("draft",q?.status!=="published");$("editQuestions").replaceChildren();for(const item of q?.questions||Array.from({length:5},()=>({})))$("editQuestions").append(editorQuestion(item));updateEditorCount();dirty=false;msg("saveMsg","");visible("editor",true);}
+function editorSet(q){revision=q?.revision||0;$("editTitle").value=q?.title||"Daily Current Affairs Quiz";$("editStatus").textContent=q?.status==="published"?"Published":"Draft";$("editStatus").classList.toggle("draft",q?.status!=="published");$("editQuestions").replaceChildren();for(const item of q?.questions||Array.from({length:5},()=>({})))$("editQuestions").append(editorQuestion(item));updateEditorCount();dirty=false;msg("saveMsg","");resetBulk();visible("editor",true);}
 async function loadEditor(d){
  if(loading||saving)return;
  if(!/^\d{4}-\d{2}-\d{2}$/.test(d)||d<"2000-01-01"||d>"2100-12-31"){msg("editorMsg","Choose a valid date.",true);return}
- if(dirty&&!confirm("Discard unsaved changes?")){$("editDate").value=activeDate;return}
+ if((dirty||$("bulkText")?.value.trim())&&!confirm("Discard unsaved changes and bulk input?")){$("editDate").value=activeDate;return}
  loading=true;const v=++version;$("editDate").value=d;$("loadDate").disabled=true;visible("editor",false);msg("editorMsg","Loading "+dateLabel(d)+"…");
  try{const r=await request("/"+d);if(v!==version)return;activeDate=d;editorSet(r.quiz);msg("editorMsg","Editing "+dateLabel(d))}
  catch(e){if(v!==version)return;if(e.status===404){activeDate=d;editorSet(null);msg("editorMsg","New quiz for "+dateLabel(d))}else msg("editorMsg",e.message,true);}
@@ -141,10 +267,17 @@ async function saveEditor(e){
 }
 if(admin){
  $("editDate").value=today();$("loadDate").onclick=()=>loadEditor($("editDate").value);
- $("editor").addEventListener("input",()=>dirty=true);
+ $("editor").addEventListener("input",e=>{if(!e.target.closest("#bulkPanel"))dirty=true});
+ if($("bulkPanel")){
+  $("bulkTemplate").onclick=downloadBulkTemplate;
+  $("bulkExample").onclick=fillBulkTemplate;
+  $("bulkFile").onchange=readBulkFile;
+  $("bulkImport").onclick=applyBulkQuestions;
+  $("bulkClear").onclick=()=>{if($("bulkText").value.trim()&&!confirm("Clear bulk input? The imported question fields will remain unchanged."))return;resetBulk()};
+ }
  $("editDate").onchange=()=>{if($("editDate").value!==activeDate)msg("editorMsg","Click Load date to switch the editor.");};
  $("addQuestion").onclick=()=>{if($("editQuestions").children.length<10){$("editQuestions").append(editorQuestion());dirty=true;updateEditorCount()}};
- $("editor").onsubmit=saveEditor;loadEditor(today());window.addEventListener("beforeunload",e=>{if(dirty){e.preventDefault();e.returnValue=""}});
+ $("editor").onsubmit=saveEditor;loadEditor(today());window.addEventListener("beforeunload",e=>{if(dirty||$("bulkText")?.value.trim()){e.preventDefault();e.returnValue=""}});
 }else{
  $("quizDate").value=today();$("dateForm").onsubmit=e=>{e.preventDefault();openDate($("quizDate").value)};$("back").onclick=showArchive;
  $("start").onclick=$("reattempt").onclick=startQuiz;$("retryLoad").onclick=()=>openDate(activeDate);$("answerForm").onsubmit=submitQuiz;
