@@ -52,7 +52,7 @@ async function loadHistory(v=version){
  try{const r=await request("/"+d+"/history");if(v!==version)return;attempts=r.attempts;renderAttempts()}catch(e){if(v===version)msg("historyMsg",e.message,true)}
 }
 function resetDay(){
- quiz=null;attempts=[];submittedBody=null;attemptId="";$("dayTitle").textContent="Daily current affairs quiz";$("dayDate").textContent=dateLabel(activeDate);
+ quiz=null;attempts=[];submittedBody=null;attemptId="";takeAnswers=[];takeSkipped=[];takeIndex=0;reviewQuestions=[];reviewIndex=0;starting=false;viewSequence++;$("start").disabled=false;$("reattempt").disabled=false;$("dayTitle").textContent="Daily current affairs quiz";$("dayDate").textContent=dateLabel(activeDate);
  for(const id of ["start","login","retryLoad","take","result","records"])visible(id,false);
  $("historyTable").replaceChildren();$("meritTable").replaceChildren();$("review").replaceChildren();$("attemptCount").textContent="";
 }
@@ -64,47 +64,159 @@ async function openDate(d){
  let err;
  try{const r=await request("/"+d);if(v!==version)return;quiz=r.quiz;$("dayTitle").textContent=quiz.title;msg("dayMsg",quiz.questionCount+" questions · "+quiz.questionCount+" marks. Only your first attempt counts towards merit.");}
  catch(e){if(v!==version)return;err=e;msg("dayMsg",e.message,true);visible("retryLoad",true);if(e.status===401){visible("login",true);return}if(e.status===403)return;if(e.status!==404)return;}
- visible("records",true);await Promise.all([loadHistory(v),loadMerit(v)]);if(v===version&&quiz&&$("take").hidden)visible("start",true);
+ visible("records",true);await Promise.all([loadHistory(v),loadMerit(v)]);if(v===version&&quiz&&$("take").hidden&&!starting)visible("start",true);
  if(err&&err.status===404&&attempts.length&&v===version)msg("dayMsg","This quiz is no longer published, but you can review your saved attempts.");
 }
 function showArchive(){
- if(sending)return;version++;activeDate="";visible("day",false);visible("archive",true);const u=new URL(location.href);u.searchParams.delete("date");history.replaceState(null,"",u);
+ if(sending||!leaveAttempt())return;version++;viewSequence++;starting=false;activeDate="";visible("day",false);visible("archive",true);const u=new URL(location.href);u.searchParams.delete("date");history.replaceState(null,"",u);
 }
-function countAnswered(){const n=$("questions").querySelectorAll("input:checked").length;$("answered").textContent=n+" / "+quiz.questions.length+" answered";$("progress").max=quiz.questions.length;$("progress").value=n;}
-function drawQuestions(){
- $("questions").replaceChildren();quiz.questions.forEach((q,i)=>{
- const field=el("fieldset",null,"quiz-question");field.append(el("legend","Question "+(i+1)),el("p",q.text));
- q.options.forEach((o,j)=>{const label=el("label",null,"quiz-option"),radio=el("input");radio.type="radio";radio.name="q"+i;radio.value=j;radio.addEventListener("change",countAnswered);label.append(radio,el("span",String.fromCharCode(65+j)+". "+o));field.append(label)});
- field.append(btn("Clear answer",()=>{field.querySelectorAll("input").forEach(x=>x.checked=false);countAnswered()}));$("questions").append(field);
- });countAnswered();
+/* One question at a time. Answers live in an attempt array, not in the visible radio controls. */
+let takeIndex=0,takeAnswers=[],takeSkipped=[],reviewIndex=0,reviewQuestions=[],starting=false,viewSequence=0;
+function setupSteppers(){
+ function mount(slot,prefix,withSkip){
+  const top=el("div",null,"quiz-stepper-top"),position=el("strong",null,"quiz-step-position");position.id=prefix+"Position";position.setAttribute("aria-live","polite");top.append(position);
+  const palette=el("div",null,"quiz-step-palette");palette.id=prefix+"Palette";palette.setAttribute("role","group");palette.setAttribute("aria-label",withSkip?"Jump to question":"Jump to answer review");
+  $(slot).before(top,palette);
+  const nav=el("div",null,"quiz-step-nav");
+  const previous=btn("← Previous",()=>withSkip?goTake(takeIndex-1):goReview(reviewIndex-1));previous.id=prefix+"Previous";nav.append(previous);
+  if(withSkip){const skip=btn("Skip →",skipCurrent,"quiz-skip");skip.id="takeSkip";skip.title="Clear this answer and go to the next question";nav.append(skip)}
+  const next=btn("Next →",()=>withSkip?goTake(takeIndex+1):goReview(reviewIndex+1),"primary");next.id=prefix+"Next";nav.append(next);
+  $(slot).after(nav);
+  $(slot).classList.add("quiz-step-slot");
+ }
+ mount("questions","take",true);mount("review","review",false);
+}
+function fillPalette(prefix,index,length,stateFor,go){
+ const palette=$(prefix+"Palette");palette.replaceChildren();
+ for(let i=0;i<length;i++){
+  const state=stateFor(i),b=btn(String(i+1),()=>go(i),"quiz-step-number");
+  b.dataset.state=state;b.title="Question "+(i+1)+": "+state;b.setAttribute("aria-label","Question "+(i+1)+", "+state);
+  if(i===index){b.setAttribute("aria-current","step");b.classList.add("current")}
+  b.disabled=prefix==="take"&&sending;palette.append(b);
+ }
+}
+function countAnswered(){
+ if(!quiz)return;const n=takeAnswers.filter(x=>x>=0).length;
+ $("answered").textContent=n+" / "+quiz.questions.length+" answered";
+ $("progress").max=quiz.questions.length;$("progress").value=n;
+ $("progress").setAttribute("aria-label",n+" of "+quiz.questions.length+" questions answered");
+}
+function updateTakeNav(){
+ if(!quiz)return;
+ const total=quiz.questions.length;
+ $("takePosition").textContent="Question "+(takeIndex+1)+" of "+total+(takeSkipped[takeIndex]&&takeAnswers[takeIndex]<0?" · Skipped":"");
+ $("takePrevious").disabled=sending||takeIndex===0;
+ $("takeNext").disabled=sending||takeIndex===total-1;
+ $("takeSkip").disabled=sending||!!submittedBody;
+ $("submit").disabled=sending;
+ $("cancel").disabled=sending;
+ fillPalette("take",takeIndex,total,i=>takeAnswers[i]>=0?"answered":takeSkipped[i]?"skipped":"unanswered",goTake);countAnswered();
+}
+function focusQuestion(slot){
+ const legend=$(slot).querySelector("legend");
+ if(legend){legend.tabIndex=-1;legend.focus({preventScroll:true});$(slot).scrollIntoView({block:"nearest",behavior:"auto"})}
+}
+function renderTake(){
+ const q=quiz.questions[takeIndex],i=takeIndex,f=el("fieldset",null,"quiz-question quiz-single-question");
+ f.append(el("legend","Question "+(i+1)),el("p",q.text,"quiz-question-text"));
+ q.options.forEach((o,j)=>{
+  const label=el("label",null,"quiz-option"),radio=el("input");
+  radio.type="radio";radio.name="q"+i;radio.value=String(j);radio.checked=takeAnswers[i]===j;radio.disabled=sending||!!submittedBody;
+  radio.addEventListener("change",()=>{if(sending||submittedBody||i!==takeIndex)return;takeAnswers[i]=j;takeSkipped[i]=false;updateTakeNav()});
+  label.append(radio,el("span",String.fromCharCode(65+j),"quiz-letter"),el("span",o,"quiz-option-text"));f.append(label);
+ });
+ $("questions").replaceChildren(f);updateTakeNav();
+}
+function goTake(index){
+ if(sending||!quiz||$("take").hidden||index<0||index>=quiz.questions.length||index===takeIndex)return;
+ takeIndex=index;renderTake();focusQuestion("questions");
+}
+function skipCurrent(){
+ if(sending||submittedBody||!quiz||$("take").hidden)return;
+ takeAnswers[takeIndex]=-1;takeSkipped[takeIndex]=true;
+ if(takeIndex<quiz.questions.length-1)goTake(takeIndex+1);
+ else{renderTake();$("submit").focus()}
+}
+function leaveAttempt(){
+ if($("take").hidden)return true;
+ if(submittedBody)return confirm("The previous submission may have been saved. Leave this attempt and check your history?");
+ if(takeAnswers.some(a=>a>=0))return confirm("Discard this unfinished attempt? Your saved results will not be affected.");
+ return true;
 }
 async function startQuiz(){
- if(sending)return;const v=version;visible("start",false);msg("dayMsg","Loading questions…");try{const r=await request("/"+activeDate);if(v!==version)return;quiz=r.quiz;attemptId=crypto.randomUUID();submittedBody=null;drawQuestions();msg("submitMsg","");msg("dayMsg",attempts.length?"Practice attempt — your first score stays in the merit list.":"Your first attempt will be used for the merit list.");visible("take",true);$("submit").textContent="Submit quiz";visible("result",false);visible("records",false);$("submit").disabled=false;$("cancel").disabled=false;$("take").scrollIntoView({behavior:"smooth",block:"start"});}
- catch(e){if(v===version){msg("dayMsg",e.message,true);visible("start",!!quiz);visible("retryLoad",true)}}
+ if(sending||starting||!quiz||!$("take").hidden)return;
+ const v=version,seq=++viewSequence;starting=true;
+ $("start").disabled=true;$("reattempt").disabled=true;visible("start",false);msg("dayMsg","Loading questions…");
+ try{
+  const r=await request("/"+activeDate);if(v!==version||seq!==viewSequence)return;
+  quiz=r.quiz;attemptId=crypto.randomUUID();submittedBody=null;
+  takeIndex=0;takeAnswers=Array(quiz.questions.length).fill(-1);takeSkipped=Array(quiz.questions.length).fill(false);reviewIndex=0;reviewQuestions=[];
+  msg("submitMsg","");msg("dayMsg",attempts.length?"Practice attempt — your first score stays in the merit list.":"Your first attempt will be used for the merit list.");
+  visible("retryLoad",false);visible("take",true);visible("result",false);visible("records",false);$("submit").textContent="Submit quiz";
+  renderTake();$("take").scrollIntoView({behavior:"smooth",block:"start"});
+ }catch(e){if(v===version&&seq===viewSequence){msg("dayMsg",e.message,true);visible("start",!!quiz);visible("retryLoad",true)}}
+ finally{if(seq===viewSequence){starting=false;$("start").disabled=false;$("reattempt").disabled=false}}
+}
+function reviewState(q){return q.selected===-1?"skipped":q.isCorrect?"correct":"incorrect"}
+function renderReview(){
+ const q=reviewQuestions[reviewIndex];
+ if(!q)return;
+ const state=reviewState(q),total=reviewQuestions.length;
+ $("reviewPosition").textContent="Question "+(reviewIndex+1)+" of "+total;
+ $("reviewPrevious").disabled=reviewIndex===0;$("reviewNext").disabled=reviewIndex===total-1;
+ fillPalette("review",reviewIndex,total,i=>reviewState(reviewQuestions[i]),goReview);
+ const f=el("fieldset",null,"quiz-question quiz-single-question quiz-review-question");
+ f.append(el("legend","Question "+(reviewIndex+1)),el("p",q.text,"quiz-question-text"));
+ f.append(el("span",state==="correct"?"✓ Correct":state==="skipped"?"— Skipped":"✕ Incorrect","quiz-answer-status "+state));
+ q.options.forEach((option,j)=>{
+  const selected=q.selected===j,correct=q.correct===j;
+  const row=el("div",null,"quiz-review-option"+(correct?" correct-option":selected?" wrong-option":""));
+  row.append(el("span",String.fromCharCode(65+j),"quiz-letter"),el("span",option,"quiz-option-text"));
+  if(correct||selected){const tags=el("div",null,"quiz-review-tags");
+   if(correct)tags.append(el("span","✓ Correct answer","quiz-answer-tag"));
+   if(selected)tags.append(el("span","Your answer","quiz-answer-tag selected"));
+   row.append(tags);
+  }
+  f.append(row);
+ });
+ const answerText=q.selected===-1?"You skipped this question.":"Your answer: "+String.fromCharCode(65+q.selected)+". "+q.options[q.selected];
+ f.append(el("div",answerText,"quiz-review-note "+(state==="correct"?"quiz-right":state==="incorrect"?"quiz-wrong":"")));
+ if(q.explanation){const explanation=el("div",null,"quiz-explanation");explanation.append(el("strong","Explanation"),el("p",q.explanation,"quiz-review-note"));f.append(explanation)}
+ $("review").replaceChildren(f);
+}
+function goReview(index){
+ if(index<0||index>=reviewQuestions.length||index===reviewIndex||$("result").hidden)return;
+ reviewIndex=index;renderReview();focusQuestion("review");
 }
 function showResult(a){
  visible("take",false);visible("result",true);visible("records",true);visible("start",!!quiz);
  $("marks").textContent=a.score+"/"+a.total;$("scoreText").textContent=Math.round(a.score/a.total*100)+"% · Attempt "+a.attemptNo;$("resultTag").textContent=a.ranked?"Ranked attempt":"Practice attempt";$("resultTime").textContent=timeLabel(a.submittedAt);
  for(const id of ["correct","incorrect","skipped"])$(id).textContent=a[id];visible("reattempt",!!quiz);
- $("review").replaceChildren();
- a.questions.forEach((q,i)=>{const f=el("fieldset",null,"quiz-question");f.append(el("legend","Question "+(i+1)),el("p",q.text),el("div",q.selected===-1?"Skipped":"Your answer: "+q.options[q.selected],q.isCorrect?"quiz-right":"quiz-wrong"),el("div","Correct answer: "+q.options[q.correct],"quiz-right"));if(q.explanation)f.append(el("p",q.explanation,"quiz-review-note"));$("review").append(f)});
+ reviewQuestions=Array.isArray(a.questions)?a.questions:[];reviewIndex=0;
+ $("review").replaceChildren();$("reviewPalette").replaceChildren();
+ if(reviewQuestions.length)renderReview();else{$("reviewPosition").textContent="No answer details available";$("reviewPrevious").disabled=$("reviewNext").disabled=true;}
  $("result").scrollIntoView({behavior:"smooth",block:"start"});
 }
 async function reviewAttempt(id){
- if(sending)return;const v=version;try{const r=await request("/"+activeDate+"/history?attempt="+encodeURIComponent(id));if(v===version)showResult(r.attempt)}catch(e){if(v===version)msg("historyMsg",e.message,true)}
+ if(sending||starting||!$("take").hidden)return;
+ const v=version,seq=++viewSequence;
+ try{const r=await request("/"+activeDate+"/history?attempt="+encodeURIComponent(id));if(v===version&&seq===viewSequence)showResult(r.attempt)}
+ catch(e){if(v===version&&seq===viewSequence)msg("historyMsg",e.message,true)}
 }
 async function submitQuiz(e){
- e.preventDefault();if(sending||!quiz)return;
- const answers=quiz.questions.map((_,i)=>{const n=$("questions").querySelector('input[name="q'+i+'"]:checked');return n?Number(n.value):-1});
- if(!submittedBody&&answers.includes(-1)&&!confirm("Some questions are unanswered. Submit anyway?"))return;
+ e.preventDefault();if(sending||starting||!quiz||$("take").hidden)return;
+ const answers=takeAnswers.slice(),unanswered=answers.filter(x=>x<0).length;
+ if(!submittedBody&&!confirm(unanswered?"Submit this quiz with "+unanswered+" unanswered question"+(unanswered===1?"":"s")+"?":"Submit your answers now?"))return;
  const body=submittedBody||{revision:quiz.revision,answers,attemptId};submittedBody=body;
- sending=true;$("submit").disabled=true;$("cancel").disabled=true;$("back").disabled=true;
- // Freeze the exact payload for a retry after an uncertain network response.
- $("questions").querySelectorAll("input,button").forEach(n=>n.disabled=true);
+ sending=true;$("back").disabled=true;$("start").disabled=true;$("reattempt").disabled=true;
+ // Use exactly the same complete answer array on retry after an uncertain connection.
+ $("questions").querySelectorAll("input").forEach(n=>n.disabled=true);updateTakeNav();
  msg("submitMsg","Submitting and saving your marks…");const v=version;
- try{const r=await request("/"+activeDate+"/submit","POST",body);if(v!==version)return;attempts=r.attempts;submittedBody=null;renderAttempts();showResult(r.attempt);msg("dayMsg","Attempt saved successfully.");await loadMerit(v)}
- catch(e){if(v===version){msg("submitMsg",e.message+" · "+(e.status===409?"Open the saved attempt or reload the quiz.":"Retry submit to check or save the same attempt."),true);$("submit").textContent="Retry submit";$("cancel").disabled=false;}}
- finally{sending=false;$("submit").disabled=false;$("back").disabled=false;}
+ try{
+  const r=await request("/"+activeDate+"/submit","POST",body);if(v!==version)return;
+  attempts=r.attempts;submittedBody=null;renderAttempts();showResult(r.attempt);msg("dayMsg","Attempt saved successfully.");await loadMerit(v);
+ }catch(e){if(v===version){msg("submitMsg",e.message+" · "+(e.status===409?"Open the saved attempt or reload the quiz.":"Retry submit to check or save the same attempt."),true);$("submit").textContent="Retry submit";}}
+ finally{sending=false;$("submit").disabled=false;$("back").disabled=false;$("start").disabled=false;$("reattempt").disabled=false;if(v===version&&!$("take").hidden)updateTakeNav()}
 }
 let dirty=false,loading=false,saving=false;
 /* Bulk import is a local editor operation, not a new API or a Drive upload. */
@@ -279,10 +391,11 @@ if(admin){
  $("addQuestion").onclick=()=>{if($("editQuestions").children.length<10){$("editQuestions").append(editorQuestion());dirty=true;updateEditorCount()}};
  $("editor").onsubmit=saveEditor;loadEditor(today());window.addEventListener("beforeunload",e=>{if(dirty||$("bulkText")?.value.trim()){e.preventDefault();e.returnValue=""}});
 }else{
+ setupSteppers();
  $("quizDate").value=today();$("dateForm").onsubmit=e=>{e.preventDefault();openDate($("quizDate").value)};$("back").onclick=showArchive;
  $("start").onclick=$("reattempt").onclick=startQuiz;$("retryLoad").onclick=()=>openDate(activeDate);$("answerForm").onsubmit=submitQuiz;
- $("cancel").onclick=()=>{if(sending)return;if(submittedBody&&!confirm("The previous submission may have saved. Open attempt history before retrying?"))return;visible("take",false);visible("records",true);visible("start",!!quiz);loadHistory();loadMerit()};
- $("closeResult").onclick=()=>visible("result",false);$("refreshMerit").onclick=()=>loadMerit();
+ $("cancel").onclick=()=>{if(sending||!leaveAttempt())return;viewSequence++;takeAnswers=[];takeSkipped=[];submittedBody=null;visible("take",false);visible("records",true);visible("start",!!quiz);msg("dayMsg","Attempt closed. Start a new attempt when you are ready.");loadHistory();loadMerit()};
+ $("closeResult").onclick=()=>{if(!starting&&!sending)viewSequence++;visible("result",false)};$("refreshMerit").onclick=()=>loadMerit();
  const d=new URLSearchParams(location.search).get("date");if(d&&/^\d{4}-\d{2}-\d{2}$/.test(d)&&d>="2000-01-01"&&d<="2100-12-31")openDate(d);
 }
 loadList();
