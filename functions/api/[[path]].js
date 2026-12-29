@@ -2492,12 +2492,19 @@ async function handleWorkspaceAPI(request,env,resource,id=null) {
 // =====================================================
 // CURRENT AFFAIRS - GOOGLE DRIVE ONLY. D1 is used only for existing admin authentication.
 // =====================================================
-async function handleCurrentAffairs(request, env, parts, url) {
-  const admin=!!parts[1],id=parts[2]||"",image=!!parts[3],method=request.method;
+async function handleCurrentAffairs(request, env, parts, url, quiz=false) {
+  const admin=!!parts[1],id=parts[2]||"",image=!quiz&&!!parts[3],quizOp=quiz?(parts[3]||""):"",submit=quizOp==="submit",method=request.method;
+  let quizUser=null;
   if(admin){
     if(!env.DB)return json({success:false,error:"Database binding for admin authentication is missing."},500);
     const auth=await requireStudentAdmin(request,env);if(auth.error)return auth.error;
-  }else if(method!=="GET")return json({success:false,error:"Method not allowed."},405);
+  }else if(method!=="GET"&&!(quiz&&submit&&id&&method==="POST"))return json({success:false,error:"Method not allowed."},405);
+  if(quiz&&!admin&&id){
+    if(!env.DB)return json({success:false,error:"Database binding for student login is missing."},500);
+    quizUser=await authenticateUser(request,env);
+    if(!quizUser)return json({success:false,error:"Student login required."},401);
+    if(quizUser.role!=="student")return json({success:false,error:"A student account is required to attempt quizzes."},403);
+  }
   const remote=typeof env.GOOGLE_CA_API_URL==="string"?env.GOOGLE_CA_API_URL.trim():"";
   const secret=typeof env.GOOGLE_CA_API_SECRET==="string"?env.GOOGLE_CA_API_SECRET:"";
   // Diagnose configuration without exposing credentials or configuration details to public visitors.
@@ -2518,7 +2525,23 @@ async function handleCurrentAffairs(request, env, parts, url) {
     configProblems.join(". ")+". Check the Production environment in Cloudflare Settings > Variables and Secrets, then redeploy.":
     "Current Affairs Google Drive service is not configured."},503);
   let action,data;
-  if(method==="GET"){
+  if(quiz){
+    if(method==="GET"&&!quizOp){
+      action=id?"quizGet":"quizList";
+      data=id?{date:id}:{month:url.searchParams.get("month")||"",status:admin?url.searchParams.get("status")||"":"",page:url.searchParams.get("page")||1,limit:20};
+    }else if(!admin&&quizUser&&id&&method==="GET"&&["history","merit"].includes(quizOp)){
+      action=quizOp==="history"?"quizHistory":"quizMerit";
+      data={date:id,studentId:String(quizUser.id),attemptId:quizOp==="history"?url.searchParams.get("attempt")||"":""};
+    }else if((admin&&id&&!quizOp&&method==="PUT")||(!admin&&quizUser&&id&&submit&&method==="POST")){
+      const cap=submit?8192:512000;
+      if(Number(request.headers.get("content-length")||0)>cap)return json({success:false,error:"Quiz request is too large."},413);
+      let raw,body;
+      try{raw=await request.text();if(new TextEncoder().encode(raw).length>cap)return json({success:false,error:"Quiz request is too large."},413);body=JSON.parse(raw);}catch{return json({success:false,error:"Invalid JSON request."},400);}
+      if(!body||typeof body!=="object"||Array.isArray(body))return json({success:false,error:"Invalid quiz."},400);
+      if(submit){action="quizGrade";data={date:id,revision:body.revision,answers:body.answers,attemptId:body.attemptId,studentId:String(quizUser.id),studentName:String(quizUser.name||"Student").slice(0,150)};}
+      else{action="quizSave";data={date:id,title:body.title,status:body.status,revision:body.revision,questions:body.questions};}
+    }else return json({success:false,error:"Method not allowed."},405);
+  }else if(method==="GET"){
     action=image?"image":id?"get":"list";
     data=id?{id}:{month:url.searchParams.get("month")||"",category:url.searchParams.get("category")||"",q:url.searchParams.get("q")||"",status:admin?url.searchParams.get("status")||"":"",page:url.searchParams.get("page")||1,limit:20};
   }else if(admin&&!image&&((method==="POST"&&!id)||(method==="PUT"&&id)||(method==="DELETE"&&id))){
@@ -2547,6 +2570,7 @@ async function handleCurrentAffairs(request, env, parts, url) {
         "Current Affairs storage is temporarily unavailable."},502);
     }
     if(result.success!==true){
+      if(quiz&&result.status===404&&result.error==="Unknown action.")return json({success:false,error:admin?"Daily Quiz storage is not deployed. Update the existing Current Affairs Apps Script Code.gs and deploy a new version.":"Daily quizzes are not available yet."},503);
       const code=[400,404,405,409,413,429,503].includes(result.status)?result.status:502;
       return json({success:false,error:typeof result.error==="string"?result.error:"Google Drive service unavailable."},code);
     }
@@ -2578,6 +2602,8 @@ export async function onRequest({ request, env }) {
   }
 
   try {
+    const caQuizPath=path.match(/^\/(admin\/)?current-affairs-quiz(?:\/(\d{4}-\d{2}-\d{2})(?:\/(submit|history|merit))?)?\/?$/);
+    if(caQuizPath)return await handleCurrentAffairs(request,env,caQuizPath,url,true);
     const caPath=path.match(/^\/(admin\/)?current-affairs(?:\/([a-f0-9-]{36})(\/image)?)?\/?$/);
     if(caPath)return await handleCurrentAffairs(request,env,caPath,url);
     if (!env.DB) {
