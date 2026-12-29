@@ -1,0 +1,29 @@
+/* Small additions using the homepage's existing teal/blue palette. */
+[data-pwa-install-link][hidden], [data-pwa-native-install][hidden],
+[data-pwa-installed][hidden], [data-pwa-offline-banner][hidden]{display:none!important}
+.edb-offline-banner{margin:0;padding:9px 16px;background:#fff0cf;color:#684500;font:600 13px/1.5 system-ui,sans-serif;text-align:center;border-bottom:1px solid #efd29d}
+body[data-edb-home] .home-btn.edb-install-link{background:#fff;color:#07556e;border-color:#fff}
+body[data-edb-home] .home-btn.edb-install-link:hover{background:#e2fff5}
+body[data-edb-home] .edb-install-link span{font-size:17px;line-height:1}
+@media(display-mode:standalone){[data-pwa-install-link]{display:none!important}}
+.edb-install-page{margin:0;background:linear-gradient(145deg,#e5f4fb,#edfaf8 70%,#e9f1fa);color:#123b52;min-height:100vh;font:15px/1.65 system-ui,-apple-system,sans-serif}
+.edb-install-page *{box-sizing:border-box}
+.edb-install-wrap{width:min(700px,100%);margin:0 auto;padding:24px 18px 48px}
+.edb-install-back{display:inline-block;color:#096a80;font-size:14px;font-weight:700;text-decoration:none;margin:0 0 20px}
+.edb-install-card{padding:clamp(22px,5vw,38px);border:1px solid #cfebeb;border-radius:24px;background:#fff;box-shadow:0 12px 35px #0b607212}
+.edb-install-hero{display:flex;align-items:center;gap:18px;margin-bottom:22px}
+.edb-install-logo{width:88px;height:88px;border-radius:19px;flex:0 0 auto;border:1px solid #e1edef}
+.edb-install-hero h1{margin:0 0 5px;font-size:clamp(25px,5vw,34px);font-weight:800;letter-spacing:-.035em;line-height:1.15;color:#123b52}
+.edb-install-hero p,.edb-install-card p{margin:0;color:#426475}
+.edb-install-card .edb-install-native{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:0;background:#07556e;color:#fff;padding:13px 20px;border-radius:10px;min-height:46px;font:700 15px/1.4 system-ui;cursor:pointer;width:100%;margin:4px 0 12px}
+.edb-install-native:hover{background:#087d76}
+.edb-install-card :focus-visible,.edb-install-back:focus-visible{outline:3px solid #149b9c;outline-offset:3px}
+.edb-install-section{border-top:1px solid #dfedef;margin-top:20px;padding-top:18px}
+.edb-install-section h2{font-size:19px;margin:0 0 8px;color:#123b52}
+.edb-install-section ol{padding-left:23px;margin:6px 0 0;color:#294e60}
+.edb-install-section li{margin:4px 0}
+.edb-install-note{background:#e9f7f2;padding:13px 15px;border-radius:10px;margin-top:22px;color:#244f58;font-size:13px}
+.edb-install-card [data-pwa-install-status]:empty{display:none}
+.edb-install-card [data-pwa-installed]{color:#0b7457;font-weight:700}
+.edb-install-card [data-pwa-install-status]{font-size:13px;margin:8px 0;color:#426475}
+@media(max-width:380px){.edb-install-hero{align-items:flex-start;gap:12px}.edb-install-logo{width:66px;height:66px}}
