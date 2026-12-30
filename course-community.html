@@ -11,7 +11,7 @@
 <body>
 <header class="site-top">
   <a class="brand" href="/"><img src="/assets/exam-decode-logo.webp" alt=""><span>Exam Decode Bangla</span></a>
-  <a id="back" class="back" href="/student.html">← Dashboard</a>
+  <div style="display:flex;align-items:center;gap:12px"><a id="back" class="back" href="/student.html">← Dashboard</a><a class="back" data-edb-community-bell href="/community-notifications.html" aria-label="Community notifications">🔔 <span data-edb-unread hidden></span></a></div>
 </header>
 <main class="workspace">
   <section class="chat" aria-labelledby="title">
@@ -34,7 +34,7 @@
 "use strict";
 const $=id=>document.getElementById(id),token=sessionStorage.getItem("edb_token"),courseId=new URLSearchParams(location.search).get("course_id");
 const ui={title:$("title"),notice:$("notice"),messages:$("messages"),form:$("form"),input:$("message"),send:$("send"),older:$("older"),latest:$("latest"),refresh:$("refresh"),toggle:$("toggle"),history:$("history"),controls:$("controls"),state:$("state"),paused:$("paused")};
-let data=null,before=null,loading=false,writing=false,signature="",timer=null;
+let data=null,before=null,loading=false,writing=false,signature="",timer=null,lastAcknowledged=0;
 function notice(text,error=false){ui.notice.textContent=text;ui.notice.classList.toggle("error",error);}
 function el(tag,cls,text){const n=document.createElement(tag);if(cls)n.className=cls;if(text!=null)n.textContent=text;return n;}
 const path="/api/courses/"+encodeURIComponent(courseId||"")+"/community";
@@ -80,6 +80,11 @@ async function load(cursor=before,{forceBottom=false,quiet=false}={}){
  try{
   const result=await api(path+(cursor===null?"":"?before="+encodeURIComponent(cursor)));
   before=cursor;data=result;render(forceBottom);
+  if(cursor===null&&result.enabled&&!document.hidden&&result.messages?.length){
+    const through=result.messages.at(-1).id;
+    if(through>lastAcknowledged)api(path+"/read","PUT",{through_id:through}).then(()=>{lastAcknowledged=Math.max(lastAcknowledged,through);window.EDBCommunityAlerts?.refresh();}).catch(()=>{});
+  }
+
   notice(!result.enabled?"An administrator has paused this course community.":cursor!==null?"Viewing earlier messages.":"Course members only · Updates automatically");
  }catch(e){
   if(e.status===401||e.status===403||e.status===404){hideAccess(e.message);if(e.status===401)location.replace("/login.html");}
@@ -102,10 +107,12 @@ ui.toggle.onclick=()=>{if(!data?.can_manage)return;const enabled=!data.enabled;i
 if(!token){location.replace("/login.html");return;}
 if(!/^[a-f0-9]+$/i.test(courseId||"")){hideAccess("Choose a course from your dashboard.");return;}
 load(null,{forceBottom:true});
-timer=setInterval(()=>{if(!document.hidden&&before===null&&data&&!writing)load(null,{quiet:true});},10000);
-window.addEventListener("pagehide",()=>clearInterval(timer));
+const startTimer=()=>{if(!timer)timer=setInterval(()=>{if(!document.hidden&&before===null&&data&&!writing)load(null,{quiet:true});},10000);};startTimer();
+window.addEventListener("pagehide",()=>{clearInterval(timer);timer=null;});
+window.addEventListener("pageshow",()=>{startTimer();if(data)load(before,{quiet:true});});
 document.addEventListener("visibilitychange",()=>{if(!document.hidden&&data&&!writing)load(before,{quiet:true});});
 })();
 </script>
+<script src="/assets/community-alerts.js" defer></script>
 </body>
 </html>

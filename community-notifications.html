@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#132746">
+<title>Community Alerts | Exam Decode Bangla</title>
+<link rel="manifest" href="/manifest.json"><link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<style>
+*{box-sizing:border-box}html,body{margin:0;min-height:100%;font:15px/1.5 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#172e4a;background:#eef3f8}a,button{font:inherit}a{color:#235cbe}button{cursor:pointer}button:disabled{opacity:.5;cursor:not-allowed}[hidden]{display:none!important}a:focus-visible,button:focus-visible{outline:3px solid #84b4ff;outline-offset:3px}.top{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:13px 20px;background:#132746;color:white}.top a{color:white;text-decoration:none}.brand{display:flex;align-items:center;gap:10px;font-weight:750}.brand img{width:38px;height:38px;border-radius:8px;background:white}.back{font-size:13px;font-weight:650}.main{max-width:960px;margin:25px auto;padding:0 16px 40px}.head{display:flex;align-items:end;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:0 0 18px}.head h1{margin:0;font-size:clamp(26px,4vw,34px);line-height:1.2}.head p{margin:5px 0 0;color:#64758a}.box{background:#fff;border:1px solid #dbe5f0;border-radius:14px;box-shadow:0 4px 15px #142d4a07;margin:0 0 15px;overflow:hidden}.push-panel{padding:20px;display:flex;align-items:flex-start;justify-content:space-between;gap:18px;flex-wrap:wrap}.push-panel h2{margin:0 0 5px;font-size:18px}.push-panel p{margin:0;color:#64758a;font-size:13px;max-width:580px}.push-panel .state{margin-top:7px;color:#275aa6;font-weight:650;font-size:13px}.actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:1px solid #d6e3f2;border-radius:9px;background:#fff;padding:10px 15px;color:#235cbe;font-weight:700;font-size:13px;text-decoration:none;white-space:nowrap}.btn.primary{background:#2563eb;color:white;border-color:#2563eb}.unread-head{display:flex;align-items:center;justify-content:space-between;gap:10px;border-bottom:1px solid #e3ebf3;padding:15px 20px}.unread-head h2{margin:0;font-size:17px}.total{background:#e9f1ff;color:#2155a6;border-radius:30px;padding:5px 10px;font-size:12px;font-weight:750}.row{display:flex;align-items:center;gap:12px;padding:16px 20px;text-decoration:none!important;color:#193c66;border-bottom:1px solid #e7edf5}.row:hover{background:#f4f8ff}.row:last-child{border-bottom:0}.icon{display:grid;place-items:center;flex:none;background:#eaf2ff;color:#2563eb;width:43px;height:43px;border-radius:12px;font-size:21px}.body{flex:1;min-width:0}.body strong{display:block;font-size:15px;overflow-wrap:anywhere}.body small{color:#657a90}.count{min-width:30px;padding:5px 9px;text-align:center;color:#fff;background:#2563eb;border-radius:30px;font-size:12px;font-weight:750}.arrow{color:#647b98}.empty{padding:40px 20px;text-align:center;color:#64758a}.empty strong{display:block;font-size:17px;color:#203e65;margin:0 0 6px}.feedback{background:#f8fbff;border:1px solid #d9e5f4;border-radius:9px;padding:12px 14px;color:#36547a;margin-bottom:15px;font-size:13px}.feedback.error{background:#fff2f1;border-color:#f5d5d2;color:#a52c26}.public{margin-top:7px;font-size:13px}.login-gate{padding:28px;text-align:center}.login-gate p{color:#64758a}.login-gate h2{margin-top:0}@media(max-width:600px){.top{padding:11px 13px}.brand{font-size:13px}.brand img{width:32px;height:32px}.main{margin:17px auto;padding:0 12px 30px}.push-panel{padding:16px}.unread-head,.row{padding:14px}.head p{font-size:13px}.icon{width:35px;height:35px;font-size:17px}.row{gap:9px}}
+</style>
+</head>
+<body>
+<header class="top"><a class="brand" href="/"><img src="/assets/exam-decode-logo.webp" alt=""><span>Exam Decode Bangla</span></a><a id="back" class="back" href="/student.html">← Dashboard</a></header>
+<main class="main">
+<div class="head"><div><h1>Community alerts</h1><p>Unread messages from your courses</p></div><button id="refresh" class="btn" type="button" hidden>Refresh</button></div>
+<div id="feedback" class="feedback" role="status">Loading notifications…</div>
+<section id="gate" class="box login-gate" hidden><h2>Sign in to see your messages</h2><p>Community notifications are private to your account.</p><a href="/login.html" class="btn primary">Sign in</a></section>
+<div id="account" hidden>
+<section class="box push-panel" aria-labelledby="pushTitle">
+  <div><h2 id="pushTitle">Mobile notifications</h2><p>Receive a general alert when a new message arrives. Message contents and names remain private.</p><div class="state" id="pushStatus" role="status">Checking device support…</div></div>
+  <div class="actions"><button id="enable" class="btn primary" type="button" disabled>Enable phone alerts</button><button id="disable" class="btn" type="button" hidden>Turn off on this device</button></div>
+</section>
+<section class="box"><div class="unread-head"><h2>Unread discussions</h2><span id="total" class="total">0 unread</span></div><div id="list"></div></section>
+<a href="/notifications.html" class="public">View public announcements and exam notifications →</a>
+</div>
+</main>
+<script>
+(() => {
+"use strict";
+const $=id=>document.getElementById(id),token=sessionStorage.getItem("edb_token");
+const feedback=$("feedback"),list=$("list"),enable=$("enable"),disable=$("disable"),status=$("pushStatus");
+const endpoint="/api/community-notifications",subEndpoint=endpoint+"/subscription",ownerKey="edb_community_push_owner_v1";
+let busy=false,pushBusy=false,config=null,registration=null,sub=null,timer,setupStarted=false;
+function feedbackText(text,error=false){feedback.textContent=text;feedback.classList.toggle("error",error);feedback.hidden=!text;}
+function node(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e;}
+function getOwner(){try{return localStorage.getItem(ownerKey);}catch{return null;}}
+function setOwner(v){try{if(v)localStorage.setItem(ownerKey,v);else localStorage.removeItem(ownerKey);}catch{}}
+async function api(url,method="GET",data){const r=await fetch(url,{method,cache:"no-store",headers:{Authorization:"Bearer "+token,...(data?{"Content-Type":"application/json"}:{})},body:data?JSON.stringify(data):undefined});const d=await r.json().catch(()=>null);if(!r.ok||!d?.success){const e=Error(d?.error||"Request failed. Try again.");e.status=r.status;throw e;}return d;}
+function gate(){clearInterval(timer);$("account").hidden=true;$("gate").hidden=false;$("refresh").hidden=true;feedbackText("");}
+function date(s){const d=new Date(s);return Number.isNaN(d.getTime())?"":d.toLocaleString("en-IN",{day:"numeric",month:"short",hour:"numeric",minute:"2-digit"});}
+async function load(quiet=false){
+ if(busy||document.hidden)return;busy=true;$("refresh").disabled=true;
+ if(!quiet)feedbackText("Loading notifications…");
+ try{
+  const d=await api(endpoint);$("account").hidden=false;$("gate").hidden=true;$("refresh").hidden=false;
+  $("back").href=d.role==="admin"?"/admin.html":d.role==="teacher"?"/teacher.html":"/student.html";
+  $("total").textContent=Number(d.unread||0)+" unread";list.replaceChildren();
+  if(!d.courses?.length){const e=node("div","empty");e.append(node("strong",null,"You're all caught up"),node("span",null,"New discussion messages will appear here."));list.append(e);}
+  else for(const c of d.courses){if(!/^[a-f0-9]+$/i.test(c.course_id))continue;const a=node("a","row");a.href="/course-community.html?course_id="+encodeURIComponent(c.course_id);const icon=node("span","icon","✉");icon.setAttribute("aria-hidden","true");const body=node("div","body");body.append(node("strong",null,c.name),node("small",null,"Latest: "+date(c.latest)));a.append(icon,body,node("span","count",String(c.unread)),node("span","arrow","→"));list.append(a);}
+  feedbackText("");if(!setupStarted){setupStarted=true;setupPush();}
+ }catch(e){if(e.status===401){gate();return;}feedbackText(e.message,true);}
+ finally{busy=false;$("refresh").disabled=false;}
+}
+function b64Bytes(text){const v=atob(text.replace(/-/g,"+").replace(/_/g,"/")+"=".repeat((4-text.length%4)%4));return Uint8Array.from(v,c=>c.charCodeAt(0));}
+function b64Encode(data){return btoa(String.fromCharCode(...new Uint8Array(data))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");}
+function sameKey(s){try{return !!s?.options?.applicationServerKey&&b64Encode(s.options.applicationServerKey)===config?.public_key;}catch{return false;}}
+async function saveSubscription(s){const payload=s.toJSON();payload.public_key=config.public_key;await api(subEndpoint,"POST",payload);setOwner(config.account_id);}
+function supportsPush(){return window.isSecureContext&&"serviceWorker" in navigator&&"PushManager" in window&&"Notification" in window;}
+function pushState(text,canEnable=false,canDisable=false){
+ status.textContent=text;enable.disabled=pushBusy||!canEnable;disable.hidden=!canDisable;disable.disabled=pushBusy;enable.hidden=canDisable&&!canEnable;
+}
+async function setupPush(){
+ try{
+  config=await api(subEndpoint);
+  if(!supportsPush()){pushState("This browser does not support Web Push. On iPhone/iPad, install the site on the Home Screen first.");return;}
+  registration=await navigator.serviceWorker.register("/sw.js",{scope:"/",updateViaCache:"none"});
+  const ready=await Promise.race([navigator.serviceWorker.ready,new Promise((_,reject)=>setTimeout(()=>reject(Error("App worker is not ready. Reopen the installed app.")),12000))]);
+  registration=ready;sub=await registration.pushManager.getSubscription();
+  if(!config.push_configured){pushState("In-app alerts are active. Mobile push awaits administrator setup.",false,!!sub);return;}
+  if(Notification.permission==="denied"){pushState("Notifications are blocked. Allow them in browser or device settings.",false,!!sub);return;}
+  if(sub&&sameKey(sub)&&getOwner()===config.account_id&&Notification.permission==="granted"){
+    await saveSubscription(sub);pushState("Phone alerts are enabled on this device.",false,true);
+  }else pushState(sub?"Enable alerts for this signed-in account.":"Enable alerts to hear about new community messages.",true,!!sub);
+ }catch(e){pushState(e.message||"Unable to check mobile notifications.",false,!!sub);}
+}
+enable.onclick=async()=>{
+ if(pushBusy||!config?.push_configured||!registration)return;
+ pushBusy=true;pushState("Requesting notification permission…",false,!!sub);
+ try{
+  // Permission request is directly initiated by this real user click (required on iOS).
+  const permission=await Notification.requestPermission();
+  if(permission!=="granted"){pushState("Permission was not granted. You can enable it later.",permission!=="denied",!!sub);return;}
+  sub=await registration.pushManager.getSubscription();
+  if(sub&&!sameKey(sub)){try{await api(subEndpoint,"DELETE",{endpoint:sub.endpoint});}catch{}await sub.unsubscribe();sub=null;}
+  if(!sub)sub=await registration.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64Bytes(config.public_key)});
+  await saveSubscription(sub);pushState("Phone alerts are enabled on this device.",false,true);
+ }catch(e){pushState(e.message||"Unable to enable phone alerts.",true,!!sub);}
+ finally{pushBusy=false;enable.disabled=enable.hidden||Notification.permission==="denied"||!config?.push_configured;disable.disabled=false;}
+};
+disable.onclick=async()=>{
+ if(pushBusy)return;pushBusy=true;enable.disabled=true;disable.disabled=true;
+ try{
+  sub=sub||await registration?.pushManager.getSubscription();
+  if(sub){
+    // Both actions are attempted, even if one fails.
+    const result=await Promise.allSettled([api(subEndpoint,"DELETE",{endpoint:sub.endpoint}),sub.unsubscribe()]);
+    if(result[0].status==="rejected"&&result[1].status==="rejected")throw Error("Unable to disable this device. Retry.");
+  }
+  sub=null;setOwner(null);pushState("Phone alerts are off on this device. In-app alerts remain active.",!!config?.push_configured,false);
+ }catch(e){pushState(e.message,false,!!sub);}
+ finally{pushBusy=false;enable.disabled=enable.hidden||!config?.push_configured||Notification.permission==="denied";disable.disabled=false;}
+};
+$("refresh").onclick=()=>load();
+if(!token){gate();return;}
+load();
+const startTimer=()=>{if(!timer)timer=setInterval(()=>load(true),30000);};startTimer();
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)load(true);});
+window.addEventListener("pagehide",()=>{clearInterval(timer);timer=null;});
+window.addEventListener("pageshow",()=>{load(true);startTimer();});
+})();
+</script>
+</body>
+</html>

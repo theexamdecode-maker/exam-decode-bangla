@@ -72,6 +72,7 @@ body[data-edb-notifications] .page-footer{background:linear-gradient(110deg,#092
 </header>
 <main class="notice-public">
  <section class="notice-hero"><p class="notice-brand">EXAM DECODE BANGLA</p><h1>Latest Notifications</h1><p>Important examination updates and announcements for aspirants.</p></section>
+ <div id="communityAlertLink" hidden style="margin:0 0 16px"><a href="/community-notifications.html" class="notice-button" data-edb-community-bell>🔔 Course Community Alerts <span data-edb-unread hidden></span></a></div>
  <div class="notice-toolbar" role="search" aria-label="Search notifications">
   <div class="notice-field"><label for="noticeSearch">Search notices</label><input type="search" id="noticeSearch" maxlength="200" placeholder="Search by title or keyword"></div>
   <div class="notice-field"><label for="noticeCategory">Category</label><select id="noticeCategory"><option value="">All categories</option></select></div>
@@ -148,5 +149,6 @@ body[data-edb-notifications] .page-footer{background:linear-gradient(110deg,#092
  load();
 })();
 </script>
+<script>if(sessionStorage.getItem("edb_token"))document.getElementById("communityAlertLink").hidden=false;</script><script src="/assets/community-alerts.js" defer></script>
 </body>
 </html>

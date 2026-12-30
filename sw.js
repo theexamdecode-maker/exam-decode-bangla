@@ -142,3 +142,28 @@ self.addEventListener('fetch', event => {
     event.respondWith(networkFirst(request, url.pathname, false));
   }
 });
+
+// Community Web Push: encrypted generic alerts; never cache protected chat data.
+self.addEventListener('push',event=>{
+  let data=null;try{data=event.data?.json();}catch{}
+  if(data?.type!=='community')return;
+  event.waitUntil(self.registration.showNotification('Exam Decode Bangla',{
+    body:'New message in your course community. Open the app to read it.',
+    icon:'/icons/icon-192.png',badge:'/icons/icon-192.png',tag:'edb-community',
+    renotify:true,data:{type:'community'}
+  }));
+});
+self.addEventListener('notificationclick',event=>{
+  if(event.notification.data?.type!=='community')return;
+  event.notification.close();
+  event.waitUntil((async()=>{
+    const target=new URL('/community-notifications.html',self.location.origin);
+    const windows=await self.clients.matchAll({type:'window',includeUncontrolled:true});
+    const existing=windows.find(c=>{try{return new URL(c.url).origin===target.origin&&/^\/(community-notifications|community-notifications\.html)$/.test(new URL(c.url).pathname);}catch{return false;}});
+    if(existing){await existing.focus();return;}
+    // Reuse an ordinary dashboard where possible; do not interrupt a quiz or active video.
+    const dashboard=windows.find(c=>{try{return new URL(c.url).origin===target.origin&&/^\/(student|teacher|admin)(\.html)?$/.test(new URL(c.url).pathname);}catch{return false;}});
+    if(dashboard){try{const opened=await dashboard.navigate(target.href);if(opened){await opened.focus();return;}}catch{}}
+    await self.clients.openWindow(target.href);
+  })());
+});
