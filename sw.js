@@ -150,7 +150,8 @@ self.addEventListener('push',event=>{
   event.waitUntil(self.registration.showNotification('Exam Decode Bangla',{
     body:'New message in your course community. Open the app to read it.',
     icon:'/icons/icon-192.png',badge:'/icons/icon-192.png',tag:'edb-community',
-    renotify:true,data:{type:'community'}
+    // Request an alert rather than a silent notification; the OS retains final control.
+    silent:false,vibrate:[200,120,200],renotify:true,data:{type:'community'}
   }));
 });
 self.addEventListener('notificationclick',event=>{
