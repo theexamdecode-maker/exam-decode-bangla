@@ -1349,7 +1349,7 @@ async function requireVideoAdmin(request, env) {
 }
 
 // Course library: existing modules are folders and lessons remain the source
-// of truth for videos/progress. Optional private R2 stores uploaded binaries.
+// of truth for videos/progress. New uploaded binaries live in private Google Drive.
 const courseAssetSchema = new WeakMap();
 async function ensureCourseAssetSchema(env) {
   let task=courseAssetSchema.get(env.DB);
@@ -1381,9 +1381,9 @@ function courseDriveFile(value){
     return /^[A-Za-z0-9_-]{10,128}$/.test(id||"")?"https://drive.google.com/file/d/"+encodeURIComponent(id)+"/view":null;
   }catch{return null;}
 }
-function courseAssetPublic(asset){return {id:asset.id,module_id:asset.module_id,title:asset.title,source:asset.source,file_name:asset.file_name,
+function courseAssetPublic(asset){const privateDrive=!!driveStoredId(asset);return {id:asset.id,module_id:asset.module_id,title:asset.title,source:privateDrive?"drive_private":asset.source,file_name:asset.file_name,
   mime_type:asset.mime_type,size_bytes:Number(asset.size_bytes)||0,status:asset.status,sort_order:asset.sort_order,
-  url:asset.source==="drive"?asset.external_url:"/api/course-media/file/"+encodeURIComponent(asset.id)};}
+  url:asset.source==="drive"&&!privateDrive?asset.external_url:"/api/course-media/file/"+encodeURIComponent(asset.id)};}
 async function getCourseFolder(env,moduleId){const m=await env.DB.prepare("SELECT id,course_id,title FROM modules WHERE id=?").bind(moduleId).first();
   if(!m)courseFileError("Folder not found.",404);return m;}
 function courseFileReply(error){if(error.courseStatus||error.workspaceStatus)return json({success:false,error:error.message},error.courseStatus||error.workspaceStatus);
@@ -1403,7 +1403,7 @@ async function handleAdminCourseLibrary(request,env,courseId){
     const byId=new Map((folders.results||[]).map(m=>[m.id,{...m,lessons:[],materials:[]}]));
     for(const l of lessons.results||[])byId.get(l.module_id)?.lessons.push({id:l.id,module_id:l.module_id,title:l.title,youtube_video_id:l.youtube_video_id,duration:l.duration,sort_order:l.sort_order,status:l.status});
     for(const a of files.results||[])byId.get(a.module_id)?.materials.push(courseAssetPublic(a));
-    return json({success:true,course,upload_enabled:!!env.COURSE_MEDIA,modules:[...byId.values()]});
+    return json({success:true,course,upload_enabled:courseDriveConfigured(env),upload_provider:"google_drive",modules:[...byId.values()]});
   }catch(e){return courseFileReply(e);}
 }
 const COURSE_FILE_TYPES={
@@ -1412,10 +1412,121 @@ const COURSE_FILE_TYPES={
   docx:{mime:"application/vnd.openxmlformats-officedocument.wordprocessingml.document",kind:"material"},
   pptx:{mime:"application/vnd.openxmlformats-officedocument.presentationml.presentation",kind:"material"}
 };
+// Private course uploads use the owner's Google Drive via a server-side,
+// per-file OAuth grant. QR upload continues to use its existing integration.
+// A dedicated Apps Script project supplies a short-lived per-file access
+// token to this backend only, authenticated with signed one-time requests.
+// No Cloud Console OAuth client or refresh token is required.
+let courseDriveTokenCache=null;
+const DRIVE_API="https://www.googleapis.com/drive/v3";
+const EDB_DRIVE_BRIDGE_VERSION="edb-drive-v1";
+function courseDriveBridgeURL(env){
+  try{const u=new URL(String(env.GOOGLE_COURSE_DRIVE_SCRIPT_URL||""));
+    if(u.protocol==="https:"&&u.hostname==="script.google.com"&&!u.username&&!u.password&&!u.port&&!u.search&&!u.hash&&/^\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(u.pathname))return u.toString();
+  }catch{}
+  return null;
+}
+function courseDriveConfigured(env){return !!(courseDriveBridgeURL(env)&&/^[a-f0-9]{64}$/.test(String(env.GOOGLE_COURSE_DRIVE_SCRIPT_SECRET||"")));}
+function validDriveId(id){return typeof id==="string"&&/^[A-Za-z0-9_-]{10,128}$/.test(id);}
+function privateCourseVideo(marker){return /^(?:r2|gdrive):[a-f0-9]+$/i.test(String(marker||""));}
+function driveStoredId(asset){const key=String(asset.storage_key||"");return key.startsWith("gdrive:")&&validDriveId(key.slice(7))?key.slice(7):null;}
+function forgetCourseDriveToken(){courseDriveTokenCache=null;}
+async function courseDriveToken(env){
+  if(!courseDriveConfigured(env))courseFileError("Google Drive is not connected. Deploy the dedicated Apps Script connector and configure its URL and secret in Cloudflare, or add a Drive link.",503);
+  const url=courseDriveBridgeURL(env),secret=String(env.GOOGLE_COURSE_DRIVE_SCRIPT_SECRET);
+  const config=url+"\n"+secret;
+  if(courseDriveTokenCache?.config===config&&courseDriveTokenCache.expires>Date.now()+5000)return courseDriveTokenCache.token;
+  const timestamp=Math.floor(Date.now()/1000),nonce=randomHex(16),encoder=new TextEncoder();
+  const key=await crypto.subtle.importKey("raw",encoder.encode(secret),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
+  const mac=await crypto.subtle.sign("HMAC",key,encoder.encode(EDB_DRIVE_BRIDGE_VERSION+"\n"+timestamp+"\n"+nonce));
+  const signature=Array.from(new Uint8Array(mac),b=>b.toString(16).padStart(2,"0")).join("");
+  let res;
+  try{
+    res=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"authorize",version:EDB_DRIVE_BRIDGE_VERSION,timestamp,nonce,signature}),redirect:"manual"});
+    // Apps Script ContentService redirects to a one-use Google-hosted URL.
+    // Never forward the signed POST or credentials to that second host.
+    if(res.status===302||res.status===303){
+      const next=new URL(res.headers.get("Location")||"");
+      if(next.protocol!=="https:"||next.hostname!=="script.googleusercontent.com"||next.username||next.password||next.port)throw Error("Invalid connector redirect");
+      res=await fetch(next.toString(),{method:"GET",redirect:"error"});
+    }
+  }catch{courseFileError("Could not connect to the Google Apps Script Drive connector. Verify its deployed /exec URL.",502);}
+  const data=await res.json().catch(()=>null);
+  if(!res.ok||!data?.success||data.nonce!==nonce||typeof data.access_token!=="string"||data.access_token.length<20||data.access_token.length>4096||/[\x00-\x20\x7f]/.test(data.access_token))courseFileError("Google Drive connector authorization failed. Check the secret, Apps Script deployment access and Drive permissions.",502);
+  courseDriveTokenCache={config,token:data.access_token,expires:Date.now()+Math.min(90,Math.max(10,Number(data.cache_seconds)||60))*1000};
+  return data.access_token;
+}
+async function courseDriveRequest(env,url,options={}){
+  const target=new URL(url);
+  if(target.protocol!=="https:"||target.hostname!=="www.googleapis.com"||target.username||target.password)courseFileError("Invalid Drive API destination.",502);
+  let token=await courseDriveToken(env),res;
+  try{res=await fetch(target.toString(),{...options,headers:{Authorization:"Bearer "+token,...(options.headers||{})},redirect:"manual"});}catch{courseFileError("Could not connect to Google Drive. Try again.",502);}
+  if(res.status===401){
+    forgetCourseDriveToken();
+    // Only repeat safe reads. A write may have already started.
+    if(!options.method||options.method==="GET"||options.method==="HEAD"){
+      token=await courseDriveToken(env);
+      try{res=await fetch(target.toString(),{...options,headers:{Authorization:"Bearer "+token,...(options.headers||{})},redirect:"manual"});}catch{courseFileError("Could not connect to Google Drive. Try again.",502);}
+    }
+  }
+  return res;
+}
+async function courseDriveJSON(env,url,options={}){
+  const res=await courseDriveRequest(env,url,options),data=await res.json().catch(()=>null);
+  if(!res.ok||!data)courseFileError(res.status===403?"Google Drive denied access. Check Drive API activation, permissions and available storage.":"Google Drive request failed ("+res.status+").",502);
+  return data;
+}
+async function courseDriveEnsureFolder(env,key,name,parent=null){
+  // Keys consist only of constants and D1-generated hexadecimal IDs.
+  if(!/^[A-Za-z0-9:_-]{1,128}$/.test(key)||parent&&!validDriveId(parent))courseFileError("Invalid Drive folder reference.",500);
+  const query="trashed = false and mimeType = 'application/vnd.google-apps.folder' and appProperties has { key='edbFolderKey' and value='"+key+"' }"+(parent?" and '"+parent+"' in parents":" and 'root' in parents");
+  const url=DRIVE_API+"/files?"+new URLSearchParams({q:query,spaces:"drive",fields:"files(id,name)",pageSize:"1"});
+  const list=await courseDriveJSON(env,url);
+  if(validDriveId(list.files?.[0]?.id))return list.files[0].id;
+  const metadata={name:String(name).slice(0,180),mimeType:"application/vnd.google-apps.folder",appProperties:{edbFolderKey:key},...(parent?{parents:[parent]}:{parents:["root"]})};
+  const folder=await courseDriveJSON(env,DRIVE_API+"/files?fields=id",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(metadata)});
+  if(!validDriveId(folder.id))courseFileError("Drive did not return a valid folder.",502);
+  return folder.id;
+}
+async function courseDriveFolderForModule(env,module){
+  const course=await env.DB.prepare("SELECT id,name FROM courses WHERE id=?").bind(module.course_id).first();
+  if(!course)courseFileError("Course not found.",404);
+  const root=await courseDriveEnsureFolder(env,"root","Exam Decode Bangla - Course Content");
+  const parent=await courseDriveEnsureFolder(env,"course:"+course.id,course.name+" ["+course.id.slice(0,8)+"]",root);
+  return courseDriveEnsureFolder(env,"module:"+module.id,module.title+" ["+module.id.slice(0,8)+"]",parent);
+}
+async function handleCourseDriveCheck(request,env){
+  const auth=await requireVideoAdmin(request,env);if(auth.error)return auth.error;
+  if(request.method!=="GET")return json({success:false,error:"Method not allowed."},405);
+  try{
+    await courseDriveJSON(env,DRIVE_API+"/files?"+new URLSearchParams({pageSize:"1",fields:"files(id)",q:"trashed = false",spaces:"drive"}));
+    return json({success:true,message:"Google Drive connection verified. New uploads remain private."});
+  }catch(e){return courseFileReply(e);}
+}
+async function courseDriveUpload(env,request,folderId,filename,type,size,assetId){
+  const url="https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id,size,mimeType";
+  const init=await courseDriveRequest(env,url,{method:"POST",headers:{"Content-Type":"application/json","X-Upload-Content-Type":type.mime,"X-Upload-Content-Length":String(size)},body:JSON.stringify({name:filename,parents:[folderId],mimeType:type.mime,appProperties:{edbAssetId:assetId}})});
+  if(!init.ok)courseFileError(init.status===403?"Google Drive refused the upload. Check Drive storage and permissions.":"Unable to start Google Drive upload ("+init.status+").",502);
+  let session;try{session=new URL(init.headers.get("Location")||"");}catch{courseFileError("Google Drive did not return an upload session.",502);}
+  if(session.protocol!=="https:"||session.hostname!=="www.googleapis.com"||session.username||session.password||!session.pathname.startsWith("/upload/drive/v3/files")||!session.searchParams.has("upload_id"))courseFileError("Invalid Google Drive upload session.",502);
+  let response;
+  if(typeof FixedLengthStream!=="undefined"){
+    const fixed=new FixedLengthStream(size);
+    [response]=await Promise.all([courseDriveRequest(env,session.toString(),{method:"PUT",headers:{"Content-Type":type.mime},body:fixed.readable}),request.body.pipeTo(fixed.writable)]);
+  }else{
+    // Node/local testing fallback; production Workers use FixedLengthStream.
+    const bytes=await request.arrayBuffer();if(bytes.byteLength!==size)courseFileError("File size does not match the upload.");
+    response=await courseDriveRequest(env,session.toString(),{method:"PUT",headers:{"Content-Type":type.mime},body:bytes});
+  }
+  const data=await response.json().catch(()=>null);
+  if(!response.ok||!validDriveId(data?.id)||Number(data.size)!==size||data.mimeType!==type.mime)courseFileError("Google Drive could not confirm the uploaded file. Check your Drive before retrying.",502);
+  return data.id;
+}
+
 async function handleAdminCourseFileUpload(request,env,moduleId){
   const auth=await requireVideoAdmin(request,env);if(auth.error)return auth.error;
   if(request.method!=="POST")return json({success:false,error:"Method not allowed."},405);
-  if(!env.COURSE_MEDIA)return json({success:false,error:"Private upload storage is not configured. Add the COURSE_MEDIA R2 binding or use a Drive link."},503);
+  if(!courseDriveConfigured(env))return json({success:false,error:"Google Drive connection is not configured. Add the Apps Script connector URL and secret, or use a Drive link."},503);
   try{
     await ensureCourseAssetSchema(env);
     const module=await getCourseFolder(env,moduleId),params=new URL(request.url).searchParams;
@@ -1428,26 +1539,21 @@ async function handleAdminCourseFileUpload(request,env,moduleId){
     const size=Number(params.get("size")),length=request.headers.get("Content-Length");
     if(!Number.isSafeInteger(size)||size<1||size>limit||!request.body)courseFileError(type.kind==="video"?"Video limit is 80 MB. Use a Drive/YouTube link for larger files.":"Document limit is 20 MB.",413);
     if(length!==null&&Number(length)!==size)courseFileError("File size does not match the upload.");
-    const id=randomHex(16),key="courses/"+module.course_id+"/"+module.id+"/"+id+"."+ext,now=new Date().toISOString();
-    const duration=String(params.get("duration")||"").trim().slice(0,60);
-    let result;
-    if(length===null&&typeof FixedLengthStream!=="undefined"){
-      const fixed=new FixedLengthStream(size);
-      [result]=await Promise.all([env.COURSE_MEDIA.put(key,fixed.readable,{httpMetadata:{contentType:type.mime}}),request.body.pipeTo(fixed.writable)]);
-    }else if(length!==null) result=await env.COURSE_MEDIA.put(key,request.body,{httpMetadata:{contentType:type.mime}});
-    else courseFileError("Could not determine upload length. Try again from Chrome.",411);
-    if(!result||Number(result.size)!==size){await env.COURSE_MEDIA.delete(key);courseFileError("Uploaded file size could not be verified.",502);}
+    const id=randomHex(16),now=new Date().toISOString(),duration=String(params.get("duration")||"").trim().slice(0,60);
+    const folderId=await courseDriveFolderForModule(env,module);
+    const fileId=await courseDriveUpload(env,request,folderId,filename,type,size,id);
+    const key="gdrive:"+fileId;
     const statements=[env.DB.prepare(`INSERT INTO edb_course_assets (id,course_id,module_id,kind,source,title,file_name,mime_type,size_bytes,storage_key,status,sort_order,created_at)
-      VALUES (?,?,?,?,'r2',?,?,?,?,?,?,?,?)`).bind(id,module.course_id,module.id,type.kind,title,filename,type.mime,size,key,status,order,now)];
+      VALUES (?,?,?,?,'drive',?,?,?,?,?,?,?,?)`).bind(id,module.course_id,module.id,type.kind,title,filename,type.mime,size,key,status,order,now)];
     if(type.kind==="video")statements.push(env.DB.prepare("INSERT INTO lessons (id,module_id,title,youtube_video_id,duration,sort_order,status) VALUES (?,?,?,?,?,?,?)")
-      .bind(id,module.id,title,"r2:"+id,duration||null,order,status));
+      .bind(id,module.id,title,"gdrive:"+id,duration||null,order,status));
     try{await env.DB.batch(statements);}catch(error){
-      // Never delete an object if D1 committed but the response was lost.
-      let committed=null;try{committed=await env.DB.prepare("SELECT id FROM edb_course_assets WHERE id=?").bind(id).first();}catch{throw error;}
-      if(!committed)await env.COURSE_MEDIA.delete(key).catch(()=>{});
-      throw error;
+      // Keep the uploaded file in the owner's Drive even if the D1 save fails.
+      // Never remove a file from personal Drive on an ambiguous write result.
+      console.error("Course Drive metadata save failed.");
+      courseFileError("File reached Google Drive but the course save could not be confirmed. Check Drive and refresh the course before retrying.",502);
     }
-    return json({success:true,id,kind:type.kind,message:"File uploaded and saved."},201);
+    return json({success:true,id,kind:type.kind,message:"File uploaded privately to Google Drive and saved to this course."},201);
   }catch(e){return courseFileReply(e);}
 }
 async function handleAdminDriveMaterial(request,env,moduleId){
@@ -1474,12 +1580,14 @@ async function handleAdminCourseMaterial(request,env,id){
     if(request.method==="PUT"){
       const d=await workspaceBody(request);
       const title=courseFileTitle(d.title),status=courseFileStatus(d.status),order=courseFileOrder(d.sort_order);
-      const url=a.source==="drive"?courseDriveFile(d.url||a.external_url):null;
-      if(a.source==="drive"&&!url)courseFileError("Enter a valid Google Drive file link.");
+      const linked=a.source==="drive"&&!driveStoredId(a);
+      const url=linked?courseDriveFile(d.url||a.external_url):null;
+      if(linked&&!url)courseFileError("Enter a valid Google Drive file link.");
       await env.DB.prepare("UPDATE edb_course_assets SET title=?,status=?,sort_order=?,external_url=? WHERE id=? AND kind='material'").bind(title,status,order,url,id).run();
       return json({success:true,message:"Material updated."});
     }
     await env.DB.prepare("DELETE FROM edb_course_assets WHERE id=? AND kind='material'").bind(id).run();
+    if(driveStoredId(a))return json({success:true,message:"Material removed from the course. The original Google Drive file was kept."});
     let retained=false;if(a.storage_key){try{if(!env.COURSE_MEDIA)throw Error("Missing bucket");await env.COURSE_MEDIA.delete(a.storage_key);}catch{retained=true;}}
     return json({success:true,message:retained?"Material removed from course; its private storage object may need cleanup.":"Material removed."});
   }catch(e){return courseFileReply(e);}
@@ -1520,7 +1628,7 @@ async function handleCourseMediaFile(request,env,id){
     const a=await env.DB.prepare(`SELECT a.*,c.status AS course_status,l.status AS lesson_status
        FROM edb_course_assets a JOIN modules m ON m.id=a.module_id AND m.course_id=a.course_id
        JOIN courses c ON c.id=a.course_id LEFT JOIN lessons l ON l.id=a.id AND l.module_id=a.module_id
-       WHERE a.id=? AND a.source='r2'`).bind(id).first();
+       WHERE a.id=? AND (a.source='r2' OR (a.source='drive' AND a.storage_key LIKE 'gdrive:%'))`).bind(id).first();
     if(!a)courseFileError("File not found.",404);
     if(!["admin","super_admin"].includes(user.role)){
       if(user.role!=="student"||a.course_status!=="published"||
@@ -1528,10 +1636,22 @@ async function handleCourseMediaFile(request,env,id){
       const granted=await env.DB.prepare("SELECT id FROM enrollments WHERE course_id=? AND student_id=? AND status='active' LIMIT 1").bind(a.course_id,user.id).first();
       if(!granted)courseFileError("Course access required.",403);
     }
-    if(!env.COURSE_MEDIA)courseFileError("Private upload storage is not configured.",503);
-    const object=await env.COURSE_MEDIA.head(a.storage_key);
-    if(!object)courseFileError("Stored file not found.",404);
-    const size=Number(object.size),range=parseCourseMediaRange(request.headers.get("Range"),size);
+    const driveId=driveStoredId(a);let size;
+    if(driveId){
+      // Confirm the original still exists and has not changed size in Drive.
+      const file=await courseDriveJSON(env,DRIVE_API+"/files/"+encodeURIComponent(driveId)+"?fields=id,size,trashed,mimeType");
+      if(file.trashed||file.mimeType!==a.mime_type)courseFileError("Stored file is unavailable or was changed in Drive.",404);
+      size=Number(file.size);
+      if(size!==Number(a.size_bytes))courseFileError("Stored file was changed. Upload it again from Course Content.",409);
+    }else{
+      // Legacy compatibility only: no new files are written to R2.
+      if(a.source!=="r2"||!env.COURSE_MEDIA)courseFileError("Legacy stored file is unavailable.",503);
+      const object=await env.COURSE_MEDIA.head(a.storage_key);
+      if(!object)courseFileError("Stored file not found.",404);
+      size=Number(object.size);
+    }
+    if(!Number.isSafeInteger(size)||size<1)courseFileError("Stored file size is invalid.",502);
+    const range=parseCourseMediaRange(request.headers.get("Range"),size);
     if(range===false)return new Response(null,{status:416,headers:{"Content-Range":"bytes */"+size,"Cache-Control":"private, no-store"}});
     const headers=new Headers({"Content-Type":a.mime_type,"Cache-Control":"private, no-store","Accept-Ranges":"bytes",
       "X-Content-Type-Options":"nosniff","Cross-Origin-Resource-Policy":"same-origin",
@@ -1539,6 +1659,17 @@ async function handleCourseMediaFile(request,env,id){
       "Content-Length":String(range?range.length:size)});
     if(range)headers.set("Content-Range","bytes "+range.offset+"-"+range.end+"/"+size);
     if(request.method==="HEAD")return new Response(null,{status:range?206:200,headers});
+    if(driveId){
+      const res=await courseDriveRequest(env,DRIVE_API+"/files/"+encodeURIComponent(driveId)+"?alt=media",{headers:range?{Range:"bytes="+range.offset+"-"+range.end}:{}});
+      const expected=range?206:200;
+      if(res.status!==expected||!res.body||(range&&res.headers.get("Content-Range")!=="bytes "+range.offset+"-"+range.end+"/"+size)){
+        if(res.body)await res.body.cancel().catch(()=>{});
+        courseFileError("Google Drive did not return the requested file data.",502);
+      }
+      const length=res.headers.get("Content-Length");
+      if(length!==null&&Number(length)!==(range?range.length:size)){await res.body.cancel().catch(()=>{});courseFileError("Google Drive returned an unexpected file size.",502);}
+      return new Response(res.body,{status:expected,headers});
+    }
     const file=await env.COURSE_MEDIA.get(a.storage_key,range?{range:{offset:range.offset,length:range.length}}:{});
     if(!file||!file.body)courseFileError("Stored file not found.",404);
     return new Response(file.body,{status:range?206:200,headers});
@@ -1636,7 +1767,7 @@ async function handleAdminUpdateLesson(request, env, lessonId) {
   if (!existing) return json({ success: false, error: "Lesson not found." }, 404);
   const data = await request.json();
   const title = String(data.title || "").trim();
-  const videoId = String(existing.youtube_video_id||"").startsWith("r2:") ? existing.youtube_video_id : getYouTubeVideoId(data.youtube_url || data.youtube_video_id);
+  const videoId = privateCourseVideo(existing.youtube_video_id) ? existing.youtube_video_id : getYouTubeVideoId(data.youtube_url || data.youtube_video_id);
   const duration = String(data.duration || "").trim();
   const status = String(data.status || "draft").trim();
   const sortOrder = Number.isInteger(Number(data.sort_order)) ? Number(data.sort_order) : 0;
@@ -1653,10 +1784,11 @@ async function handleAdminDeleteLesson(request, env, lessonId) {
   const auth=await requireVideoAdmin(request,env);if(auth.error)return auth.error;
   const existing=await env.DB.prepare("SELECT id,youtube_video_id FROM lessons WHERE id=?").bind(lessonId).first();
   if(!existing)return json({success:false,error:"Lesson not found."},404);
-  if(String(existing.youtube_video_id||"").startsWith("r2:")){
+  if(privateCourseVideo(existing.youtube_video_id)){
     await ensureCourseAssetSchema(env);
     const asset=await env.DB.prepare("SELECT storage_key FROM edb_course_assets WHERE id=? AND kind='video'").bind(lessonId).first();
     await env.DB.batch([env.DB.prepare("DELETE FROM lessons WHERE id=?").bind(lessonId),env.DB.prepare("DELETE FROM edb_course_assets WHERE id=? AND kind='video'").bind(lessonId)]);
+    if(asset&&driveStoredId(asset))return json({success:true,message:"Lesson removed from the course. The original Google Drive file was kept."});
     if(asset?.storage_key){try{if(!env.COURSE_MEDIA)throw Error("Missing bucket");await env.COURSE_MEDIA.delete(asset.storage_key);}catch{return json({success:true,message:"Lesson removed; private storage object may need cleanup."});}}
   }else await env.DB.prepare("DELETE FROM lessons WHERE id=?").bind(lessonId).run();
   return json({success:true,message:"Lesson deleted."});
@@ -1828,9 +1960,9 @@ async function handleStudentCourseContent(request, env, courseId) {
       id: row.lesson_id, title: row.lesson_title,
       youtube_video_id: row.youtube_video_id, duration: row.duration,
       sort_order: row.lesson_sort_order,
-      embed_url: String(row.youtube_video_id||"").startsWith("r2:") ? null : getLessonEmbedUrl(row.youtube_video_id),
-      video_provider: String(row.youtube_video_id||"").startsWith("r2:") ? "private_upload" : String(row.youtube_video_id || "").startsWith("drive:") ? "google_drive" : "youtube",
-      media_url: String(row.youtube_video_id||"").startsWith("r2:") ? "/api/course-media/file/"+encodeURIComponent(row.lesson_id) : null
+      embed_url: privateCourseVideo(row.youtube_video_id) ? null : getLessonEmbedUrl(row.youtube_video_id),
+      video_provider: privateCourseVideo(row.youtube_video_id) ? "private_upload" : String(row.youtube_video_id || "").startsWith("drive:") ? "google_drive" : "youtube",
+      media_url: privateCourseVideo(row.youtube_video_id) ? "/api/course-media/file/"+encodeURIComponent(row.lesson_id) : null
     });
   }
   await ensureCourseAssetSchema(env);
@@ -3178,6 +3310,7 @@ export async function onRequest({ request, env }) {
     const studentMockResults = path.match(/^\/admin\/mock-tests\/students\/([A-Za-z0-9_-]+)\/results$/i);
     if (studentMockResults && request.method === "GET") return await handleMockAdminAction(request, env, "getStudentResults", { studentId: studentMockResults[1] });
 
+    if(path==="/admin/course-drive/check")return await handleCourseDriveCheck(request,env);
     const adminLibrary=path.match(/^\/admin\/courses\/([a-f0-9]+)\/content-library$/i);
     if(adminLibrary)return await handleAdminCourseLibrary(request,env,adminLibrary[1]);
     const adminUpload=path.match(/^\/admin\/modules\/([a-f0-9]+)\/files$/i);
