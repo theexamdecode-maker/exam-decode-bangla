@@ -1448,14 +1448,24 @@ async function courseDriveToken(env){
   try{
     res=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"authorize",version:EDB_DRIVE_BRIDGE_VERSION,timestamp,nonce,signature}),redirect:"manual"});
   }catch{driveDiagnosticFailure("DRIVE-03","Cloudflare could not reach the Apps Script Web App POST endpoint. Check the original /exec URL and redeploy.");}
-  if([301,302,303,307,308].includes(res.status)){
+  // Apps Script ContentService uses a one-time content URL. Cloudflare
+  // projects with older compatibility dates do not support redirect:"error"
+  // unless the fetch_redirect_error flag is enabled. Use validated manual
+  // redirects for BOTH requests; do not require any runtime flag change.
+  let currentURL=url;
+  for(let hop=0;[301,302,303,307,308].includes(res.status);hop++){
+    if(hop>=5)driveDiagnosticFailure("DRIVE-04","Apps Script returned too many redirects.");
+    const location=res.headers.get("Location");
     let next;
-    try{next=new URL(res.headers.get("Location")||"");}catch{driveDiagnosticFailure("DRIVE-04","Apps Script returned an invalid redirect.");}
+    try{if(!location)throw Error("Missing redirect");next=new URL(location,currentURL);}
+    catch{driveDiagnosticFailure("DRIVE-04","Apps Script returned an invalid redirect.");}
     if(next.hostname==="accounts.google.com")driveDiagnosticFailure("DRIVE-05","Apps Script requires sign-in. Deploy as Me, Who has access: Anyone, and use the /exec URL.");
-    if(![301,302,303].includes(res.status)||next.protocol!=="https:"||next.hostname!=="script.googleusercontent.com"||next.username||next.password||next.port)driveDiagnosticFailure("DRIVE-04","Apps Script returned an unexpected redirect. Verify the deployed Web App URL and access settings.");
-    // Do not forward POST data or credentials to the content host.
-    try{res=await fetch(next.toString(),{method:"GET",redirect:"error"});}
-    catch{driveDiagnosticFailure("DRIVE-06","Cloudflare could not retrieve the one-time Apps Script response.");}
+    if((hop===0&&![301,302,303].includes(res.status))||next.protocol!=="https:"||next.hostname!=="script.googleusercontent.com"||next.username||next.password||next.port)driveDiagnosticFailure("DRIVE-04","Apps Script returned an unexpected redirect. Verify the deployed Web App URL and access settings.");
+    // A GET only: never forward the signed POST body, authentication,
+    // cookies, or credentials to the one-time content host.
+    currentURL=next.toString();
+    try{res=await fetch(currentURL,{method:"GET",redirect:"manual",headers:{"Accept":"application/json","Cache-Control":"no-store"}});}
+    catch{driveDiagnosticFailure("DRIVE-06","Cloudflare could not retrieve the Apps Script response with validated manual redirects (hop "+(hop+1)+").");}
   }
   if(!res.ok)driveDiagnosticFailure("DRIVE-07","Apps Script returned HTTP "+res.status+". Check Apps Script > Executions for a failed doPost execution.");
   const data=await res.json().catch(()=>null);
