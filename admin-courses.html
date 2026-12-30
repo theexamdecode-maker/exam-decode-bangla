@@ -16,7 +16,7 @@ input,textarea,select{width:100%;padding:12px;border:1px solid #d5e0eb;border-ra
 textarea{min-height:110px;resize:vertical}
 button{background:#17365d;color:white;border:0;padding:11px 20px;border-radius:7px;cursor:pointer;margin:10px 8px 0 0}
 button:disabled{opacity:.6;cursor:not-allowed}
-.edit-btn{background:#168bd2}
+.edit-btn{background:#168bd2}.enroll-btn{background:#087d76}
 .cancel-btn{background:#64748b}
 .back{text-decoration:none;color:#168bd2}
 #message{margin-top:15px;font-weight:600}
@@ -254,6 +254,15 @@ async function loadCourses() {
             editButton.textContent = "Edit";
             editButton.addEventListener("click", () => startEdit(course));
             actions.appendChild(editButton);
+
+            const enrollButton = document.createElement("button");
+            enrollButton.type = "button";
+            enrollButton.className = "enroll-btn";
+            enrollButton.textContent = "Add / View Students";
+            enrollButton.addEventListener("click", () => {
+                location.href = "/admin-course-students.html?course=" + encodeURIComponent(course.id);
+            });
+            actions.appendChild(enrollButton);
 
             const deleteButton = document.createElement("button");
             deleteButton.type = "button";

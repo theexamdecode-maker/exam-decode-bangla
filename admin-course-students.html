@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Course Students | Exam Decode Bangla</title>
+<link rel="stylesheet" href="/assets/global-chrome.css">
+<link rel="stylesheet" href="/assets/upgrade.css">
+<style>
+:root{--ink:#17365d;--muted:#60758a;--line:#dce7f0;--teal:#087d76;--blue:#168bd2}
+*{box-sizing:border-box}body{margin:0;color:var(--ink);background:#f5f9fc;font:15px/1.55 system-ui,-apple-system,sans-serif}main.enroll-main{width:min(1200px,100%);margin:30px auto;padding:0 18px 32px}
+.enroll-back{display:inline-flex;color:#176caa;text-decoration:none;font-weight:700;font-size:13px;margin-bottom:17px}
+.enroll-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:14px;flex-wrap:wrap;margin-bottom:20px}
+.enroll-heading h1{margin:4px 0;font-size:clamp(25px,4vw,33px);line-height:1.2;letter-spacing:-.035em;color:var(--ink);overflow-wrap:anywhere}
+.enroll-label{font-size:12px;font-weight:750;color:#60758a;text-transform:uppercase;letter-spacing:.08em;margin:0}
+.enroll-heading p{margin:4px 0}.course-badge{display:inline-block;border-radius:999px;background:#e7f2f9;padding:4px 11px;font-weight:700;font-size:12px;margin:0 0 4px;color:#176caa}
+.course-badge.published{background:#e1f6ef;color:#09654f}.course-badge.archived{background:#edf0f3;color:#536578}
+.enroll-note{margin:0 0 16px;border:1px solid #bee5df;background:#effaf6;color:#20594e;border-radius:12px;padding:13px 15px;font-size:13px}
+.enroll-note.warning{border-color:#f3dcac;background:#fff8e8;color:#79541f}
+.enroll-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start}
+.enroll-panel{background:#fff;border:1px solid var(--line);border-radius:14px;padding:20px;min-width:0}
+.enroll-panel h2{font-size:19px;margin:0 0 4px;color:var(--ink)}.enroll-panel p{margin:0}.muted{color:var(--muted);font-size:13px}
+.enroll-count{margin:14px 0 8px;color:var(--muted);font-size:13px;font-weight:650;min-height:20px}
+.enroll-search{display:flex;gap:8px;margin:16px 0 0;align-items:stretch}.enroll-search input{font:inherit;min-width:0;flex:1;border:1px solid #c5d8e7;border-radius:8px;background:#fff;padding:10px 12px;color:var(--ink)}
+.enroll-button{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:1px solid transparent;border-radius:8px;min-height:40px;padding:10px 13px;background:var(--teal);color:white;cursor:pointer;font:700 13px/1.3 system-ui;text-decoration:none;text-align:center;white-space:normal}
+.enroll-button.secondary{background:#fff;border-color:#cbdce8;color:#176caa}.enroll-button.blue{background:#1777b8}.enroll-button:disabled{opacity:.5;cursor:not-allowed}.enroll-button:hover:not(:disabled){filter:brightness(.96)}
+.enroll-list{list-style:none;margin:0;padding:0}.enroll-row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:14px 0;border-top:1px solid #eaf0f5;min-width:0}
+.student-main{min-width:0;flex:1;overflow-wrap:anywhere}.student-main strong{display:block;font-size:14px}.student-main small{display:block;color:var(--muted);font-size:12px}.student-status{display:inline-block;font-size:11px;color:#89611b;background:#fff3d9;border-radius:999px;padding:2px 7px;font-weight:700;margin-top:5px}.student-status.active{color:#0b7758;background:#e1f6ef}.student-status.inactive{color:#576a7b;background:#edf0f3}
+.enroll-row .enroll-button{flex-shrink:0}.enroll-empty{padding:20px 4px;color:var(--muted);font-size:13px}.enroll-pager{display:flex;justify-content:space-between;align-items:center;gap:6px;margin-top:15px;border-top:1px solid #eaf0f5;padding-top:12px}.enroll-pager span{font-size:12px;color:var(--muted)}
+.enroll-message{padding:12px 15px;border-radius:10px;margin:0 0 16px;background:#e3f8ee;color:#0e664b;border:1px solid #bce4d2;font-weight:650;font-size:13px}.enroll-message.error{background:#fff0f0;color:#a92424;border-color:#f0c6c6}
+.enroll-main [hidden]{display:none!important}.enroll-main :focus-visible{outline:3px solid #158cad;outline-offset:2px}
+@media(max-width:1150px){.enroll-grid{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){main.enroll-main{margin:15px auto;padding:0 12px 28px}.enroll-panel{padding:14px}.enroll-heading{gap:8px}.enroll-row{gap:7px}.enroll-button{padding:9px 10px}.enroll-heading .enroll-button{width:100%}.enroll-search input{width:100%}}
+</style>
+</head>
+<body>
+<main class="enroll-main">
+<a href="/admin-courses.html" class="enroll-back">← All courses</a>
+<div class="enroll-heading">
+  <div><p class="enroll-label">Course enrollment</p><h1 id="courseName">Loading course…</h1><span class="course-badge" id="courseStatus" hidden></span></div>
+  <a id="createStudent" class="enroll-button secondary" hidden>+ Create new student</a>
+</div>
+<p class="enroll-message" id="actionMessage" role="status" aria-live="polite" hidden></p>
+<div id="enrollWorkspace" hidden>
+  <p class="enroll-note" id="courseNote">Manual enrollment grants course access without creating or approving a payment. A student can keep all their other courses.</p>
+  <div class="enroll-grid">
+    <section class="enroll-panel" aria-labelledby="availableTitle" id="availablePanel">
+      <h2 id="availableTitle">Add registered students</h2>
+      <p class="muted">Search by name, email or mobile number.</p>
+      <form class="enroll-search" id="availableSearch"><input type="search" id="availableQuery" placeholder="Find a student…" maxlength="150" aria-label="Search available students"><button class="enroll-button blue" type="submit">Search</button></form>
+      <p class="enroll-count" id="availableCount" role="status"></p>
+      <ul class="enroll-list" id="availableList"></ul>
+      <div class="enroll-pager" id="availablePager" hidden><button class="enroll-button secondary" type="button" id="availablePrev">Previous</button><span id="availablePage"></span><button class="enroll-button secondary" type="button" id="availableNext">Next</button></div>
+    </section>
+    <section class="enroll-panel" aria-labelledby="enrolledTitle">
+      <h2 id="enrolledTitle">Enrolled students</h2>
+      <p class="muted">Students with active enrollment in this course.</p>
+      <form class="enroll-search" id="enrolledSearch"><input type="search" id="enrolledQuery" placeholder="Search enrolled students…" maxlength="150" aria-label="Search enrolled students"><button class="enroll-button blue" type="submit">Search</button></form>
+      <p class="enroll-count" id="enrolledCount" role="status"></p>
+      <ul class="enroll-list" id="enrolledList"></ul>
+      <div class="enroll-pager" id="enrolledPager" hidden><button class="enroll-button secondary" type="button" id="enrolledPrev">Previous</button><span id="enrolledPage"></span><button class="enroll-button secondary" type="button" id="enrolledNext">Next</button></div>
+    </section>
+  </div>
+</div>
+</main>
+<script>
+(() => {
+  'use strict';
+  const $ = id => document.getElementById(id);
+  const courseId = new URLSearchParams(location.search).get('course') || '';
+  const token = sessionStorage.getItem('edb_token');
+  const endpoint = '/api/admin/courses/' + encodeURIComponent(courseId) + '/enrollments';
+  const states = {available:{q:'',page:1,seq:0,loading:false},enrolled:{q:'',page:1,seq:0,loading:false}};
+  let course = null, adding = false;
+  function message(text,error=false) {
+    const el=$('actionMessage'); el.textContent=text; el.hidden=!text; el.classList.toggle('error',error);
+  }
+  async function api(options={},query='') {
+    const res=await fetch(endpoint+query,{...options,cache:'no-store',headers:{'Accept':'application/json','Authorization':'Bearer '+token,...(options.body?{'Content-Type':'application/json'}:{})}});
+    if(res.status===401){sessionStorage.removeItem('edb_token');location.replace('/login.html');throw Error('Please sign in again.');}
+    const d=await res.json().catch(()=>null);
+    if(!res.ok||!d?.success)throw Error(d?.error||'Unable to connect to the enrollment API.');
+    return d;
+  }
+  function setCourse(c) {
+    course=c;
+    $('courseName').textContent=c.name;
+    const badge=$('courseStatus');badge.textContent=c.status;badge.className='course-badge '+(['published','archived'].includes(c.status)?c.status:'');badge.hidden=false;
+    $('enrollWorkspace').hidden=false;
+    $('createStudent').href='/admin.html?view=students&enrollCourse='+encodeURIComponent(courseId);
+    $('createStudent').hidden=c.status==='archived';
+    $('availablePanel').hidden=c.status==='archived';
+    const note=$('courseNote');
+    note.classList.toggle('warning',c.status!=='published');
+    note.textContent=c.status==='archived'?'This course is archived. Existing enrollments can be viewed, but students cannot be added.':
+      c.status==='draft'?'Draft course: enrollments may be added now, but students cannot open course content until it is published. Manual enrollment does not create payments.':
+      'Manual enrollment grants course access without creating or approving a payment. A student can keep all their other courses.';
+  }
+  function empty(view,text) {
+    const li=document.createElement('li');li.className='enroll-empty';li.textContent=text;
+    $(view+'List').replaceChildren(li);
+  }
+  function formatDate(v) {
+    if(!v)return '';
+    const d=new Date(v.includes('T')?v:v.replace(' ','T')+'Z');
+    return Number.isNaN(d.getTime())?'':d.toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric',timeZone:'Asia/Kolkata'});
+  }
+  function renderList(view,rows) {
+    const list=$(view+'List');list.replaceChildren();
+    if(!rows.length){empty(view,view==='available'?'No matching students available to add.':'No matching enrolled students.');return;}
+    for(const student of rows){
+      const li=document.createElement('li');li.className='enroll-row';
+      const info=document.createElement('div');info.className='student-main';
+      const name=document.createElement('strong');name.textContent=student.name||'Unnamed student';
+      const email=document.createElement('small');email.textContent=student.email||'—';
+      const phone=document.createElement('small');phone.textContent=student.phone||'';
+      const status=document.createElement('span');status.className='student-status '+(student.account_status==='Active'?'active':student.account_status==='Inactive'?'inactive':'');status.textContent=student.account_status;
+      info.append(name,email);if(student.phone)info.append(phone);info.append(status);
+      if(view==='enrolled'&&student.approved_at){const date=document.createElement('small');date.textContent='Enrolled '+formatDate(student.approved_at);info.append(date);}
+      li.append(info);
+      if(view==='available'){
+        const button=document.createElement('button');button.type='button';button.className='enroll-button';button.textContent='+ Enroll';button.disabled=adding||course?.status==='archived';
+        button.setAttribute('aria-label','Enroll '+(student.name||student.email));
+        button.addEventListener('click',()=>enroll(student));li.append(button);
+      }
+      list.append(li);
+    }
+  }
+  function controls(view,state) {
+    $(view+'Prev').disabled=state.loading||state.page<=1;
+    $(view+'Next').disabled=state.loading||state.page>=(state.pages||1);
+    $(view+'Pager').hidden=(state.pages||1)<=1;
+    $(view+'Page').textContent='Page '+state.page+' of '+(state.pages||1);
+  }
+  async function load(view) {
+    const state=states[view],seq=++state.seq;
+    state.loading=true;controls(view,state);
+    $(view+'Count').textContent='Loading students…';empty(view,'Loading…');
+    try{
+      const d=await api({},'?'+new URLSearchParams({view,q:state.q,page:String(state.page)}));
+      if(seq!==state.seq)return;
+      if(!Array.isArray(d.students)||!d.course)throw Error('Invalid enrollment response.');
+      setCourse(d.course);
+      state.pages=Math.max(1,Math.ceil(d.total/d.limit));
+      if(state.page>state.pages){state.page=state.pages;return await load(view);}
+      $(view+'Count').textContent=d.total+' student'+(d.total===1?'':'s')+(state.q?' matching search':'');
+      renderList(view,d.students);
+    }catch(err){
+      if(seq!==state.seq)return;
+      $(view+'Count').textContent='Could not load list.';
+      empty(view,err.message||'Please try again.');
+      if(!course) {$('courseName').textContent='Course unavailable';message(err.message,true);}
+    }finally{if(seq===state.seq){state.loading=false;controls(view,state);}}
+  }
+  async function enroll(student) {
+    if(adding||!course||course.status==='archived')return;
+    if(!confirm('Grant '+(student.name||student.email)+' ('+student.email+') access to '+course.name+'?\nNo payment will be created or approved.'))return;
+    adding=true;document.querySelectorAll('#availableList button').forEach(b=>b.disabled=true);
+    message('Enrolling student…');
+    try{
+      const d=await api({method:'POST',body:JSON.stringify({studentId:student.id})});
+      message(d.message+(student.account_status==='Pending verification'?' The student must complete account verification before signing in.':''));
+      states.available.page=1;
+      await Promise.all([load('available'),load('enrolled')]);
+    }catch(err){message(err.message||'Enrollment failed.',true);}
+    finally{adding=false;document.querySelectorAll('#availableList button').forEach(b=>b.disabled=course?.status==='archived');}
+  }
+  for(const view of ['available','enrolled']){
+    $(view+'Search').addEventListener('submit',e=>{e.preventDefault();states[view].q=$(view+'Query').value.trim();states[view].page=1;load(view);});
+    $(view+'Prev').onclick=()=>{if(states[view].page>1){states[view].page--;load(view);}};
+    $(view+'Next').onclick=()=>{if(states[view].page<(states[view].pages||1)){states[view].page++;load(view);}};
+  }
+  async function start(){
+    if(!token){location.replace('/login.html');return;}
+    if(!/^[A-Za-z0-9_-]{1,128}$/.test(courseId)){$('courseName').textContent='Select a course';message('Open this page using Add / View Students from Course Management.',true);return;}
+    await load('enrolled');
+    if(course&&course.status!=='archived')await load('available');
+  }
+  start();
+})();
+</script>
+<script src="/assets/global-chrome.js"></script>
+</body>
+</html>
