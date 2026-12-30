@@ -2043,6 +2043,11 @@ async function ensureWorkspaceSchema(env) {
         payment_date TEXT, manual INTEGER NOT NULL DEFAULT 0,
         refunded INTEGER NOT NULL DEFAULT 0, hidden INTEGER NOT NULL DEFAULT 0
       )`),
+      db.prepare(`CREATE TABLE IF NOT EXISTS edb_workspace_payment_batches (
+        actor_id TEXT NOT NULL, request_id TEXT NOT NULL, fingerprint TEXT NOT NULL,
+        payment_ids TEXT NOT NULL, created_at TEXT NOT NULL,
+        PRIMARY KEY(actor_id,request_id)
+      )`),
       db.prepare(`CREATE TABLE IF NOT EXISTS edb_workspace_audit (
         id TEXT PRIMARY KEY, actor_id TEXT NOT NULL, action TEXT NOT NULL,
         resource TEXT NOT NULL, record_id TEXT NOT NULL, created_at TEXT NOT NULL
@@ -2369,6 +2374,98 @@ async function workspaceGetPayment(env,id) {
     FROM payment_requests p LEFT JOIN edb_workspace_payments w ON w.payment_id=p.id WHERE p.id=? AND COALESCE(w.hidden,0)=0`).bind(id).first();
   if(!r)workspaceFail("Payment record not found.",404);return r;
 }
+// Only actual active enrollments are eligible for manual payment entries.
+async function workspacePaymentCourses(env, studentId) {
+  const list=await env.DB.prepare(`SELECT c.id,c.name,c.fee,c.status,COALESCE(w.archived,0) AS archived
+    FROM courses c LEFT JOIN edb_workspace_courses w ON w.course_id=c.id
+    WHERE EXISTS (SELECT 1 FROM enrollments e WHERE e.course_id=c.id AND e.student_id=? AND e.status='active')
+    ORDER BY lower(c.name),c.id`).bind(studentId).all();
+  return (list.results||[]).map(c=>({id:c.id,name:c.name,fee:Number(c.fee)||0,
+    status:c.archived&&c.status==="draft"?"Archived":c.status==="published"?"Published":"Draft"}));
+}
+async function handleAdminPaymentCourses(request,env,studentId) {
+  const auth=await requireStudentAdmin(request,env);if(auth.error)return auth.error;
+  if(request.method!=="GET")return json({success:false,error:"Method not allowed."},405);
+  try{
+    await ensureWorkspaceSchema(env);
+    await workspaceUser(env,studentId,"student");
+    return json({success:true,courses:await workspacePaymentCourses(env,studentId)});
+  }catch(error){
+    if(error.workspaceStatus)return json({success:false,error:error.message},error.workspaceStatus);
+    console.error("Payment course lookup failed:",error.message);
+    return json({success:false,error:"Unable to load enrolled courses."},500);
+  }
+}
+// The original single-course endpoint remains compatible. A batch records
+// one independent ledger row per selected course in a single D1 transaction.
+function workspaceManualPaymentStatements(env,actor,studentId,courseId,amount,date,method,status,paymentId,now) {
+  const s=status==="paid"?"approved":status==="failed"?"rejected":"pending";
+  return [
+    env.DB.prepare(`INSERT INTO payment_requests (id,student_id,course_id,amount,utr_number,screenshot_key,status,submitted_at,verified_at,verified_by,rejection_reason)
+      VALUES (?,?,?,?,?,'',?,?,?,?,?)`).bind(paymentId,studentId,courseId,amount,"ADMIN-"+paymentId,s,now,s==="pending"?null:now,s==="pending"?null:actor.id,s==="rejected"?"Manually recorded failed payment":null),
+    env.DB.prepare("INSERT INTO edb_workspace_payments (payment_id,method,payment_date,manual) VALUES (?,?,?,1)").bind(paymentId,method,date),
+    workspaceAudit(env,actor,"create","payment",paymentId)
+  ];
+}
+async function handleAdminPaymentBatch(request,env) {
+  const auth=await requireStudentAdmin(request,env);if(auth.error)return auth.error;
+  if(request.method!=="POST")return json({success:false,error:"Method not allowed."},405);
+  try{
+    await ensureWorkspaceSchema(env);
+    const actor=auth.user,body=await workspaceBody(request);
+    const studentId=workspaceId(body.studentId,"student");
+    const requestId=workspaceText(body.requestId,"request ID",32).toLowerCase();
+    if(!/^[a-f0-9]{32}$/.test(requestId))workspaceFail("Invalid payment request ID.");
+    const date=workspaceDate(body.date),method=workspaceText(body.method,"payment method",30);
+    if(!["UPI","Bank transfer","Cash","Card","Other"].includes(method))workspaceFail("Select a valid payment method.");
+    const status=workspaceStatus(body.status,["paid","pending","failed"]);
+    if(!Array.isArray(body.items)||body.items.length<1||body.items.length>10)
+      workspaceFail("Select 1 to 10 courses per payment entry.");
+    const items=body.items.map(item=>{
+      if(!item||typeof item!=="object"||Array.isArray(item)||typeof item.amount!=="number")workspaceFail("Enter a valid amount for every selected course.");
+      return {courseId:workspaceId(item.courseId,"course"),amount:workspaceMoney(item.amount)};
+    }).sort((a,b)=>a.courseId<b.courseId?-1:a.courseId>b.courseId?1:0);
+    const ids=items.map(i=>i.courseId);
+    if(new Set(ids).size!==ids.length)workspaceFail("Each course may be selected only once.");
+    const total=items.reduce((sum,item)=>sum+Math.round(item.amount*100),0)/100;
+    const fingerprint=await sha256(JSON.stringify({studentId,date,method,status,items}));
+    const find=()=>env.DB.prepare("SELECT fingerprint,payment_ids FROM edb_workspace_payment_batches WHERE actor_id=? AND request_id=?").bind(actor.id,requestId).first();
+    const receipt=(prior)=>{
+      if(prior.fingerprint!==fingerprint)workspaceFail("This payment request ID has already been used with different details.",409);
+      return json({success:true,already_recorded:true,paymentIds:JSON.parse(prior.payment_ids),recordCount:items.length,total,message:"These payments were already recorded. No duplicates were created."});
+    };
+    // A retry returns the original committed receipt even if the student's
+    // enrollment has since changed, so a network timeout is safe to retry.
+    const prior=await find();if(prior)return receipt(prior);
+    await workspaceUser(env,studentId,"student");
+    const eligible=new Set((await workspacePaymentCourses(env,studentId)).map(c=>String(c.id)));
+    if(ids.some(id=>!eligible.has(id)))workspaceFail("Every selected course must be actively assigned to this student. Add them through Course Management first.",409);
+    const paymentIds=items.map(()=>randomHex(16)),now=new Date().toISOString();
+    const placeholders=ids.map(()=>"?").join(",");
+    // The NOT NULL fingerprint guard rechecks membership in the same D1
+    // transaction as the writes. A changed enrollment aborts the entire batch.
+    const group=env.DB.prepare(`INSERT INTO edb_workspace_payment_batches (actor_id,request_id,fingerprint,payment_ids,created_at)
+      VALUES (?,?,CASE WHEN EXISTS (SELECT 1 FROM users u LEFT JOIN edb_workspace_users w ON w.user_id=u.id
+      WHERE u.id=? AND u.role='student' AND COALESCE(w.hidden,0)=0)
+      AND (SELECT COUNT(DISTINCT e.course_id) FROM enrollments e JOIN courses c ON c.id=e.course_id
+      WHERE e.student_id=? AND e.status='active' AND e.course_id IN (${placeholders}))=? THEN ? ELSE NULL END,?,?)`)
+      .bind(actor.id,requestId,studentId,studentId,...ids,ids.length,fingerprint,JSON.stringify(paymentIds),now);
+    const batch=[group,...items.flatMap((item,i)=>workspaceManualPaymentStatements(env,actor,studentId,item.courseId,item.amount,date,method,status,paymentIds[i],now))];
+    try{await env.DB.batch(batch);}catch(error){
+      // Concurrent same-key submissions race on the group primary key. Only
+      // the committed transaction wins; return its receipt if it matches.
+      const winner=await find();if(winner)return receipt(winner);
+      if(/not null constraint failed: edb_workspace_payment_batches\.fingerprint/i.test(String(error.message)))
+        workspaceFail("Enrollment changed while recording. Refresh and try again. No payments were saved.",409);
+      throw error;
+    }
+    return json({success:true,already_recorded:false,paymentIds,recordCount:items.length,total,message:items.length+" course payment record(s) saved."},201);
+  }catch(error){
+    if(error.workspaceStatus)return json({success:false,error:error.message},error.workspaceStatus);
+    console.error("Manual payment batch failed:",error.message);
+    return json({success:false,error:"Unable to confirm the payment batch. Retry the same details to avoid duplicates."},500);
+  }
+}
 async function workspaceSavePayment(env,actor,id,body) {
   const studentId=workspaceId(body.studentId,"student"),courseId=workspaceId(body.courseId,"course");
   const amount=workspaceMoney(body.amount),date=workspaceDate(body.date),method=workspaceText(body.method,"payment method",30);
@@ -2383,12 +2480,7 @@ async function workspaceSavePayment(env,actor,id,body) {
     if(!assigned)workspaceFail("Assign the student to this course first.",409);
     // A manual ledger record is not an online transaction and does not automatically grant access.
     // Generated references are intentionally prefixed ADMIN- and are not bank UTRs.
-    const s=status==="paid"?"approved":status==="failed"?"rejected":"pending";
-    await env.DB.batch([
-      env.DB.prepare(`INSERT INTO payment_requests (id,student_id,course_id,amount,utr_number,screenshot_key,status,submitted_at,verified_at,verified_by,rejection_reason)
-        VALUES (?,?,?,?,?,'',?,?,?,?,?)`).bind(paymentId,studentId,courseId,amount,"ADMIN-"+paymentId,s,now,s==="pending"?null:now,s==="pending"?null:actor.id,s==="rejected"?"Manually recorded failed payment":null),
-      env.DB.prepare("INSERT INTO edb_workspace_payments (payment_id,method,payment_date,manual) VALUES (?,?,?,1)").bind(paymentId,method,date),
-      workspaceAudit(env,actor,"create","payment",paymentId)]);
+    await env.DB.batch(workspaceManualPaymentStatements(env,actor,studentId,courseId,amount,date,method,status,paymentId,now));
     return workspaceReply(paymentId,"Manual payment recorded.",true);
   }
   // Preserve underlying student-submitted evidence and immutable settled amounts.
@@ -2767,6 +2859,10 @@ export async function onRequest({ request, env }) {
 
     const courseEnrollmentPath = path.match(/^\/admin\/courses\/([A-Za-z0-9_-]{1,128})\/enrollments\/?$/);
     if (courseEnrollmentPath) return await handleAdminCourseEnrollment(request,env,courseEnrollmentPath[1]);
+
+    const studentPaymentCoursesPath=path.match(/^\/admin\/students\/([A-Za-z0-9_-]{1,128})\/payment-courses\/?$/);
+    if(studentPaymentCoursesPath)return await handleAdminPaymentCourses(request,env,studentPaymentCoursesPath[1]);
+    if(path==="/admin/payments/batch"||path==="/admin/payments/batch/")return await handleAdminPaymentBatch(request,env);
 
     // Admin Workspace v2 — preserve older list format on explicit legacy request.
     const workspacePath = path.match(/^\/admin\/(students|teachers|courses|payments|overview|stats|dashboard|analytics)(?:\/([A-Za-z0-9_-]{1,128}))?$/);
