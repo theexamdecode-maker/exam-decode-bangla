@@ -57,6 +57,15 @@
 .payment-shared{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
 @media(max-width:380px){.payment-shared{grid-template-columns:minmax(0,1fr)}.payment-course-row{gap:6px;padding:8px;grid-template-columns:minmax(0,1fr) 93px}.payment-course-choice{gap:6px}.payment-total{padding:10px}.payment-total strong{font-size:17px}}
 </style>
+<style>
+.payment-total.payment-total-breakdown{display:grid;gap:8px}
+.payment-total-breakdown .payment-summary-line{display:flex;align-items:center;justify-content:space-between;gap:10px;text-align:left}
+.payment-total-breakdown .payment-summary-line b,.payment-total-breakdown .payment-summary-line strong{text-align:right}
+.payment-total-breakdown .payment-summary-net{border-top:1px solid #cddff9;padding-top:10px}
+.payment-summary-net span{font-weight:750;color:#194db0}.payment-course-amount .payment-row-net{color:#087f5b;font-weight:750;font-size:11px;line-height:1.3}
+.payment-discount-error{color:#b91c1c!important;font-weight:650}.payment-discount-error[hidden],.payment-row-net[hidden]{display:none!important}
+#paymentDiscount[aria-invalid="true"]{border-color:#b91c1c}
+</style>
 </head>
 <body>
 <div id="gate" class="error-box"><h1>Exam Decode Bangla</h1><p id="gateText" role="status">Loading workspace…</p><a id="loginLink" href="/login.html" hidden>Return to login</a></div>
@@ -151,10 +160,10 @@ function rowsFor(k,rows,readonly=false){return rows.map(r=>{
  if(k==="students") cells=[person(r.name,r.email),esc(nameOf("courses",r.courseId)),esc(fmtDate(r.date)),badge(r.status)];
  if(k==="teachers") cells=[person(r.name,r.email),esc(val(r.subject)),esc(val(r.role)),badge(r.status)];
  if(k==="courses") cells=[person(r.name,r.category),esc(nameOf("teachers",r.teacherId)),currency(r.fee),courseStudentCount(r),badge(r.status)];
- if(k==="payments") cells=[esc(val(r.id)),esc(nameOf("students",r.studentId)),esc(nameOf("courses",r.courseId)),currency(r.amount),esc(fmtDate(r.date)),esc(val(r.method)),badge(r.status)];
+ if(k==="payments") cells=[esc(val(r.id)),esc(nameOf("students",r.studentId)),esc(nameOf("courses",r.courseId)),currency(r.gross_amount??r.amount),currency(r.discount_amount??0),currency(r.amount),esc(fmtDate(r.date)),esc(val(r.method)),badge(r.status)];
  return '<tr>'+cells.map(c=>'<td>'+c+'</td>').join("")+(readonly?"":'<td><div class="row-actions">'+(k==="courses"&&!DEMO_MODE?'<button class="btn small" data-action="course-students" data-id="'+esc(r.id)+'">Add / View Students</button>':'')+'<button class="btn small" data-action="edit" data-id="'+esc(r.id)+'">Edit</button><button class="btn small danger" data-action="delete" data-id="'+esc(r.id)+'">Delete</button></div></td>')+'</tr>'
  }).join("")}
-const columns={students:["Student","Course","Joined","Status"],teachers:["Teacher","Subject","Role","Status"],courses:["Course","Instructor","Fee","Students","Status"],payments:["Record ID","Student","Course","Amount","Date","Method","Status"]};
+const columns={students:["Student","Course","Joined","Status"],teachers:["Teacher","Subject","Role","Status"],courses:["Course","Instructor","Fee","Students","Status"],payments:["Record ID","Student","Course","Before discount","Discount","Net amount","Date","Method","Status"]};
 function tableHtml(k,rows,readonly=false){const cols=columns[k].concat(readonly?[]:["Actions"]);return '<div class="table-wrap"><table class="table"><thead><tr>'+cols.map(c=>'<th scope="col">'+esc(c)+'</th>').join("")+'</tr></thead><tbody>'+(rows.length?rowsFor(k,rows,readonly):'<tr><td class="empty" colspan="'+cols.length+'">No records found.</td></tr>')+'</tbody></table></div>'}
 function sorted(k){return [...data[k]].sort((a,b)=>k==="students"||k==="payments"?String(b.date||"").localeCompare(String(a.date||"")):String(a.name||"").localeCompare(String(b.name||"")))}
 function overview(){let recent=sorted("students").slice(0,5);
@@ -294,7 +303,7 @@ const fieldSchemas={
  students:[["name","Full name","text",true],["email","Email address","email",true],["phone","Phone number","tel",false],["courseId","Course (optional)","courses",false],["date","Registration date","date",true],["status","Status","status",true]],
  teachers:[["name","Full name","text",true],["email","Email address","email",true],["subject","Subject / department","text",true],["status","Status","status",true]],
  courses:[["name","Course name","text",true],["category","Exam / category (optional)","text",false],["teacherId","Instructor (optional)","teachers",false],["fee","Course fee (₹)","number",true],["status","Status","status",true]],
- payments:[["studentId","Student","students",true],["courseId","Course","courses",true],["amount","Amount (₹)","number",true],["date","Payment date","date",true],["method","Payment method","method",true],["status","Status","status",true]]
+ payments:[["studentId","Student","students",true],["courseId","Course","courses",true],["amount","Net amount (₹)","number",true],["date","Payment date","date",true],["method","Payment method","method",true],["status","Status","status",true]]
 };
 // New manual ledger entries: selectable enrolled courses + amount per course.
 // Editing an existing payment remains a single-record operation.
@@ -304,10 +313,67 @@ function paymentAmountValid(input){
  const n=Number(input.value);
  return input.value!==""&&Number.isFinite(n)&&n>0&&n<=100000000&&Math.abs(n*100-Math.round(n*100))<0.00001;
 }
+// Flat batch discount, allocated by largest remainder in integer paise.
+// Reserve one paisa per selected course (the existing ledger requires
+// positive payments), then allocate proportionally to discount capacity.
+function allocatePaymentDiscount(items, discount) {
+  const gross=items.map(i=>Math.round(Number(i.amount)*100));
+  const subtotalPaise=gross.reduce((sum,x)=>sum+x,0);
+  const dPaise=Math.round(discount*100);
+  if(typeof discount!=="number"||!Number.isFinite(discount)||discount<0||
+      !Number.isSafeInteger(dPaise)||Math.abs(discount*100-dPaise)>0.00002)
+    throw Error("Enter a non-negative discount with at most two decimal places.");
+  const capacity=subtotalPaise-gross.length;
+  if(dPaise>capacity)throw Error("Discount must leave a positive payable amount for every selected course.");
+  const shares=gross.map(()=>0);
+  if(dPaise>0){
+    const cap=BigInt(capacity),discountBig=BigInt(dPaise);
+    const parts=gross.map((g,i)=>{
+      const product=discountBig*BigInt(g-1);
+      shares[i]=Number(product/cap);
+      return {i,rem:product%cap};
+    });
+    let spare=dPaise-shares.reduce((sum,x)=>sum+x,0);
+    parts.sort((a,b)=>a.rem>b.rem?-1:a.rem<b.rem?1:(items[a.i].courseId<items[b.i].courseId?-1:items[a.i].courseId>items[b.i].courseId?1:0));
+    for(const p of parts){if(!spare)break;if(shares[p.i]<gross[p.i]-1){shares[p.i]++;spare--;}}
+    if(spare)throw Error("Unable to allocate discount exactly.");
+  }
+  return {subtotal:subtotalPaise/100,discount:dPaise/100,total:(subtotalPaise-dPaise)/100,
+    entries:items.map((item,i)=>({courseId:item.courseId,grossPaise:gross[i],discountPaise:shares[i],netPaise:gross[i]-shares[i]}))};
+}
+function paymentChosenItems(){
+ return paymentSelected().map(row=>({courseId:row.dataset.courseId,amount:Math.round(Number(row.querySelector('input[type="number"]').value)*100)/100})).sort((a,b)=>a.courseId<b.courseId?-1:a.courseId>b.courseId?1:0);
+}
+function readPaymentDiscount(){
+ const input=$("paymentDiscount");
+ if(input.validity.badInput)throw Error("Enter a valid discount amount.");
+ const value=input.value===""?0:Number(input.value);
+ if(value>0&&!editorContext?.discountSupported)throw Error("Update the backend before applying a discount.");
+ return value;
+}
 function refreshPaymentTotal(){
  const rows=paymentSelected(),valid=rows.every(r=>paymentAmountValid(r.querySelector('input[type="number"]')));
+ const input=$("paymentDiscount"),error=$("paymentDiscountError");
+ input.setCustomValidity("");error.hidden=true;input.removeAttribute("aria-invalid");
  $("paymentSelectionCount").textContent=rows.length+" course"+(rows.length===1?"":"s")+" selected";
- $("paymentTotal").textContent=valid?currency(rows.reduce((sum,r)=>sum+Math.round(Number(r.querySelector('input[type="number"]').value)*100),0)/100):"Check amounts";
+ $("paymentSubtotal").textContent=valid?currency(rows.reduce((sum,r)=>sum+Math.round(Number(r.querySelector('input[type="number"]').value)*100),0)/100):"Check amounts";
+ $("paymentDiscountApplied").textContent="—";
+ $("paymentTotal").textContent="Check amounts";
+ for(const row of paymentRows()){const net=row.querySelector(".payment-row-net");if(net)net.hidden=true;}
+ if(valid){
+   try{
+     const result=allocatePaymentDiscount(paymentChosenItems(),readPaymentDiscount());
+     $("paymentDiscountApplied").textContent=currency(result.discount);
+     $("paymentTotal").textContent=currency(result.total);
+     if(result.discount>0)for(const entry of result.entries){
+       const row=rows.find(r=>r.dataset.courseId===entry.courseId),net=row?.querySelector(".payment-row-net");
+       if(net){net.textContent="Net "+currency(entry.netPaise/100);net.hidden=false;}
+     }
+   }catch(err){
+     error.textContent=err.message;error.hidden=false;input.setCustomValidity(err.message);input.setAttribute("aria-invalid","true");
+     $("paymentTotal").textContent="Check discount";
+   }
+ }
  $("saveRecord").textContent=rows.length>1?"Record "+rows.length+" payments":"Record payment";
 }
 function drawPaymentCourses(ctx,courses){
@@ -322,12 +388,12 @@ function drawPaymentCourses(ctx,courses){
    title.textContent=c.name;fee.textContent="Course fee "+currency(c.fee)+" · "+(c.status||"");
    text.append(title,fee);choice.append(check,text);
    const amountWrap=document.createElement("label");amountWrap.className="payment-course-amount";
-   const amountLabel=document.createElement("span");amountLabel.textContent="Amount (₹)";
+   const amountLabel=document.createElement("span");amountLabel.textContent="Before discount (₹)";
    const amount=document.createElement("input");amount.type="number";amount.min="0.01";amount.max="100000000";amount.step="0.01";amount.disabled=true;
    amount.setAttribute("aria-label","Payment amount for "+c.name);
    const feeNumber=Number(c.fee);
    amount.value=Number.isFinite(feeNumber)&&feeNumber>0?(Math.round(feeNumber*100)/100).toFixed(2):"";
-   amountWrap.append(amountLabel,amount);row.append(choice,amountWrap);list.append(row);
+   const net=document.createElement("small");net.className="payment-row-net";net.hidden=true;amountWrap.append(amountLabel,amount,net);row.append(choice,amountWrap);list.append(row);
    check.addEventListener("change",()=>{
      if(check.checked&&paymentSelected().length>10){check.checked=false;formError("Select up to 10 courses per batch.");}
      else $("formError").hidden=true;
@@ -340,6 +406,8 @@ function drawPaymentCourses(ctx,courses){
 async function loadPaymentCourses(ctx){
  const seq=(ctx.courseLoad||0)+1;ctx.courseLoad=seq;ctx.loading=true;ctx.payCourses=[];
  const studentId=$("f-studentId").value;
+ ctx.discountSupported=false;$("paymentDiscount").value="0";$("paymentDiscount").disabled=true;
+ $("paymentDiscountHint").textContent="Choose a student and courses first.";
  $("paymentCourseRows").replaceChildren();$("formError").hidden=true;refreshPaymentTotal();
  if(!studentId){ctx.loading=false;$("paymentCourseMessage").textContent="Choose a student to load their enrolled courses.";return;}
  $("paymentCourseMessage").textContent="Loading enrolled courses…";
@@ -352,8 +420,12 @@ async function loadPaymentCourses(ctx){
      const result=await request("/api/admin/students/"+encodeURIComponent(studentId)+"/payment-courses");
      if(!result?.success||!Array.isArray(result.courses))throw Error("Invalid course response.");
      courses=result.courses;
+     if(editorContext===ctx&&ctx.courseLoad===seq)ctx.discountSupported=result.discount_supported===true;
    }
    if(editorContext!==ctx||ctx.courseLoad!==seq)return;
+   if(DEMO_MODE)ctx.discountSupported=true;
+   $("paymentDiscount").disabled=!ctx.discountSupported||!courses.length;
+   $("paymentDiscountHint").textContent=ctx.discountSupported?"Optional flat discount on the selected subtotal. Split proportionally across courses.":"Update the matching backend file to enable discounts.";
    drawPaymentCourses(ctx,courses);
  }catch(err){
    if(editorContext!==ctx||ctx.courseLoad!==seq)return;
@@ -365,12 +437,14 @@ function openMultiPaymentEditor(ctx){
   '<div class="field"><label for="f-studentId">Student *</label><select id="f-studentId" name="studentId" required><option value="">Select student</option>'+
   [...data.students].sort((a,b)=>String(a.name).localeCompare(String(b.name))).map(s=>'<option value="'+esc(s.id)+'">'+esc(s.name)+(s.email?' · '+esc(s.email):'')+'</option>').join("")+'</select></div>'+
   '<div class="field"><label>Courses *</label><p class="payment-course-message" id="paymentCourseMessage" role="status">Choose a student to load their enrolled courses.</p><div class="payment-course-list" id="paymentCourseRows"></div><small>Up to 10 enrolled courses per batch. Enter the actual amount for each course.</small></div>'+
-  '<div class="payment-total"><div><span>Selected courses</span><b id="paymentSelectionCount">0 courses selected</b></div><div><span>Total amount (INR)</span><strong id="paymentTotal">'+currency(0)+'</strong></div></div>'+
+  '<div class="field"><label for="paymentDiscount">Discount (₹)</label><input id="paymentDiscount" name="discount" type="number" min="0" step="0.01" value="0" disabled aria-describedby="paymentDiscountHint paymentDiscountError"><small id="paymentDiscountHint">Choose a student and courses first.</small><small id="paymentDiscountError" class="payment-discount-error" role="alert" hidden></small></div>'+
+  '<div class="payment-total payment-total-breakdown" aria-live="polite"><div class="payment-summary-line"><span id="paymentSelectionCount">0 courses selected</span><b id="paymentSubtotal">'+currency(0)+'</b></div><div class="payment-summary-line"><span>Discount</span><b id="paymentDiscountApplied">'+currency(0)+'</b></div><div class="payment-summary-line payment-summary-net"><span>Net payable (INR)</span><strong id="paymentTotal">'+currency(0)+'</strong></div></div>'+
   '<div class="payment-shared"><div class="field"><label for="f-date">Payment date *</label><input id="f-date" name="date" type="date" max="'+esc(istDate())+'" value="'+esc(istDate())+'" required></div>'+
   '<div class="field"><label for="f-method">Payment method *</label><select id="f-method" name="method" required>'+["UPI","Bank transfer","Cash","Card","Other"].map(x=>'<option value="'+x+'">'+x+'</option>').join("")+'</select></div></div>'+
   '<div class="field"><label for="f-status">Status *</label><select id="f-status" name="status" required><option value="Paid">Paid</option><option value="Pending">Pending</option><option value="Failed">Failed</option></select><small>All selected courses share this date, method and status. A separate ledger record is saved for each course. No money is collected and enrollment access is unchanged.</small></div>'+
   '</fieldset><p class="form-error" id="formError" role="alert" hidden></p>';
- ctx.payCourses=[];ctx.loading=false;
+ ctx.payCourses=[];ctx.loading=false;ctx.discountSupported=false;
+ $("paymentDiscount").addEventListener("input",refreshPaymentTotal);
  $("f-studentId").addEventListener("change",()=>loadPaymentCourses(ctx));
  $("editor").showModal();$("f-studentId").focus();
 }
@@ -384,12 +458,13 @@ async function submitMultiPayment(ctx,form){
  if(!rows.length||rows.length>10){formError("Select 1 to 10 enrolled courses.");return;}
  if(rows.some(row=>!paymentAmountValid(row.querySelector('input[type="number"]')))){formError("Enter a positive amount with at most two decimal places for every selected course.");return;}
  const p=Object.fromEntries(new FormData(form));
- const items=rows.map(row=>({courseId:row.dataset.courseId,amount:Math.round(Number(row.querySelector('input[type="number"]').value)*100)/100})).sort((a,b)=>a.courseId<b.courseId?-1:a.courseId>b.courseId?1:0);
+ const items=paymentChosenItems();let calculation;
+ try{calculation=allocatePaymentDiscount(items,readPaymentDiscount());}catch(err){formError(err.message);return;}
  if(!p.studentId||!get("students",p.studentId)||!p.date||p.date>istDate()||!["Paid","Pending","Failed"].includes(p.status)||!["UPI","Bank transfer","Cash","Card","Other"].includes(p.method)||
     items.some(i=>!ctx.payCourses.some(c=>String(c.id)===i.courseId))){
    formError("Select a valid student, enrolled courses, date, method and status.");return;
  }
- const payload={studentId:p.studentId,date:p.date,method:p.method,status:p.status,items},signature=JSON.stringify(payload);
+ const payload={studentId:p.studentId,date:p.date,method:p.method,status:p.status,items,discount:calculation.discount},signature=JSON.stringify(payload);
  if(ctx.uncertain&&ctx.attempt?.signature!==signature){
    formError("The previous attempt may have been saved. Retry with the same details, or close this form and verify the Payments list before entering a new batch.");return;
  }
@@ -398,11 +473,12 @@ async function submitMultiPayment(ctx,form){
  try{
    let result;
    if(DEMO_MODE){
-     for(const item of items)data.payments.unshift({id:idFor("P"),studentId:p.studentId,courseId:item.courseId,amount:item.amount,date:p.date,method:p.method,status:p.status});
+     for(const entry of calculation.entries)data.payments.unshift({id:idFor("P"),studentId:p.studentId,courseId:entry.courseId,amount:entry.netPaise/100,gross_amount:entry.grossPaise/100,discount_amount:entry.discountPaise/100,has_discount_breakdown:calculation.discount>0,date:p.date,method:p.method,status:p.status});
      persist();result={success:true,recordCount:items.length};
    }else{
      result=await request("/api/admin/payments/batch",{method:"POST",body:JSON.stringify({...payload,requestId:ctx.attempt.requestId})});
-     if(!result?.success||result.recordCount!==items.length)throw Error("Could not confirm the saved records.");
+     if(!result?.success||result.recordCount!==items.length||Math.round(Number(result.total)*100)!==Math.round(calculation.total*100)||
+       (calculation.discount>0&&Math.round(Number(result.discount)*100)!==Math.round(calculation.discount*100)))throw Error("Could not confirm the saved payment totals.");
      await loadList("payments");await loadOverview();
    }
    ctx.uncertain=false;$("editor").close();editorContext=null;render();
@@ -441,6 +517,12 @@ function openEditor(k,id=null){
      if(![...select.options].some(o=>o.value===value)){const option=document.createElement("option");option.value=value;option.textContent=row[key==="studentId"?"student_name":"course_name"]||value;select.append(option);}
      select.value=value;select.disabled=true;
      const hidden=document.createElement("input");hidden.type="hidden";hidden.name=key;hidden.value=value;select.after(hidden);
+   }
+   if(row.has_discount_breakdown||Number(row.discount_amount)>0){
+     $("f-amount").readOnly=true;
+     const note=document.createElement("small");
+     note.textContent="Before discount "+currency(row.gross_amount??row.amount)+" · Discount "+currency(row.discount_amount??0)+". Amount is locked to preserve the breakdown.";
+     $("f-amount").after(note);
    }
  }
  $("editor").showModal();$("formFields").querySelector("input,select")?.focus()
@@ -481,7 +563,7 @@ function removeRecord(k,id){const r=get(k,id);if(!r)return;if(k==="courses"&&(da
 }
 function csvCell(v){let s=String(v??"");if(/^[\s\uFEFF]*[=+\-@\t\r\n]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"'}
 function downloadCsv(filename,rows){const blob=new Blob(["\uFEFF"+rows.map(r=>r.map(csvCell).join(",")).join("\r\n")],{type:"text/csv;charset=utf-8"});const url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=filename;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);toast("CSV exported.")}
-function exportListing(k){if(liveErrors[k]){toast("Data unavailable; nothing exported.");return}const rows=filteredRows(k);const keys={students:["id","name","email","phone","courseId","date","status"],teachers:["id","name","email","subject","role","status"],courses:["id","name","category","teacherId","fee","status"],payments:["id","studentId","courseId","amount","date","method","status"]}[k];downloadCsv("edb-"+k+"-"+istDate()+".csv",[keys,...rows.map(r=>keys.map(key=>r[key]))])}
+function exportListing(k){if(liveErrors[k]){toast("Data unavailable; nothing exported.");return}const rows=filteredRows(k);const keys={students:["id","name","email","phone","courseId","date","status"],teachers:["id","name","email","subject","role","status"],courses:["id","name","category","teacherId","fee","status"],payments:["id","studentId","courseId","gross_amount","discount_amount","amount","date","method","status"]}[k];downloadCsv("edb-"+k+"-"+istDate()+".csv",[keys,...rows.map(r=>keys.map(key=>k==="payments"&&key==="gross_amount"?(r.gross_amount??r.amount):k==="payments"&&key==="discount_amount"?(r.discount_amount??0):r[key]))])}
 function exportOverview(){const rows=[["Metric","Value"],["Mode",DEMO_MODE?"Demo":"Live"],["Total students",liveErrors.students?"Unavailable":data.students.length],["Total teachers",liveErrors.teachers?"Unavailable":data.teachers.length],["Published courses",liveErrors.courses?"Unavailable":data.courses.filter(c=>c.status==="Published").length],["Paid fees (INR)",liveErrors.payments?"Unavailable":sumPaid()],["Pending fees (INR)",liveErrors.payments?"Unavailable":data.payments.filter(p=>p.status==="Pending").reduce((n,p)=>n+Number(p.amount||0),0)]];downloadCsv("edb-report-"+istDate()+".csv",rows)}
 $("nav").addEventListener("click",e=>{const btn=e.target.closest("[data-nav]");if(btn)navigate(btn.dataset.nav)});
 $("content").addEventListener("click",e=>{const b=e.target.closest("[data-action]");if(!b||b.disabled)return;const action=b.dataset.action;if(action.startsWith("go-"))navigate(action.slice(3));else if(action.startsWith("add-"))openEditor(action.slice(4));else if(action==="course-students"&&current==="courses"&&!DEMO_MODE){location.href="/admin-course-students.html?course="+encodeURIComponent(b.dataset.id)}else if(action==="edit")openEditor(current,b.dataset.id);else if(action==="delete")removeRecord(current,b.dataset.id);else if(action==="export")exportListing(current);else if(action==="export-overview")exportOverview();else if(action==="prev"){page=Math.max(1,page-1);render()}else if(action==="next"){page++;render()}else if(action==="reset"){confirm("Reset sample records?","All changes to sample data in this browser will be removed.",()=>{data=seed();persist();render();toast("Sample records reset.")})}});
