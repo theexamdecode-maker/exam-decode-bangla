@@ -2043,6 +2043,11 @@ async function ensureWorkspaceSchema(env) {
         payment_date TEXT, manual INTEGER NOT NULL DEFAULT 0,
         refunded INTEGER NOT NULL DEFAULT 0, hidden INTEGER NOT NULL DEFAULT 0
       )`),
+      db.prepare(`CREATE TABLE IF NOT EXISTS edb_workspace_payment_discounts (
+        payment_id TEXT PRIMARY KEY, gross_paise INTEGER NOT NULL,
+        discount_paise INTEGER NOT NULL,
+        CHECK(gross_paise>0 AND discount_paise>=0 AND discount_paise<gross_paise)
+      )`),
       db.prepare(`CREATE TABLE IF NOT EXISTS edb_workspace_payment_batches (
         actor_id TEXT NOT NULL, request_id TEXT NOT NULL, fingerprint TEXT NOT NULL,
         payment_ids TEXT NOT NULL, created_at TEXT NOT NULL,
@@ -2223,10 +2228,14 @@ async function workspacePayments(env) {
   const rows=await env.DB.prepare(`SELECT p.id,p.student_id,p.course_id,p.amount,p.utr_number,p.status,p.submitted_at,p.verified_at,
     p.rejection_reason,p.verified_by,u.name AS student_name,u.phone AS mobile,u.email,c.name AS course_name,
     COALESCE(w.method,'UPI') AS method,w.payment_date,COALESCE(w.manual,0) AS manual,
-    COALESCE(w.refunded,0) AS refunded
+    COALESCE(w.refunded,0) AS refunded,d.gross_paise,d.discount_paise
     FROM payment_requests p JOIN users u ON u.id=p.student_id JOIN courses c ON c.id=p.course_id
-    LEFT JOIN edb_workspace_payments w ON w.payment_id=p.id WHERE COALESCE(w.hidden,0)=0 ORDER BY p.submitted_at DESC,p.id DESC`).all();
+    LEFT JOIN edb_workspace_payments w ON w.payment_id=p.id
+    LEFT JOIN edb_workspace_payment_discounts d ON d.payment_id=p.id
+    WHERE COALESCE(w.hidden,0)=0 ORDER BY p.submitted_at DESC,p.id DESC`).all();
   return (rows.results||[]).map(r=>({...r,studentId:r.student_id,courseId:r.course_id,amount:Number(r.amount),
+    gross_amount:r.gross_paise==null?Number(r.amount):Number(r.gross_paise)/100,
+    discount_amount:Number(r.discount_paise||0)/100,has_discount_breakdown:r.gross_paise!=null,
     mobile:workspaceDisplayPhone(r.mobile),date:r.payment_date||workspaceDateOf(r.submitted_at),
     raw_status:r.status,status:workspacePaymentStatus(r)}));
 }
@@ -2370,8 +2379,9 @@ async function workspaceDeleteCourse(env,actor,id) {
 }
 async function workspaceGetPayment(env,id) {
   const r=await env.DB.prepare(`SELECT p.*,COALESCE(w.manual,0) AS manual,COALESCE(w.refunded,0) AS refunded,
-    COALESCE(w.method,'UPI') AS method,w.payment_date,COALESCE(w.hidden,0) AS hidden
-    FROM payment_requests p LEFT JOIN edb_workspace_payments w ON w.payment_id=p.id WHERE p.id=? AND COALESCE(w.hidden,0)=0`).bind(id).first();
+    COALESCE(w.method,'UPI') AS method,w.payment_date,COALESCE(w.hidden,0) AS hidden,d.gross_paise,d.discount_paise
+    FROM payment_requests p LEFT JOIN edb_workspace_payments w ON w.payment_id=p.id
+    LEFT JOIN edb_workspace_payment_discounts d ON d.payment_id=p.id WHERE p.id=? AND COALESCE(w.hidden,0)=0`).bind(id).first();
   if(!r)workspaceFail("Payment record not found.",404);return r;
 }
 // Only actual active enrollments are eligible for manual payment entries.
@@ -2389,7 +2399,7 @@ async function handleAdminPaymentCourses(request,env,studentId) {
   try{
     await ensureWorkspaceSchema(env);
     await workspaceUser(env,studentId,"student");
-    return json({success:true,courses:await workspacePaymentCourses(env,studentId)});
+    return json({success:true,discount_supported:true,courses:await workspacePaymentCourses(env,studentId)});
   }catch(error){
     if(error.workspaceStatus)return json({success:false,error:error.message},error.workspaceStatus);
     console.error("Payment course lookup failed:",error.message);
@@ -2406,6 +2416,34 @@ function workspaceManualPaymentStatements(env,actor,studentId,courseId,amount,da
     env.DB.prepare("INSERT INTO edb_workspace_payments (payment_id,method,payment_date,manual) VALUES (?,?,?,1)").bind(paymentId,method,date),
     workspaceAudit(env,actor,"create","payment",paymentId)
   ];
+}
+// Flat batch discount, allocated by largest remainder in integer paise.
+// Reserve one paisa per selected course (the existing ledger requires
+// positive payments), then allocate proportionally to discount capacity.
+function allocatePaymentDiscount(items, discount) {
+  const gross=items.map(i=>Math.round(Number(i.amount)*100));
+  const subtotalPaise=gross.reduce((sum,x)=>sum+x,0);
+  const dPaise=Math.round(discount*100);
+  if(typeof discount!=="number"||!Number.isFinite(discount)||discount<0||
+      !Number.isSafeInteger(dPaise)||Math.abs(discount*100-dPaise)>0.00002)
+    throw Error("Enter a non-negative discount with at most two decimal places.");
+  const capacity=subtotalPaise-gross.length;
+  if(dPaise>capacity)throw Error("Discount must leave a positive payable amount for every selected course.");
+  const shares=gross.map(()=>0);
+  if(dPaise>0){
+    const cap=BigInt(capacity),discountBig=BigInt(dPaise);
+    const parts=gross.map((g,i)=>{
+      const product=discountBig*BigInt(g-1);
+      shares[i]=Number(product/cap);
+      return {i,rem:product%cap};
+    });
+    let spare=dPaise-shares.reduce((sum,x)=>sum+x,0);
+    parts.sort((a,b)=>a.rem>b.rem?-1:a.rem<b.rem?1:(items[a.i].courseId<items[b.i].courseId?-1:items[a.i].courseId>items[b.i].courseId?1:0));
+    for(const p of parts){if(!spare)break;if(shares[p.i]<gross[p.i]-1){shares[p.i]++;spare--;}}
+    if(spare)throw Error("Unable to allocate discount exactly.");
+  }
+  return {subtotal:subtotalPaise/100,discount:dPaise/100,total:(subtotalPaise-dPaise)/100,
+    entries:items.map((item,i)=>({courseId:item.courseId,grossPaise:gross[i],discountPaise:shares[i],netPaise:gross[i]-shares[i]}))};
 }
 async function handleAdminPaymentBatch(request,env) {
   const auth=await requireStudentAdmin(request,env);if(auth.error)return auth.error;
@@ -2427,12 +2465,16 @@ async function handleAdminPaymentBatch(request,env) {
     }).sort((a,b)=>a.courseId<b.courseId?-1:a.courseId>b.courseId?1:0);
     const ids=items.map(i=>i.courseId);
     if(new Set(ids).size!==ids.length)workspaceFail("Each course may be selected only once.");
-    const total=items.reduce((sum,item)=>sum+Math.round(item.amount*100),0)/100;
-    const fingerprint=await sha256(JSON.stringify({studentId,date,method,status,items}));
+    let calculation;
+    try{calculation=allocatePaymentDiscount(items,body.discount===undefined?0:body.discount);}
+    catch(error){workspaceFail(error.message);}
+    const {subtotal,discount,total,entries}=calculation;
+    // Preserve the original fingerprint format for older zero-discount batches.
+    const fingerprint=await sha256(JSON.stringify({studentId,date,method,status,items,...(discount>0?{discount}:{})}));
     const find=()=>env.DB.prepare("SELECT fingerprint,payment_ids FROM edb_workspace_payment_batches WHERE actor_id=? AND request_id=?").bind(actor.id,requestId).first();
     const receipt=(prior)=>{
       if(prior.fingerprint!==fingerprint)workspaceFail("This payment request ID has already been used with different details.",409);
-      return json({success:true,already_recorded:true,paymentIds:JSON.parse(prior.payment_ids),recordCount:items.length,total,message:"These payments were already recorded. No duplicates were created."});
+      return json({success:true,already_recorded:true,paymentIds:JSON.parse(prior.payment_ids),recordCount:items.length,subtotal,discount,total,message:"These payments were already recorded. No duplicates were created."});
     };
     // A retry returns the original committed receipt even if the student's
     // enrollment has since changed, so a network timeout is safe to retry.
@@ -2450,7 +2492,11 @@ async function handleAdminPaymentBatch(request,env) {
       AND (SELECT COUNT(DISTINCT e.course_id) FROM enrollments e JOIN courses c ON c.id=e.course_id
       WHERE e.student_id=? AND e.status='active' AND e.course_id IN (${placeholders}))=? THEN ? ELSE NULL END,?,?)`)
       .bind(actor.id,requestId,studentId,studentId,...ids,ids.length,fingerprint,JSON.stringify(paymentIds),now);
-    const batch=[group,...items.flatMap((item,i)=>workspaceManualPaymentStatements(env,actor,studentId,item.courseId,item.amount,date,method,status,paymentIds[i],now))];
+    const batch=[group,...entries.flatMap((entry,i)=>workspaceManualPaymentStatements(env,actor,studentId,entry.courseId,entry.netPaise/100,date,method,status,paymentIds[i],now))];
+    // Keep the original amount and allocated discount attached to each ledger
+    // row, in the same atomic transaction. One statement covers the entire batch.
+    if(discount>0)batch.push(env.DB.prepare("INSERT INTO edb_workspace_payment_discounts (payment_id,gross_paise,discount_paise) VALUES "+
+      entries.map(()=>"(?,?,?)").join(",")).bind(...entries.flatMap((entry,i)=>[paymentIds[i],entry.grossPaise,entry.discountPaise])));
     try{await env.DB.batch(batch);}catch(error){
       // Concurrent same-key submissions race on the group primary key. Only
       // the committed transaction wins; return its receipt if it matches.
@@ -2459,7 +2505,7 @@ async function handleAdminPaymentBatch(request,env) {
         workspaceFail("Enrollment changed while recording. Refresh and try again. No payments were saved.",409);
       throw error;
     }
-    return json({success:true,already_recorded:false,paymentIds,recordCount:items.length,total,message:items.length+" course payment record(s) saved."},201);
+    return json({success:true,already_recorded:false,paymentIds,recordCount:items.length,subtotal,discount,total,message:items.length+" course payment record(s) saved."},201);
   }catch(error){
     if(error.workspaceStatus)return json({success:false,error:error.message},error.workspaceStatus);
     console.error("Manual payment batch failed:",error.message);
@@ -2486,6 +2532,8 @@ async function workspaceSavePayment(env,actor,id,body) {
   // Preserve underlying student-submitted evidence and immutable settled amounts.
   if(String(current.student_id)!==studentId || String(current.course_id)!==courseId)
     workspaceFail("A recorded payment cannot be reassigned to another student or course.",409);
+  if(current.gross_paise!=null&&Number(current.amount)!==amount)
+    workspaceFail("Discounted payment amounts are locked to preserve the discount breakdown. Remove an incorrect pending/failed manual entry and record it again.",409);
   if(Number(current.amount)!==amount && (!current.manual||current.status!=="pending"))
     workspaceFail("Settled or student-submitted payment amounts cannot be changed.",409);
   const old=workspacePaymentStatus(current).toLowerCase();
