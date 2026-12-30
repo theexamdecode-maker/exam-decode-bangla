@@ -1305,6 +1305,7 @@ function getYouTubeVideoId(input) {
   const raw = String(input || "").trim();
   if (!raw || raw.length > 2048) return null;
   if (/^[A-Za-z0-9_-]{11}$/.test(raw)) return raw;
+  if (/^drive:[A-Za-z0-9_-]{10,128}$/.test(raw)) return raw;
 
   try {
     const url = new URL(raw);
@@ -1345,6 +1346,203 @@ async function requireVideoAdmin(request, env) {
     return { error: json({ success: false, error: "Administrator permission required." }, 403) };
   }
   return { user };
+}
+
+// Course library: existing modules are folders and lessons remain the source
+// of truth for videos/progress. Optional private R2 stores uploaded binaries.
+const courseAssetSchema = new WeakMap();
+async function ensureCourseAssetSchema(env) {
+  let task=courseAssetSchema.get(env.DB);
+  if(!task){
+    task=env.DB.batch([
+      env.DB.prepare(`CREATE TABLE IF NOT EXISTS edb_course_assets (
+        id TEXT PRIMARY KEY, course_id TEXT NOT NULL, module_id TEXT NOT NULL,
+        kind TEXT NOT NULL CHECK(kind IN ('video','material')),
+        source TEXT NOT NULL CHECK(source IN ('r2','drive')),
+        title TEXT NOT NULL, file_name TEXT NOT NULL DEFAULT '', mime_type TEXT NOT NULL DEFAULT '',
+        size_bytes INTEGER NOT NULL DEFAULT 0, storage_key TEXT, external_url TEXT,
+        status TEXT NOT NULL CHECK(status IN ('draft','published')),
+        sort_order INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL,
+        FOREIGN KEY(module_id) REFERENCES modules(id) ON DELETE RESTRICT, FOREIGN KEY(course_id) REFERENCES courses(id) ON DELETE RESTRICT
+      )`),
+      env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_edb_course_assets_module ON edb_course_assets(module_id,kind,status)")
+    ]).catch(e=>{courseAssetSchema.delete(env.DB);throw e;});
+    courseAssetSchema.set(env.DB,task);
+  }
+  await task;
+}
+function courseFileError(message,status=400){const e=Error(message);e.courseStatus=status;throw e;}
+function courseFileTitle(value){const title=String(value||"").trim();if(!title||title.length>200)courseFileError("Enter a title (1–200 characters).");return title;}
+function courseFileStatus(value){const status=String(value||"draft");if(!["draft","published"].includes(status))courseFileError("Select draft or published.");return status;}
+function courseFileOrder(value){const n=Number(value||0);if(!Number.isSafeInteger(n)||n<0||n>1000000)courseFileError("Enter a valid display order.");return n;}
+function courseDriveFile(value){
+  try{const url=new URL(String(value||"").trim());if(url.protocol!=="https:"||url.hostname!=="drive.google.com"||url.username||url.password)return null;
+    const id=url.pathname.match(/^\/file\/d\/([A-Za-z0-9_-]{10,128})(?:\/|$)/)?.[1]||url.searchParams.get("id");
+    return /^[A-Za-z0-9_-]{10,128}$/.test(id||"")?"https://drive.google.com/file/d/"+encodeURIComponent(id)+"/view":null;
+  }catch{return null;}
+}
+function courseAssetPublic(asset){return {id:asset.id,module_id:asset.module_id,title:asset.title,source:asset.source,file_name:asset.file_name,
+  mime_type:asset.mime_type,size_bytes:Number(asset.size_bytes)||0,status:asset.status,sort_order:asset.sort_order,
+  url:asset.source==="drive"?asset.external_url:"/api/course-media/file/"+encodeURIComponent(asset.id)};}
+async function getCourseFolder(env,moduleId){const m=await env.DB.prepare("SELECT id,course_id,title FROM modules WHERE id=?").bind(moduleId).first();
+  if(!m)courseFileError("Folder not found.",404);return m;}
+function courseFileReply(error){if(error.courseStatus||error.workspaceStatus)return json({success:false,error:error.message},error.courseStatus||error.workspaceStatus);
+  console.error("Course library error:",error.message);return json({success:false,error:"Could not complete the course library operation."},500);}
+async function handleAdminCourseLibrary(request,env,courseId){
+  const auth=await requireVideoAdmin(request,env);if(auth.error)return auth.error;
+  if(request.method!=="GET")return json({success:false,error:"Method not allowed."},405);
+  try{
+    await ensureCourseAssetSchema(env);
+    const course=await env.DB.prepare("SELECT id,name,status,description,fee FROM courses WHERE id=?").bind(courseId).first();
+    if(!course)courseFileError("Course not found.",404);
+    const [folders,lessons,files]=await Promise.all([
+      env.DB.prepare("SELECT id,course_id,title,sort_order FROM modules WHERE course_id=? ORDER BY sort_order,rowid").bind(courseId).all(),
+      env.DB.prepare("SELECT l.* FROM lessons l JOIN modules m ON m.id=l.module_id WHERE m.course_id=? ORDER BY l.sort_order,l.rowid").bind(courseId).all(),
+      env.DB.prepare("SELECT * FROM edb_course_assets WHERE course_id=? AND kind='material' ORDER BY sort_order,created_at,id").bind(courseId).all()
+    ]);
+    const byId=new Map((folders.results||[]).map(m=>[m.id,{...m,lessons:[],materials:[]}]));
+    for(const l of lessons.results||[])byId.get(l.module_id)?.lessons.push({id:l.id,module_id:l.module_id,title:l.title,youtube_video_id:l.youtube_video_id,duration:l.duration,sort_order:l.sort_order,status:l.status});
+    for(const a of files.results||[])byId.get(a.module_id)?.materials.push(courseAssetPublic(a));
+    return json({success:true,course,upload_enabled:!!env.COURSE_MEDIA,modules:[...byId.values()]});
+  }catch(e){return courseFileReply(e);}
+}
+const COURSE_FILE_TYPES={
+  mp4:{mime:"video/mp4",kind:"video"},webm:{mime:"video/webm",kind:"video"},
+  pdf:{mime:"application/pdf",kind:"material"},txt:{mime:"text/plain",kind:"material"},
+  docx:{mime:"application/vnd.openxmlformats-officedocument.wordprocessingml.document",kind:"material"},
+  pptx:{mime:"application/vnd.openxmlformats-officedocument.presentationml.presentation",kind:"material"}
+};
+async function handleAdminCourseFileUpload(request,env,moduleId){
+  const auth=await requireVideoAdmin(request,env);if(auth.error)return auth.error;
+  if(request.method!=="POST")return json({success:false,error:"Method not allowed."},405);
+  if(!env.COURSE_MEDIA)return json({success:false,error:"Private upload storage is not configured. Add the COURSE_MEDIA R2 binding or use a Drive link."},503);
+  try{
+    await ensureCourseAssetSchema(env);
+    const module=await getCourseFolder(env,moduleId),params=new URL(request.url).searchParams;
+    const title=courseFileTitle(params.get("title")),status=courseFileStatus(params.get("status")),order=courseFileOrder(params.get("sort_order"));
+    const filename=String(params.get("filename")||"").replace(/[\x00-\x1f\x7f\\/]/g,"_").trim();
+    if(!filename||filename.length>180)courseFileError("Choose a valid file name.");
+    const ext=filename.split(".").pop().toLowerCase(),type=Object.hasOwn(COURSE_FILE_TYPES,ext)?COURSE_FILE_TYPES[ext]:null;
+    if(!type)courseFileError("Use MP4, WebM, PDF, TXT, DOCX or PPTX.");
+    const limit=(type.kind==="video"?80:20)*1024*1024;
+    const size=Number(params.get("size")),length=request.headers.get("Content-Length");
+    if(!Number.isSafeInteger(size)||size<1||size>limit||!request.body)courseFileError(type.kind==="video"?"Video limit is 80 MB. Use a Drive/YouTube link for larger files.":"Document limit is 20 MB.",413);
+    if(length!==null&&Number(length)!==size)courseFileError("File size does not match the upload.");
+    const id=randomHex(16),key="courses/"+module.course_id+"/"+module.id+"/"+id+"."+ext,now=new Date().toISOString();
+    const duration=String(params.get("duration")||"").trim().slice(0,60);
+    let result;
+    if(length===null&&typeof FixedLengthStream!=="undefined"){
+      const fixed=new FixedLengthStream(size);
+      [result]=await Promise.all([env.COURSE_MEDIA.put(key,fixed.readable,{httpMetadata:{contentType:type.mime}}),request.body.pipeTo(fixed.writable)]);
+    }else if(length!==null) result=await env.COURSE_MEDIA.put(key,request.body,{httpMetadata:{contentType:type.mime}});
+    else courseFileError("Could not determine upload length. Try again from Chrome.",411);
+    if(!result||Number(result.size)!==size){await env.COURSE_MEDIA.delete(key);courseFileError("Uploaded file size could not be verified.",502);}
+    const statements=[env.DB.prepare(`INSERT INTO edb_course_assets (id,course_id,module_id,kind,source,title,file_name,mime_type,size_bytes,storage_key,status,sort_order,created_at)
+      VALUES (?,?,?,?,'r2',?,?,?,?,?,?,?,?)`).bind(id,module.course_id,module.id,type.kind,title,filename,type.mime,size,key,status,order,now)];
+    if(type.kind==="video")statements.push(env.DB.prepare("INSERT INTO lessons (id,module_id,title,youtube_video_id,duration,sort_order,status) VALUES (?,?,?,?,?,?,?)")
+      .bind(id,module.id,title,"r2:"+id,duration||null,order,status));
+    try{await env.DB.batch(statements);}catch(error){
+      // Never delete an object if D1 committed but the response was lost.
+      let committed=null;try{committed=await env.DB.prepare("SELECT id FROM edb_course_assets WHERE id=?").bind(id).first();}catch{throw error;}
+      if(!committed)await env.COURSE_MEDIA.delete(key).catch(()=>{});
+      throw error;
+    }
+    return json({success:true,id,kind:type.kind,message:"File uploaded and saved."},201);
+  }catch(e){return courseFileReply(e);}
+}
+async function handleAdminDriveMaterial(request,env,moduleId){
+  const auth=await requireVideoAdmin(request,env);if(auth.error)return auth.error;
+  if(request.method!=="POST")return json({success:false,error:"Method not allowed."},405);
+  try{
+    await ensureCourseAssetSchema(env);
+    const module=await getCourseFolder(env,moduleId),data=await workspaceBody(request);
+    const title=courseFileTitle(data.title),status=courseFileStatus(data.status),order=courseFileOrder(data.sort_order),url=courseDriveFile(data.url);
+    if(!url)courseFileError("Enter a valid Google Drive file share link (not a folder).");
+    const id=randomHex(16);
+    await env.DB.prepare(`INSERT INTO edb_course_assets (id,course_id,module_id,kind,source,title,external_url,status,sort_order,created_at)
+      VALUES (?,?,?,'material','drive',?,?,?,?,?)`).bind(id,module.course_id,module.id,title,url,status,order,new Date().toISOString()).run();
+    return json({success:true,id,message:"Drive material added."},201);
+  }catch(e){return courseFileReply(e);}
+}
+async function handleAdminCourseMaterial(request,env,id){
+  const auth=await requireVideoAdmin(request,env);if(auth.error)return auth.error;
+  if(!["PUT","DELETE"].includes(request.method))return json({success:false,error:"Method not allowed."},405);
+  try{
+    await ensureCourseAssetSchema(env);
+    const a=await env.DB.prepare("SELECT * FROM edb_course_assets WHERE id=? AND kind='material'").bind(id).first();
+    if(!a)courseFileError("Material not found.",404);
+    if(request.method==="PUT"){
+      const d=await workspaceBody(request);
+      const title=courseFileTitle(d.title),status=courseFileStatus(d.status),order=courseFileOrder(d.sort_order);
+      const url=a.source==="drive"?courseDriveFile(d.url||a.external_url):null;
+      if(a.source==="drive"&&!url)courseFileError("Enter a valid Google Drive file link.");
+      await env.DB.prepare("UPDATE edb_course_assets SET title=?,status=?,sort_order=?,external_url=? WHERE id=? AND kind='material'").bind(title,status,order,url,id).run();
+      return json({success:true,message:"Material updated."});
+    }
+    await env.DB.prepare("DELETE FROM edb_course_assets WHERE id=? AND kind='material'").bind(id).run();
+    let retained=false;if(a.storage_key){try{if(!env.COURSE_MEDIA)throw Error("Missing bucket");await env.COURSE_MEDIA.delete(a.storage_key);}catch{retained=true;}}
+    return json({success:true,message:retained?"Material removed from course; its private storage object may need cleanup.":"Material removed."});
+  }catch(e){return courseFileReply(e);}
+}
+// Media uses an HttpOnly, Secure, narrowly scoped session cookie so native
+// <video> can request byte ranges without exposing the bearer in the URL.
+// Every request still checks the original active session and enrollment.
+async function handleCourseMediaSession(request,env){
+  if(request.method!=="POST")return json({success:false,error:"Method not allowed."},405);
+  const auth=await authenticateUser(request,env);
+  if(!auth)return json({success:false,error:"Please login again."},401);
+  const token=(request.headers.get("Authorization")||"").match(/^Bearer\s+([a-f0-9]{64})$/i)?.[1];
+  if(!token)return json({success:false,error:"Please login again."},401);
+  const headers=new Headers(HEADERS);
+  headers.set("Set-Cookie","edb_course_media="+token+"; Path=/api/course-media/; Secure; HttpOnly; SameSite=Strict; Max-Age=14400");
+  return new Response(JSON.stringify({success:true}),{status:200,headers});
+}
+function parseCourseMediaRange(value,size){
+  if(!value)return null;
+  const m=/^bytes=(\d*)-(\d*)$/.exec(value);
+  if(!m||(!m[1]&&!m[2]))return false;
+  let start,end;
+  if(m[1]){start=Number(m[1]);end=m[2]?Math.min(Number(m[2]),size-1):size-1;}
+  else{const suffix=Number(m[2]);if(!Number.isSafeInteger(suffix)||suffix<=0)return false;start=Math.max(0,size-suffix);end=size-1;}
+  if(!Number.isSafeInteger(start)||!Number.isSafeInteger(end)||start<0||start>=size||end<start)return false;
+  return {offset:start,length:end-start+1,end};
+}
+async function handleCourseMediaFile(request,env,id){
+  if(!["GET","HEAD"].includes(request.method))return json({success:false,error:"Method not allowed."},405);
+  try{
+    let user=await authenticateUser(request,env);
+    if(!user){
+      const token=(request.headers.get("Cookie")||"").match(/(?:^|;\s*)edb_course_media=([a-f0-9]{64})(?:;|$)/i)?.[1];
+      if(token)user=await authenticateUser(new Request(request.url,{headers:{Authorization:"Bearer "+token}}),env);
+    }
+    if(!user)return json({success:false,error:"Please login again."},401);
+    await ensureCourseAssetSchema(env);
+    const a=await env.DB.prepare(`SELECT a.*,c.status AS course_status,l.status AS lesson_status
+       FROM edb_course_assets a JOIN modules m ON m.id=a.module_id AND m.course_id=a.course_id
+       JOIN courses c ON c.id=a.course_id LEFT JOIN lessons l ON l.id=a.id AND l.module_id=a.module_id
+       WHERE a.id=? AND a.source='r2'`).bind(id).first();
+    if(!a)courseFileError("File not found.",404);
+    if(!["admin","super_admin"].includes(user.role)){
+      if(user.role!=="student"||a.course_status!=="published"||
+        (a.kind==="video"?a.lesson_status!=="published":a.status!=="published"))courseFileError("Course access required.",403);
+      const granted=await env.DB.prepare("SELECT id FROM enrollments WHERE course_id=? AND student_id=? AND status='active' LIMIT 1").bind(a.course_id,user.id).first();
+      if(!granted)courseFileError("Course access required.",403);
+    }
+    if(!env.COURSE_MEDIA)courseFileError("Private upload storage is not configured.",503);
+    const object=await env.COURSE_MEDIA.head(a.storage_key);
+    if(!object)courseFileError("Stored file not found.",404);
+    const size=Number(object.size),range=parseCourseMediaRange(request.headers.get("Range"),size);
+    if(range===false)return new Response(null,{status:416,headers:{"Content-Range":"bytes */"+size,"Cache-Control":"private, no-store"}});
+    const headers=new Headers({"Content-Type":a.mime_type,"Cache-Control":"private, no-store","Accept-Ranges":"bytes",
+      "X-Content-Type-Options":"nosniff","Cross-Origin-Resource-Policy":"same-origin",
+      "Content-Disposition":(a.kind==="video"?"inline":"attachment")+"; filename*=UTF-8''"+encodeURIComponent(a.file_name).replace(/['()*]/g,c=>"%"+c.charCodeAt(0).toString(16)),
+      "Content-Length":String(range?range.length:size)});
+    if(range)headers.set("Content-Range","bytes "+range.offset+"-"+range.end+"/"+size);
+    if(request.method==="HEAD")return new Response(null,{status:range?206:200,headers});
+    const file=await env.COURSE_MEDIA.get(a.storage_key,range?{range:{offset:range.offset,length:range.length}}:{});
+    if(!file||!file.body)courseFileError("Stored file not found.",404);
+    return new Response(file.body,{status:range?206:200,headers});
+  }catch(e){return courseFileReply(e);}
 }
 
 async function handleAdminGetModules(request, env, courseId) {
@@ -1390,13 +1588,13 @@ async function handleAdminUpdateModule(request, env, moduleId) {
 async function handleAdminDeleteModule(request, env, moduleId) {
   const auth = await requireVideoAdmin(request, env);
   if (auth.error) return auth.error;
-  const existing = await env.DB.prepare("SELECT id FROM modules WHERE id = ?").bind(moduleId).first();
-  if (!existing) return json({ success: false, error: "Module not found." }, 404);
-  await env.DB.batch([
-    env.DB.prepare("DELETE FROM lessons WHERE module_id = ?").bind(moduleId),
-    env.DB.prepare("DELETE FROM modules WHERE id = ?").bind(moduleId)
-  ]);
-  return json({ success: true, message: "Module and its lessons deleted." });
+  await ensureCourseAssetSchema(env);
+  const existing=await env.DB.prepare("SELECT id FROM modules WHERE id=?").bind(moduleId).first();
+  if(!existing)return json({success:false,error:"Folder not found."},404);
+  const result=await env.DB.prepare(`DELETE FROM modules WHERE id=? AND NOT EXISTS (SELECT 1 FROM lessons WHERE module_id=?)
+    AND NOT EXISTS (SELECT 1 FROM edb_course_assets WHERE module_id=?)`).bind(moduleId,moduleId,moduleId).run();
+  if(!result.meta?.changes)return json({success:false,error:"Folder is not empty. Remove its content first."},409);
+  return json({success:true,message:"Empty folder deleted."});
 }
 
 async function handleAdminGetLessons(request, env, moduleId) {
@@ -1422,7 +1620,7 @@ async function handleAdminCreateLesson(request, env, moduleId) {
   const status = String(data.status || "draft").trim();
   const sortOrder = Number.isInteger(Number(data.sort_order)) ? Number(data.sort_order) : 0;
   if (!title || title.length > 200) return json({ success: false, error: "Enter a lesson title (1–200 characters)." }, 400);
-  if (!videoId) return json({ success: false, error: "Enter a valid YouTube video URL or 11-character video ID." }, 400);
+  if (!videoId) return json({ success: false, error: "Enter a valid YouTube video URL or Google Drive video link." }, 400);
   if (!["draft", "published"].includes(status)) return json({ success: false, error: "Status must be draft or published." }, 400);
   const id = randomHex(16);
   await env.DB.prepare(
@@ -1434,16 +1632,16 @@ async function handleAdminCreateLesson(request, env, moduleId) {
 async function handleAdminUpdateLesson(request, env, lessonId) {
   const auth = await requireVideoAdmin(request, env);
   if (auth.error) return auth.error;
-  const existing = await env.DB.prepare("SELECT id FROM lessons WHERE id = ?").bind(lessonId).first();
+  const existing = await env.DB.prepare("SELECT id,youtube_video_id FROM lessons WHERE id = ?").bind(lessonId).first();
   if (!existing) return json({ success: false, error: "Lesson not found." }, 404);
   const data = await request.json();
   const title = String(data.title || "").trim();
-  const videoId = getYouTubeVideoId(data.youtube_url || data.youtube_video_id);
+  const videoId = String(existing.youtube_video_id||"").startsWith("r2:") ? existing.youtube_video_id : getYouTubeVideoId(data.youtube_url || data.youtube_video_id);
   const duration = String(data.duration || "").trim();
   const status = String(data.status || "draft").trim();
   const sortOrder = Number.isInteger(Number(data.sort_order)) ? Number(data.sort_order) : 0;
   if (!title || title.length > 200) return json({ success: false, error: "Enter a valid lesson title." }, 400);
-  if (!videoId) return json({ success: false, error: "Enter a valid YouTube video URL or video ID." }, 400);
+  if (!videoId) return json({ success: false, error: "Enter a valid YouTube video URL or Google Drive video link." }, 400);
   if (!["draft", "published"].includes(status)) return json({ success: false, error: "Status must be draft or published." }, 400);
   await env.DB.prepare(
     "UPDATE lessons SET title = ?, youtube_video_id = ?, duration = ?, sort_order = ?, status = ? WHERE id = ?"
@@ -1452,11 +1650,16 @@ async function handleAdminUpdateLesson(request, env, lessonId) {
 }
 
 async function handleAdminDeleteLesson(request, env, lessonId) {
-  const auth = await requireVideoAdmin(request, env);
-  if (auth.error) return auth.error;
-  const result = await env.DB.prepare("DELETE FROM lessons WHERE id = ?").bind(lessonId).run();
-  if (!result.meta?.changes) return json({ success: false, error: "Lesson not found." }, 404);
-  return json({ success: true, message: "Lesson deleted." });
+  const auth=await requireVideoAdmin(request,env);if(auth.error)return auth.error;
+  const existing=await env.DB.prepare("SELECT id,youtube_video_id FROM lessons WHERE id=?").bind(lessonId).first();
+  if(!existing)return json({success:false,error:"Lesson not found."},404);
+  if(String(existing.youtube_video_id||"").startsWith("r2:")){
+    await ensureCourseAssetSchema(env);
+    const asset=await env.DB.prepare("SELECT storage_key FROM edb_course_assets WHERE id=? AND kind='video'").bind(lessonId).first();
+    await env.DB.batch([env.DB.prepare("DELETE FROM lessons WHERE id=?").bind(lessonId),env.DB.prepare("DELETE FROM edb_course_assets WHERE id=? AND kind='video'").bind(lessonId)]);
+    if(asset?.storage_key){try{if(!env.COURSE_MEDIA)throw Error("Missing bucket");await env.COURSE_MEDIA.delete(asset.storage_key);}catch{return json({success:true,message:"Lesson removed; private storage object may need cleanup."});}}
+  }else await env.DB.prepare("DELETE FROM lessons WHERE id=?").bind(lessonId).run();
+  return json({success:true,message:"Lesson deleted."});
 }
 
 // =====================================================
@@ -1625,10 +1828,15 @@ async function handleStudentCourseContent(request, env, courseId) {
       id: row.lesson_id, title: row.lesson_title,
       youtube_video_id: row.youtube_video_id, duration: row.duration,
       sort_order: row.lesson_sort_order,
-      embed_url: getLessonEmbedUrl(row.youtube_video_id),
-      video_provider: String(row.youtube_video_id || "").startsWith("drive:") ? "google_drive" : "youtube"
+      embed_url: String(row.youtube_video_id||"").startsWith("r2:") ? null : getLessonEmbedUrl(row.youtube_video_id),
+      video_provider: String(row.youtube_video_id||"").startsWith("r2:") ? "private_upload" : String(row.youtube_video_id || "").startsWith("drive:") ? "google_drive" : "youtube",
+      media_url: String(row.youtube_video_id||"").startsWith("r2:") ? "/api/course-media/file/"+encodeURIComponent(row.lesson_id) : null
     });
   }
+  await ensureCourseAssetSchema(env);
+  const materials=await env.DB.prepare("SELECT a.* FROM edb_course_assets a JOIN modules m ON m.id=a.module_id AND m.course_id=a.course_id WHERE a.course_id=? AND a.kind='material' AND a.status='published' ORDER BY a.sort_order,a.created_at,a.id").bind(courseId).all();
+  for(const m of modules)m.materials=[];
+  for(const a of materials.results||[])byId.get(a.module_id)?.materials.push(courseAssetPublic(a));
   return json({ success: true, course, modules });
 }
 
@@ -2969,6 +3177,18 @@ export async function onRequest({ request, env }) {
     if (mockResults && request.method === "GET") return await handleMockAdminAction(request, env, "listResults", { testId: mockResults[1] });
     const studentMockResults = path.match(/^\/admin\/mock-tests\/students\/([A-Za-z0-9_-]+)\/results$/i);
     if (studentMockResults && request.method === "GET") return await handleMockAdminAction(request, env, "getStudentResults", { studentId: studentMockResults[1] });
+
+    const adminLibrary=path.match(/^\/admin\/courses\/([a-f0-9]+)\/content-library$/i);
+    if(adminLibrary)return await handleAdminCourseLibrary(request,env,adminLibrary[1]);
+    const adminUpload=path.match(/^\/admin\/modules\/([a-f0-9]+)\/files$/i);
+    if(adminUpload)return await handleAdminCourseFileUpload(request,env,adminUpload[1]);
+    const driveMaterial=path.match(/^\/admin\/modules\/([a-f0-9]+)\/materials$/i);
+    if(driveMaterial)return await handleAdminDriveMaterial(request,env,driveMaterial[1]);
+    const adminMaterial=path.match(/^\/admin\/course-materials\/([a-f0-9]+)$/i);
+    if(adminMaterial)return await handleAdminCourseMaterial(request,env,adminMaterial[1]);
+    if(path==="/course-media/session")return await handleCourseMediaSession(request,env);
+    const mediaFile=path.match(/^\/course-media\/file\/([a-f0-9]+)$/i);
+    if(mediaFile)return await handleCourseMediaFile(request,env,mediaFile[1]);
 
     const adminCourseModules = path.match(/^\/admin\/courses\/([a-f0-9]+)\/modules$/i);
     if (adminCourseModules && request.method === "GET") return await handleAdminGetModules(request, env, adminCourseModules[1]);
