@@ -293,10 +293,10 @@ button,input,select,textarea{max-width:100%;min-width:0}
 
   </div>
 
-  <section id="community" class="panel" style="margin-top:20px">
+  <section id="community" class="panel" style="margin-top:20px" hidden>
     <h2>Course Community</h2>
-    <p class="muted">Connect with fellow learners and get course-related updates. Community access details will be shared by the course team.</p>
-    <a class="secondary" href="/contact.html">Ask for Community Access</a>
+    <p class="muted">Ask questions and discuss lessons with your classmates and course teacher.</p>
+    <a id="communityLink" class="secondary" style="display:inline-block;margin-top:8px" href="#">Open Course Community →</a>
   </section>
 </main>
 
@@ -348,6 +348,8 @@ async function load(){
 
     $('courseTitle').textContent=d.course.name;
     $('courseDesc').textContent=d.course.description||'';
+    $('communityLink').href='/course-community.html?course_id='+encodeURIComponent(courseId);
+    $('community').hidden=false;
     $('playlist').innerHTML='';
 
     for(const m of d.modules||[]){

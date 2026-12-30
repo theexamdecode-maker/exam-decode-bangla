@@ -126,6 +126,7 @@ button,input,select,textarea{max-width:100%;min-width:0}
       <a class="hub-card" id="hubContent"><span class="hub-icon">▤</span><b>Course Content</b><span>Folders, videos, PDF and study notes</span></a>
       <a class="hub-card" id="hubStudents"><span class="hub-icon">♙</span><b>Students</b><span>Add, view and manage course enrollments</span></a>
       <button class="hub-card" id="hubSettings" type="button"><span class="hub-icon">⚙</span><b>Course Settings</b><span>Edit details, fee, thumbnail and payment QR</span></button>
+      <a class="hub-card" id="hubCommunity"><span class="hub-icon">◉</span><b>Course Community</b><span>Discussions, moderation and access settings</span></a>
       <a class="hub-card" id="hubPayments"><span class="hub-icon">₹</span><b>Course Payments</b><span>View payment records for this course</span></a>
     </div>
     <div id="hubEditor"></div>
@@ -229,6 +230,7 @@ function openCourse(courseId){
  $("hubStatus").textContent=courseLabel(c);$("hubStatus").className="course-tag "+(String(c.status).toLowerCase()==="published"?"published":"");
  const id=encodeURIComponent(c.id);
  $("hubContent").href="/admin-course-content.html?course="+id;$("hubStudents").href="/admin-course-students.html?course="+id;
+ $("hubCommunity").href="/course-community.html?course_id="+id;
  $("hubPayments").href="/admin.html?view=payments&course="+id;
  setCourseURL(c.id);window.scrollTo({top:0,behavior:"smooth"});
 }
