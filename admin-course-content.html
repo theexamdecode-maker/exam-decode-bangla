@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Course Content | Exam Decode Bangla</title>
-<link rel="stylesheet" href="/assets/global-chrome.css"><link rel="stylesheet" href="/assets/upgrade.css">
+<link rel="stylesheet" href="/assets/global-chrome.css"><link rel="stylesheet" href="/assets/upgrade.css"><link rel="stylesheet" href="/assets/course-material-preview.css"><script src="/assets/course-material-preview.js"></script>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f4f8fc;color:#172b45;font:15px/1.5 Arial,sans-serif}main.container{max-width:1280px;margin:24px auto;padding:0 18px}h1,h2,h3,p{margin:0}h1{font-size:clamp(24px,4vw,32px)}h2{font-size:20px}a{color:#175bc5}button,.action{border:0;border-radius:8px;background:#2563eb;color:white;padding:10px 15px;font:inherit;font-weight:650;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;justify-content:center}button:disabled{opacity:.55;cursor:not-allowed}.secondary{background:#eaf1fb;color:#1a4f99}.danger{background:#fff0f0;color:#b42318}.top{display:flex;justify-content:space-between;gap:16px;align-items:center;flex-wrap:wrap;margin:17px 0}.muted{color:#64748b;font-size:14px}.storage,.empty{padding:15px 17px;background:#fff;border:1px solid #dce7ef;border-radius:12px;margin-bottom:16px}.storage{border-left:4px solid #2563eb}.folder{background:#fff;border:1px solid #dce7ef;border-radius:14px;padding:18px;margin-bottom:14px}.folder-head,.item{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}.folder-head{border-bottom:1px solid #e6edf5;padding-bottom:14px}.actions{display:flex;gap:7px;flex-wrap:wrap}.actions button,.actions a{font-size:13px;padding:8px 11px}.folder h3{font-size:15px;margin:17px 0 8px;color:#526a86}.item{padding:12px 4px;border-bottom:1px solid #edf2f6}.item:last-child{border-bottom:0}.item-info{flex:1;min-width:140px;overflow-wrap:anywhere}.badge{display:inline-block;border-radius:20px;padding:2px 9px;font-size:12px;background:#e9eff7;color:#475569}.badge.published{background:#dff6ea;color:#087b58}.message{color:#087b58;margin:10px 0;font-weight:600}.error{color:#b42318!important}.folder .muted{overflow-wrap:anywhere}dialog{width:min(550px,calc(100% - 24px));max-height:90vh;border:1px solid #dce7ef;border-radius:15px;padding:22px;color:#172b45;background:#fff}dialog::backdrop{background:#0f253b99}dialog form{display:grid;gap:12px}label{display:grid;gap:5px;font-size:14px;font-weight:650}input,select{font:inherit;padding:11px 12px;border:1px solid #ccd9e5;border-radius:8px;width:100%;min-width:0;background:#fff;color:inherit}dialog .actions{justify-content:flex-end;margin-top:8px}dialog video{width:100%;background:#07182b;max-height:60vh}dialog#preview{width:min(900px,calc(100% - 24px))}[hidden]{display:none!important}@media(max-width:600px){main.container{padding:0 12px}.folder{padding:13px}.folder-head,.item{align-items:flex-start;flex-direction:column}.top>button{width:100%}.actions{width:100%}}
 </style></head><body>
@@ -62,7 +62,7 @@ function render(){
    for(const item of items){
     const row=el("div",null,"item"),info=el("div",null,"item-info"),meta=el("p",null,"muted"),actions=el("div",null,"actions");
     info.append(el("strong",item.title));meta.append(statusTag(item.status),document.createTextNode("  •  "+(drivePrivate(kind,item)?"Private Google Drive":privateItem(kind,item)?"Legacy private upload":kind==="material"||String(item.youtube_video_id).startsWith("drive:")?"Google Drive":"YouTube")+(item.file_name?" · "+item.file_name:"")+(item.duration?" · "+item.duration:"")));info.append(meta);
-    actions.append(btn(kind==="video"?"Preview":"Open / Download",()=>viewItem(kind,item)),btn("Edit",()=>openEditor(kind,folder,item)),btn("Delete",()=>remove(kind,item),"danger"));row.append(info,actions);box.append(row);
+    actions.append(btn(kind==="video"?"Preview":"View File",()=>viewItem(kind,item)),btn("Edit",()=>openEditor(kind,folder,item)),btn("Delete",()=>remove(kind,item),"danger"));row.append(info,actions);box.append(row);
    }
   }
   root.append(box);
@@ -106,16 +106,12 @@ async function remove(kind,item){
 }
 function openExternal(url){if(!url)return msg("message","This link is invalid.",true);window.open(url,"_blank","noopener,noreferrer")}
 async function viewItem(kind,item){
+ if(kind==="material"){if(!window.EDBMaterialPreview){msg("message","Material viewer did not load. Refresh the page.",true);return;}window.EDBMaterialPreview.open(item,token);return;}
  if(!privateItem(kind,item)){openExternal(sourceUrl(kind,item));return}
  try{
-  if(kind==="video"){
-   await request("/api/course-media/session",{method:"POST"});$("previewTitle").textContent=item.title;
-   const video=el("video");video.controls=true;video.playsInline=true;video.preload="metadata";video.src="/api/course-media/file/"+esc(item.id);
-   video.onerror=()=>{msg("message","Video could not load. Check storage and file format.",true)};$("previewBody").replaceChildren(video);$("preview").showModal();
-  }else{
-   const res=await fetch("/api/course-media/file/"+esc(item.id),{headers:{Authorization:"Bearer "+token},cache:"no-store"});if(!res.ok)throw Error("Could not download file ("+res.status+").");
-   const url=URL.createObjectURL(await res.blob()),a=el("a");a.href=url;a.download=item.file_name||item.title;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
-  }
+  await request("/api/course-media/session",{method:"POST"});$("previewTitle").textContent=item.title;
+  const video=el("video");video.controls=true;video.playsInline=true;video.preload="metadata";video.src="/api/course-media/file/"+esc(item.id);
+  video.onerror=()=>{msg("message","Video could not load. Check storage and file format.",true)};$("previewBody").replaceChildren(video);$("preview").showModal();
  }catch(err){msg("message",err.message,true)}
 }
 $("checkDrive").onclick=async()=>{const button=$("checkDrive");button.disabled=true;msg("message","Checking Google Drive…");try{const d=await request("/api/admin/course-drive/check");msg("message",d.message)}catch(err){msg("message",err.message,true)}finally{button.disabled=false}};

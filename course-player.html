@@ -219,6 +219,8 @@ button,input,select,textarea{max-width:100%;min-width:0}
 }
 </style>  <link rel="stylesheet" href="/assets/global-chrome.css">
 <link rel="stylesheet" href="/assets/upgrade.css">
+<link rel="stylesheet" href="/assets/course-material-preview.css">
+<script src="/assets/course-material-preview.js"></script>
 <meta name="theme-color" content="#07556e">
 <!-- Exam Decode Bangla PWA -->
 <link rel="manifest" href="/manifest.json">
@@ -394,10 +396,9 @@ async function load(){
         for(const material of m.materials){
           const row=document.createElement('div');row.className='material-row';
           const name=document.createElement('span');name.textContent='📄 '+material.title;
-          const action=document.createElement(material.source==='drive'?'a':'button');
-          action.textContent=material.source==='drive'?'Open':'Download';
-          if(material.source==='drive'){action.href=material.url;action.target='_blank';action.rel='noopener noreferrer';}
-          else{action.type='button';action.onclick=()=>downloadMaterial(material,action);}
+          const action=document.createElement('button');action.type='button';
+          action.textContent='View File';
+          action.onclick=()=>{if(!window.EDBMaterialPreview){alert('Material viewer did not load. Refresh the page.');return;}window.EDBMaterialPreview.open(material,token);};
           row.append(name,action);section.appendChild(row);
         }
       }
@@ -481,13 +482,6 @@ function play(i){
 }
 
 function playerMessage(text){const message=document.createElement('div');message.className='player-message';message.textContent=text;$('player').replaceChildren(message);}
-async function downloadMaterial(material,button){
-  button.disabled=true;const text=button.textContent;button.textContent='Loading…';
-  try{
-    const res=await fetch(material.url,{headers,cache:'no-store'});if(!res.ok)throw Error('Could not download this material.');
-    const url=URL.createObjectURL(await res.blob());const a=document.createElement('a');a.href=url;a.download=material.file_name||material.title;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
-  }catch(e){alert(e.message)}finally{button.disabled=false;button.textContent=text}
-}
 function setCompletionStatus(message,isError=false){
   const el=$('completionStatus');el.textContent=message;el.dataset.error=String(isError);
 }
