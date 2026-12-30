@@ -2020,7 +2020,202 @@ function communityCursor(value){
   if(!/^\d{1,16}$/.test(value)||!Number.isSafeInteger(Number(value))||Number(value)<1)workspaceFail("Invalid message reference.");
   return Number(value);
 }
-async function handleCourseCommunity(request,env,courseId,messageId=null){
+// Course-only unread state and privacy-preserving Web Push, using native WebCrypto.
+const communityNoticeSchemas=new WeakMap();
+async function ensureCommunityNoticeSchema(env){
+  await ensureCommunitySchema(env);
+  const db=env.DB;let task=communityNoticeSchemas.get(db);
+  if(!task){
+    task=db.batch([
+      db.prepare(`CREATE TABLE IF NOT EXISTS edb_community_reads (
+        user_id TEXT NOT NULL,course_id TEXT NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
+        last_read_id INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(user_id,course_id))`),
+      db.prepare(`CREATE TABLE IF NOT EXISTS edb_community_push_subscriptions (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,endpoint TEXT NOT NULL UNIQUE,user_id TEXT NOT NULL,
+        session_hash TEXT NOT NULL,p256dh TEXT NOT NULL,auth TEXT NOT NULL,vapid_public TEXT NOT NULL,registered_at TEXT NOT NULL)`),
+      db.prepare("CREATE INDEX IF NOT EXISTS idx_edb_community_push_user ON edb_community_push_subscriptions(user_id)"),
+      db.prepare(`CREATE TABLE IF NOT EXISTS edb_community_push_jobs (
+        message_id INTEGER PRIMARY KEY REFERENCES edb_course_community_messages(id) ON DELETE CASCADE,
+        cursor INTEGER NOT NULL DEFAULT 0,lease_until TEXT NOT NULL DEFAULT '',expires_at TEXT NOT NULL,
+        lease_token TEXT NOT NULL DEFAULT '')`),
+      db.prepare(`CREATE TRIGGER IF NOT EXISTS edb_community_queue_push AFTER INSERT ON edb_course_community_messages
+        WHEN EXISTS(SELECT 1 FROM edb_community_push_subscriptions)
+        BEGIN INSERT OR IGNORE INTO edb_community_push_jobs(message_id,expires_at)
+          VALUES (NEW.id,strftime('%Y-%m-%dT%H:%M:%fZ',NEW.created_at,'+2 hours')); END`)
+    ]).catch(e=>{communityNoticeSchemas.delete(db);throw e;});
+    communityNoticeSchemas.set(db,task);
+  }
+  await task;
+}
+const pushEncoder=new TextEncoder();
+function pushB64(bytes){return btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");}
+function pushUnB64(value,n){
+  if(typeof value!=="string"||value.length>200||!/^[A-Za-z0-9_-]+$/.test(value))throw Error("Invalid push key.");
+  const chars=atob(value.replace(/-/g,"+").replace(/_/g,"/")+"=".repeat((4-value.length%4)%4));
+  const bytes=Uint8Array.from(chars,c=>c.charCodeAt(0));if(bytes.length!==n||pushB64(bytes)!==value)throw Error("Invalid push key.");return bytes;
+}
+function pushConcat(...parts){const out=new Uint8Array(parts.reduce((a,b)=>a+b.length,0));let pos=0;for(const p of parts){out.set(p,pos);pos+=p.length;}return out;}
+function pushEndpoint(value){
+  try{
+    if(typeof value!=="string"||value.length>2048)return null;
+    const u=new URL(value),host=u.hostname;
+    if(u.protocol!=="https:"||u.username||u.password||u.port||u.hash)return null;
+    if((host==="fcm.googleapis.com"&&/^\/(?:fcm\/send|wp)\/[A-Za-z0-9:_-]+$/.test(u.pathname))||
+      (host==="updates.push.services.mozilla.com"&&/^\/wpush\/v[12]\/[^/]+$/.test(u.pathname))||
+      ((host==="web.push.apple.com"||host.endsWith(".push.apple.com"))&&u.pathname.length>1)||
+      (host.endsWith(".notify.windows.com")&&u.pathname.length>1)){
+        return u.href;
+      }
+  }catch{}
+  return null;
+}
+let vapidCache=null;
+async function communityVapid(env){
+  const source=String(env.COMMUNITY_PUSH_VAPID_JWK||"");if(!source)return null;
+  if(vapidCache?.source===source)return vapidCache.value;
+  const value=(async()=>{
+    try{
+      const j=JSON.parse(source);if(j.kty!=="EC"||j.crv!=="P-256")return null;
+      const pub=pushB64(pushConcat(new Uint8Array([4]),pushUnB64(j.x,32),pushUnB64(j.y,32)));pushUnB64(j.d,32);
+      const key=await crypto.subtle.importKey("jwk",{kty:"EC",crv:"P-256",x:j.x,y:j.y,d:j.d,ext:true},{name:"ECDSA",namedCurve:"P-256"},false,["sign"]);
+      return {key,publicKey:pub};
+    }catch{return null;}
+  })();
+  vapidCache={source,value};return value;
+}
+async function pushHmac(key,data){const k=await crypto.subtle.importKey("raw",key,{name:"HMAC",hash:"SHA-256"},false,["sign"]);return new Uint8Array(await crypto.subtle.sign("HMAC",k,data));}
+async function pushEncrypt(sub,payload){
+  const uaPublic=pushUnB64(sub.p256dh,65),auth=pushUnB64(sub.auth,16);
+  const uaKey=await crypto.subtle.importKey("raw",uaPublic,{name:"ECDH",namedCurve:"P-256"},false,[]);
+  const pair=await crypto.subtle.generateKey({name:"ECDH",namedCurve:"P-256"},true,["deriveBits"]);
+  const asPublic=new Uint8Array(await crypto.subtle.exportKey("raw",pair.publicKey));
+  const shared=new Uint8Array(await crypto.subtle.deriveBits({name:"ECDH",public:uaKey},pair.privateKey,256));
+  const salt=crypto.getRandomValues(new Uint8Array(16)),one=new Uint8Array([1]);
+  const prkKey=await pushHmac(auth,shared);
+  const ikm=await pushHmac(prkKey,pushConcat(pushEncoder.encode("WebPush: info\0"),uaPublic,asPublic,one));
+  const prk=await pushHmac(salt,ikm);
+  const cek=(await pushHmac(prk,pushConcat(pushEncoder.encode("Content-Encoding: aes128gcm\0"),one))).slice(0,16);
+  const nonce=(await pushHmac(prk,pushConcat(pushEncoder.encode("Content-Encoding: nonce\0"),one))).slice(0,12);
+  const aes=await crypto.subtle.importKey("raw",cek,"AES-GCM",false,["encrypt"]);
+  const ciphertext=new Uint8Array(await crypto.subtle.encrypt({name:"AES-GCM",iv:nonce},aes,pushConcat(payload,new Uint8Array([2]))));
+  const header=new Uint8Array(5);new DataView(header.buffer).setUint32(0,4096);header[4]=asPublic.length;
+  return pushConcat(salt,header,asPublic,ciphertext);
+}
+async function pushAuthorization(vapid,endpoint){
+  const jwtHead=pushB64(pushEncoder.encode(JSON.stringify({typ:"JWT",alg:"ES256"})));
+  const jwtBody=pushB64(pushEncoder.encode(JSON.stringify({aud:new URL(endpoint).origin,exp:Math.floor(Date.now()/1000)+14400,sub:"https://examdecodebangla.online/contact.html"})));
+  const input=jwtHead+"."+jwtBody,signature=new Uint8Array(await crypto.subtle.sign({name:"ECDSA",hash:"SHA-256"},vapid.key,pushEncoder.encode(input)));
+  return "vapid t="+input+"."+pushB64(signature)+", k="+vapid.publicKey;
+}
+async function pushSend(vapid,sub){
+  const endpoint=pushEndpoint(sub.endpoint);if(!endpoint)return 410;
+  // Never place message text, names, course titles, or authentication tokens on a lock screen.
+  const payload=await pushEncrypt(sub,pushEncoder.encode(JSON.stringify({type:"community"})));
+  const auth=await pushAuthorization(vapid,endpoint);
+  const r=await fetch(endpoint,{method:"POST",redirect:"manual",headers:{"Content-Type":"application/octet-stream","Content-Encoding":"aes128gcm","Authorization":auth,"TTL":"3600","Urgency":"normal","Topic":"edb-community"},body:payload,signal:AbortSignal.timeout(6000)});
+  return r.status;
+}
+function communityRecipientSQL(){
+  return `c.id=m.course_id AND COALESCE(w.archived,0)=0 AND COALESCE(cs.enabled,1)=1
+    AND u.status='active' AND u.email_verified=1 AND COALESCE(wu.disabled,0)=0 AND COALESCE(wu.hidden,0)=0
+    AND (u.role IN ('admin','super_admin')
+      OR ((u.role='teacher' OR (u.role='academic_staff' AND COALESCE(wu.subject,'')<>'')) AND w.teacher_id=u.id)
+      OR (u.role='student' AND c.status='published' AND EXISTS(SELECT 1 FROM enrollments e WHERE e.course_id=c.id AND e.student_id=u.id AND e.status='active')))`;
+}
+async function drainCommunityPush(env){
+  const vapid=await communityVapid(env);if(!vapid)return;
+  await ensureWorkspaceSchema(env);await ensureCommunityNoticeSchema(env);
+  const db=env.DB,now=new Date().toISOString(),until=new Date(Date.now()+25000).toISOString(),lease=randomHex(16);
+  // Bounded, leased jobs leave additional recipients queued for the next active request or optional cron.
+  await db.prepare("DELETE FROM edb_community_push_jobs WHERE expires_at<=?").bind(now).run();
+  const job=await db.prepare(`UPDATE edb_community_push_jobs SET lease_until=?,lease_token=?
+    WHERE message_id=(SELECT message_id FROM edb_community_push_jobs WHERE expires_at>? AND lease_until<? ORDER BY message_id LIMIT 1)
+    RETURNING message_id,cursor`).bind(until,lease,now,now).first();
+  if(!job)return;
+  try{
+    const res=await db.prepare(`SELECT DISTINCT s.id,s.endpoint,s.p256dh,s.auth,s.session_hash FROM edb_community_push_jobs j
+      JOIN edb_course_community_messages m ON m.id=j.message_id JOIN courses c ON c.id=m.course_id
+      JOIN edb_community_push_subscriptions s ON s.id>j.cursor AND s.user_id<>m.author_id AND s.vapid_public=? AND s.registered_at<=m.created_at
+      JOIN users u ON u.id=s.user_id
+      LEFT JOIN edb_workspace_users wu ON wu.user_id=u.id LEFT JOIN edb_workspace_courses w ON w.course_id=c.id
+      LEFT JOIN edb_course_community_settings cs ON cs.course_id=c.id
+      LEFT JOIN edb_community_reads rd ON rd.course_id=c.id AND rd.user_id=u.id
+      WHERE j.message_id=? AND j.lease_token=? AND ${communityRecipientSQL()} AND COALESCE(rd.last_read_id,0)<m.id
+      AND EXISTS(SELECT 1 FROM sessions se WHERE se.user_id=s.user_id AND se.token_hash=s.session_hash AND se.expires_at>?)
+      ORDER BY s.id LIMIT 13`).bind(vapid.publicKey,job.message_id,lease,now).all();
+    const candidates=res.results||[],batch=candidates.slice(0,12);
+    const deliveries=await Promise.allSettled(batch.map(async s=>({s,status:await pushSend(vapid,s)})));
+    // Expired/invalid device subscriptions are removed; never log endpoint URLs or keys.
+    const gone=deliveries.filter(x=>x.status==="fulfilled"&&[404,410].includes(x.value.status)).map(x=>x.value.s);
+    if(gone.length)await db.batch(gone.map(s=>db.prepare("DELETE FROM edb_community_push_subscriptions WHERE id=? AND session_hash=?").bind(s.id,s.session_hash)));
+    if(candidates.length>12)await db.prepare("UPDATE edb_community_push_jobs SET cursor=?,lease_until='',lease_token='' WHERE message_id=? AND lease_token=?").bind(batch.at(-1).id,job.message_id,lease).run();
+    else await db.prepare("DELETE FROM edb_community_push_jobs WHERE message_id=? AND lease_token=?").bind(job.message_id,lease).run();
+  }catch(e){await db.prepare("UPDATE edb_community_push_jobs SET lease_until='',lease_token='' WHERE message_id=? AND lease_token=?").bind(job.message_id,lease).run().catch(()=>{});throw e;}
+}
+function kickCommunityPush(env,waitUntil){
+  if(!env.COMMUNITY_PUSH_VAPID_JWK||typeof waitUntil!=="function")return;
+  waitUntil(drainCommunityPush(env).catch(()=>console.warn("Community push delivery deferred.")));
+}
+async function handleCommunityRead(request,env,id){
+  if(request.method!=="PUT")return json({success:false,error:"Method not allowed."},405);
+  const a=await communityAccess(request,env,id);if(!a.enabled)workspaceFail("This community is paused.",403);
+  await ensureCommunityNoticeSchema(env);
+  let raw;try{const body=await request.text();if(body.length>1024)workspaceFail("Invalid read receipt.");raw=JSON.parse(body);}catch{workspaceFail("Invalid read receipt.");}
+  const through=communityCursor(String(raw?.through_id||""));
+  if(!through)workspaceFail("Invalid read receipt.");
+  const row=await env.DB.prepare("SELECT MAX(id) AS id FROM edb_course_community_messages WHERE course_id=? AND id<=?").bind(id,through).first();
+  if(row?.id)await env.DB.prepare(`INSERT INTO edb_community_reads(user_id,course_id,last_read_id) VALUES (?,?,?)
+    ON CONFLICT(user_id,course_id) DO UPDATE SET last_read_id=MAX(last_read_id,excluded.last_read_id)`).bind(a.user.id,id,row.id).run();
+  return json({success:true});
+}
+async function handleCommunityNotices(request,env,part,waitUntil){
+  const user=await authenticateUser(request,env);if(!user)workspaceFail("Sign in to view notifications.",401);
+  await ensureWorkspaceSchema(env);
+  const role=await workspaceEffectiveRole(env,user),meta=await workspaceUserMeta(env,user.id);
+  if(!["admin","super_admin","teacher","student"].includes(role)||meta?.disabled||meta?.hidden)workspaceFail("Notification access unavailable.",403);
+  await ensureCommunityNoticeSchema(env);
+  const vapid=await communityVapid(env),db=env.DB;
+  if(part==="subscription"){
+    const sessionToken=(request.headers.get("Authorization")||"").match(/^Bearer\s+([a-f0-9]{64})$/i)?.[1],sessionHash=await sha256(sessionToken);
+    if(request.method==="GET"){
+      return json({success:true,push_configured:!!vapid,public_key:vapid?.publicKey||null,account_id:user.id});
+    }
+    if(!["POST","DELETE"].includes(request.method))return json({success:false,error:"Method not allowed."},405);
+    let body;try{const raw=await request.text();if(raw.length>8192)workspaceFail("Subscription too large.",413);body=JSON.parse(raw);}catch(e){if(e.workspaceStatus)throw e;workspaceFail("Invalid subscription.");}
+    const endpoint=pushEndpoint(body?.endpoint);if(!endpoint)workspaceFail("Unsupported browser push endpoint.");
+    if(request.method==="DELETE"){
+      await db.prepare("DELETE FROM edb_community_push_subscriptions WHERE endpoint=? AND user_id=?").bind(endpoint,user.id).run();return json({success:true});
+    }
+    if(!vapid)workspaceFail("Mobile push is not configured yet. In-app alerts still work.",503);
+    const p256dh=body?.keys?.p256dh,auth=body?.keys?.auth;
+    try{const pub=pushUnB64(p256dh,65);if(pub[0]!==4)throw Error("Invalid");pushUnB64(auth,16);await crypto.subtle.importKey("raw",pub,{name:"ECDH",namedCurve:"P-256"},false,[]);}catch{workspaceFail("Invalid browser subscription keys.");}
+    if(body.public_key!==vapid.publicKey)workspaceFail("Push configuration changed. Refresh and enable alerts again.",409);
+    // Clean only expired sessions; a confirmed browser can rebind its device to a renewed login.
+    await db.prepare(`DELETE FROM edb_community_push_subscriptions WHERE user_id=? AND NOT EXISTS(
+      SELECT 1 FROM sessions se WHERE se.user_id=edb_community_push_subscriptions.user_id AND se.token_hash=edb_community_push_subscriptions.session_hash AND se.expires_at>?)`).bind(user.id,new Date().toISOString()).run();
+    const limit=await db.prepare("SELECT COUNT(*) AS n FROM edb_community_push_subscriptions WHERE user_id=? AND endpoint<>?").bind(user.id,endpoint).first();
+    if(Number(limit?.n)>=12)workspaceFail("Device limit reached. Disable alerts on an older device first.",409);
+    await db.prepare(`INSERT INTO edb_community_push_subscriptions(endpoint,user_id,session_hash,p256dh,auth,vapid_public,registered_at)
+      VALUES (?,?,?,?,?,?,?) ON CONFLICT(endpoint) DO UPDATE SET user_id=excluded.user_id,session_hash=excluded.session_hash,
+      p256dh=excluded.p256dh,auth=excluded.auth,vapid_public=excluded.vapid_public,
+      registered_at=CASE WHEN user_id=excluded.user_id AND vapid_public=excluded.vapid_public THEN registered_at ELSE excluded.registered_at END`)
+      .bind(endpoint,user.id,sessionHash,p256dh,auth,vapid.publicKey,new Date().toISOString()).run();
+    return json({success:true,account_id:user.id});
+  }
+  if(request.method!=="GET")return json({success:false,error:"Method not allowed."},405);
+  const groups=await db.prepare(`SELECT c.id AS course_id,c.name,COUNT(m.id) AS unread,MAX(m.created_at) AS latest
+    FROM edb_course_community_messages m JOIN courses c ON c.id=m.course_id JOIN users u ON u.id=?
+    LEFT JOIN edb_workspace_users wu ON wu.user_id=u.id LEFT JOIN edb_workspace_courses w ON w.course_id=c.id
+    LEFT JOIN edb_course_community_settings cs ON cs.course_id=c.id
+    LEFT JOIN edb_community_reads rd ON rd.course_id=c.id AND rd.user_id=u.id
+    WHERE m.author_id<>u.id AND m.id>COALESCE(rd.last_read_id,0) AND ${communityRecipientSQL()}
+    GROUP BY c.id,c.name ORDER BY latest DESC`).bind(user.id).all();
+  const courses=groups.results||[],unread=courses.reduce((a,b)=>a+Number(b.unread||0),0);
+  kickCommunityPush(env,waitUntil);
+  return json({success:true,role:role==="super_admin"?"admin":role,unread,courses,push_configured:!!vapid});
+}
+
+async function handleCourseCommunity(request,env,courseId,messageId=null,waitUntil=null){
   const a=await communityAccess(request,env,courseId),db=env.DB;
   if(messageId!==null){
     if(request.method!=="DELETE")return json({success:false,error:"Method not allowed."},405);
@@ -2040,6 +2235,7 @@ async function handleCourseCommunity(request,env,courseId,messageId=null){
         await db.prepare("SELECT id,author_id,author_name,author_role,message,created_at FROM edb_course_community_messages WHERE course_id=? AND id<? ORDER BY id DESC LIMIT ?").bind(courseId,before,pageSize+1).all();
       rows=res.results||[];
     }
+    kickCommunityPush(env,waitUntil);
     const hasOlder=rows.length>pageSize;
     const messages=rows.slice(0,pageSize).reverse().map(row=>({id:row.id,author:row.author_name,role:row.author_role,text:row.message,created_at:row.created_at,mine:row.author_id===a.user.id,can_delete:a.moderator||row.author_id===a.user.id}));
     return json({success:true,course:{id:a.course.id,name:a.course.name},role:a.role,enabled:a.enabled,can_manage:a.isAdmin,can_post:a.enabled,messages,has_older:hasOlder});
@@ -2057,12 +2253,14 @@ async function handleCourseCommunity(request,env,courseId,messageId=null){
   if(!a.enabled)workspaceFail("This community is paused.",403);
   const text=typeof body?.message==="string"?body.message.trim():"";
   if(!text||text.length>2000||/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(text))workspaceFail("Enter a message of 1–2,000 characters.");
+  await ensureCommunityNoticeSchema(env);
   const now=new Date(),minuteAgo=new Date(now.getTime()-60000).toISOString();
   const inserted=await db.prepare(`INSERT INTO edb_course_community_messages(course_id,author_id,author_name,author_role,message,created_at)
     SELECT ?,?,?,?,?,? WHERE COALESCE((SELECT enabled FROM edb_course_community_settings WHERE course_id=?),1)=1
     AND (SELECT COUNT(*) FROM edb_course_community_messages WHERE author_id=? AND created_at>=?)<12`)
     .bind(courseId,a.user.id,String(a.user.name||"Member").slice(0,150),a.role,text,now.toISOString(),courseId,a.user.id,minuteAgo).run();
   if(!inserted.meta?.changes)workspaceFail("Community paused or message rate limit reached. Try again shortly.",429);
+  kickCommunityPush(env,waitUntil);
   return json({success:true},201);
 }
 
@@ -3290,7 +3488,8 @@ async function handleCurrentAffairs(request, env, parts, url, quiz=false) {
   }catch(error){console.error("Current Affairs Drive connection failed:",error.message);return json({success:false,error:"Could not connect to Google Drive Current Affairs service."},502);}
 }
 
-export async function onRequest({ request, env }) {
+export async function onRequest(context) {
+  const {request,env}=context;const waitUntil=typeof context.waitUntil==="function"?promise=>context.waitUntil(promise):null;
   const url = new URL(request.url);
   const path = url.pathname.replace(/^\/api/, "");
 
@@ -3493,8 +3692,17 @@ export async function onRequest({ request, env }) {
     const studentLessonProgress = path.match(/^\/student\/courses\/([a-f0-9]+)\/lessons\/([a-f0-9]+)\/progress$/i);
     if (studentLessonProgress && request.method === "PUT") return await handleStudentMarkLesson(request, env, studentLessonProgress[1],studentLessonProgress[2]);
     if (path === "/student/courses" && request.method === "GET") return await handleGetStudentCourses(request, env);
+    if(path==="/community-notifications/drain"&&request.method==="POST"){
+      const secret=String(env.COMMUNITY_PUSH_DRAIN_SECRET||""),given=(request.headers.get("Authorization")||"").match(/^Bearer ([a-f0-9]{64})$/i)?.[1]||"";
+      let delta=0;for(let i=0;i<64;i++)delta|=(secret.charCodeAt(i)||0)^(given.charCodeAt(i)||0);
+      if(!/^[a-f0-9]{64}$/i.test(secret)||given.length!==64||delta)return json({success:false,error:"Unauthorized."},401);
+      await drainCommunityPush(env);return json({success:true});
+    }
+    if(path==="/community-notifications"||path==="/community-notifications/subscription")return await handleCommunityNotices(request,env,path.endsWith("/subscription")?"subscription":"",waitUntil);
+    const communityRead=path.match(/^\/courses\/([a-f0-9]+)\/community\/read$/i);
+    if(communityRead)return await handleCommunityRead(request,env,communityRead[1]);
     const courseCommunity=path.match(/^\/courses\/([a-f0-9]+)\/community(?:\/messages\/([0-9]+))?$/i);
-    if(courseCommunity)return await handleCourseCommunity(request,env,courseCommunity[1],courseCommunity[2]||null);
+    if(courseCommunity)return await handleCourseCommunity(request,env,courseCommunity[1],courseCommunity[2]||null,waitUntil);
     const studentCourseContent = path.match(/^\/student\/courses\/([a-f0-9]+)\/content$/i);
     if (studentCourseContent && request.method === "GET") return await handleStudentCourseContent(request, env, studentCourseContent[1]);
 
