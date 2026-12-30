@@ -2204,7 +2204,9 @@ async function workspaceTeachers(env) {
 async function workspaceCourses(env) {
   const rows=await env.DB.prepare(`SELECT c.id,c.name,c.description,c.fee,c.thumbnail_url,c.qr_image_url,c.status,c.created_at,
     COALESCE(w.category,'') AS category,COALESCE(w.teacher_id,'') AS teacherId,COALESCE(w.archived,0) AS archived,
-    (SELECT COUNT(*) FROM enrollments e WHERE e.course_id=c.id AND e.status='active') AS student_count
+    (SELECT COUNT(DISTINCT e.student_id) FROM enrollments e JOIN users u ON u.id=e.student_id
+      LEFT JOIN edb_workspace_users uw ON uw.user_id=u.id
+      WHERE e.course_id=c.id AND e.status='active' AND u.role='student' AND COALESCE(uw.hidden,0)=0) AS student_count
     FROM courses c LEFT JOIN edb_workspace_courses w ON w.course_id=c.id ORDER BY c.created_at DESC,c.id DESC`).all();
   return (rows.results||[]).map(r=>({...r,fee:Number(r.fee)||0,raw_status:r.status,
     status:r.archived&&r.status==="draft"?"Archived":r.status==="published"?"Published":"Draft"}));
@@ -2442,6 +2444,94 @@ async function workspaceDeletePayment(env,actor,id) {
   if(!result[0]?.meta?.changes)workspaceFail("Payment changed while being reviewed. Refresh and try again.",409);
   return workspaceReply(id,"Manual payment removed from workspace; audit history retained.");
 }
+// Per-course manual enrollment and roster. Uses the same authoritative table
+// as student access/payment approval; does not create or approve payments.
+async function handleAdminCourseEnrollment(request, env, courseId) {
+  const auth = await requireStudentAdmin(request, env);
+  if (auth.error) return auth.error;
+  if (!["GET", "POST"].includes(request.method))
+    return json({success:false,error:"Method not allowed."},405);
+  await ensureWorkspaceSchema(env);
+  try {
+    const course = await workspaceCourse(env, courseId);
+    const archived = !!course.archived && course.status === "draft";
+    const courseInfo = {id:course.id,name:course.name,status:archived?"archived":course.status};
+    if (request.method === "GET") {
+      const params = new URL(request.url).searchParams;
+      const view = params.get("view") || "enrolled";
+      if (!["available","enrolled"].includes(view)) workspaceFail("Invalid enrollment view.");
+      const q = (params.get("q") || "").trim().toLowerCase();
+      if (q.length > 150) workspaceFail("Search must be at most 150 characters.");
+      const page = Number(params.get("page") || 1);
+      if (!Number.isSafeInteger(page) || page < 1 || page > 1000000) workspaceFail("Invalid page.");
+      const limit = 20, offset = (page-1)*limit;
+      const active = "EXISTS (SELECT 1 FROM enrollments e WHERE e.student_id=u.id AND e.course_id=? AND e.status='active')";
+      const condition = view === "enrolled" ? active :
+        "NOT " + active + " AND COALESCE(w.disabled,0)=0 AND u.status IN ('active','pending')";
+      const where = `FROM users u LEFT JOIN edb_workspace_users w ON w.user_id=u.id
+        WHERE u.role='student' AND COALESCE(w.hidden,0)=0 AND ${condition}
+        AND (?='' OR instr(lower(u.name),?)>0 OR instr(lower(u.email),?)>0
+          OR instr(lower(CASE WHEN u.phone LIKE 'edb-unassigned:%' THEN '' ELSE COALESCE(u.phone,'') END),?)>0)`;
+      const args = [courseId,q,q,q,q];
+      const [count, list] = await Promise.all([
+        env.DB.prepare("SELECT COUNT(*) AS total "+where).bind(...args).first(),
+        env.DB.prepare(`SELECT u.id,u.name,u.email,u.phone,u.status,u.email_verified,
+          COALESCE(w.disabled,0) AS disabled,
+          (SELECT MAX(e.approved_at) FROM enrollments e
+           WHERE e.student_id=u.id AND e.course_id=? AND e.status='active') AS approved_at
+          ${where} ORDER BY lower(u.name),u.id LIMIT ? OFFSET ?`)
+          .bind(courseId,...args,limit,offset).all()
+      ]);
+      return json({success:true,course:courseInfo,view,page,limit,total:Number(count?.total||0),
+        students:(list.results||[]).map(s=>({id:s.id,name:s.name,email:s.email,phone:workspaceDisplayPhone(s.phone),
+          account_status:s.disabled?"Inactive":s.status==="active"&&s.email_verified===1?"Active":s.status==="pending"||s.email_verified!==1?"Pending verification":"Inactive",
+          approved_at:s.approved_at}))});
+    }
+
+    if (archived) workspaceFail("Archived courses cannot accept enrollments.",409);
+    const body = await workspaceBody(request);
+    const studentId = workspaceId(body.studentId,"student");
+    const student = await workspaceUser(env,studentId,"student");
+    if (student.disabled || !["active","pending"].includes(student.status))
+      workspaceFail("This student account is inactive.",409);
+    const now = new Date().toISOString();
+    // Recheck eligibility atomically with the write in case a course/student
+    // is archived or disabled after the initial authorization checks.
+    const eligible = `EXISTS (SELECT 1 FROM users u LEFT JOIN edb_workspace_users w ON w.user_id=u.id
+      WHERE u.id=? AND u.role='student' AND u.status IN ('active','pending')
+      AND COALESCE(w.disabled,0)=0 AND COALESCE(w.hidden,0)=0)
+      AND EXISTS (SELECT 1 FROM courses c LEFT JOIN edb_workspace_courses w ON w.course_id=c.id
+      WHERE c.id=? AND NOT (COALESCE(w.archived,0)=1 AND c.status='draft'))`;
+    const noActive = "NOT EXISTS (SELECT 1 FROM enrollments WHERE student_id=? AND course_id=? AND status='active')";
+    // D1 batch is atomic and sequential: audit only a new grant, reactivate
+    // at most one former enrollment, otherwise insert. Repeated requests are
+    // idempotent even without a UNIQUE(student_id,course_id) constraint.
+    const result = await env.DB.batch([
+      env.DB.prepare(`INSERT INTO edb_workspace_audit (id,actor_id,action,resource,record_id,created_at)
+        SELECT ?,?,'manual_enroll','course_enrollment',?,? WHERE ${eligible} AND ${noActive}`)
+        .bind(randomHex(16),auth.user.id,courseId+":"+studentId,now,studentId,courseId,studentId,courseId),
+      env.DB.prepare(`UPDATE enrollments SET status='active',approved_at=?,approved_by=?
+        WHERE id=(SELECT id FROM enrollments WHERE student_id=? AND course_id=? AND COALESCE(status,'')<>'active'
+          ORDER BY approved_at DESC,id LIMIT 1) AND ${eligible} AND ${noActive}`)
+        .bind(now,auth.user.id,studentId,courseId,studentId,courseId,studentId,courseId),
+      env.DB.prepare(`INSERT INTO enrollments (id,student_id,course_id,status,access_type,approved_at,approved_by)
+        SELECT ?,?,?,'active','lifetime',?,? WHERE ${eligible} AND ${noActive}`)
+        .bind(randomHex(16),studentId,courseId,now,auth.user.id,studentId,courseId,studentId,courseId)
+    ]);
+    const changed = Number(result[1]?.meta?.changes||0)+Number(result[2]?.meta?.changes||0);
+    if (!changed) {
+      const enrollment = await env.DB.prepare("SELECT id FROM enrollments WHERE student_id=? AND course_id=? AND status='active' LIMIT 1").bind(studentId,courseId).first();
+      if (!enrollment) workspaceFail("Student or course eligibility changed. Refresh and try again.",409);
+      return json({success:true,already_enrolled:true,message:"Student is already enrolled in this course."});
+    }
+    return json({success:true,already_enrolled:false,message:"Student enrolled successfully. No payment record was created or changed."},201);
+  } catch (error) {
+    if (error.workspaceStatus) return json({success:false,error:error.message},error.workspaceStatus);
+    console.error("Course enrollment error:",error.message);
+    return json({success:false,error:"Unable to complete enrollment. Please refresh and try again."},500);
+  }
+}
+
 async function handleWorkspaceAPI(request,env,resource,id=null) {
   const auth=await requireStudentAdmin(request,env);
   if(auth.error)return auth.error;
@@ -2674,6 +2764,9 @@ export async function onRequest({ request, env }) {
 
     const adminNotice = path.match(/^\/admin\/notifications(?:\/([A-Za-z0-9_-]{1,128}))?\/?$/);
     if (adminNotice) return await handleAdminNotifications(request,env,adminNotice[1]||null);
+
+    const courseEnrollmentPath = path.match(/^\/admin\/courses\/([A-Za-z0-9_-]{1,128})\/enrollments\/?$/);
+    if (courseEnrollmentPath) return await handleAdminCourseEnrollment(request,env,courseEnrollmentPath[1]);
 
     // Admin Workspace v2 — preserve older list format on explicit legacy request.
     const workspacePath = path.match(/^\/admin\/(students|teachers|courses|payments|overview|stats|dashboard|analytics)(?:\/([A-Za-z0-9_-]{1,128}))?$/);
