@@ -36,6 +36,27 @@
 @media(max-width:1120px){.notice-manager-grid{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:440px){.notice-manager-grid .notice-tools{grid-template-columns:minmax(0,1fr)}.notice-manager-grid .panel-pad{padding:15px}.notice-manager-grid .notice-form-actions .btn{flex:1;white-space:normal}.notice-manager-grid textarea{min-height:190px}}
 </style>
+<style>
+/* Multi-course payment form; scoped to the existing record dialog. */
+.payment-batch-fields{border:0;padding:0;margin:0;display:grid;gap:15px;min-width:0}
+.payment-course-message{font-size:13px;color:var(--muted);margin:0}
+.payment-course-list{display:grid;gap:7px;max-height:285px;overflow:auto;padding:1px 3px 1px 1px}
+.payment-course-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(98px,116px);align-items:center;gap:10px;padding:10px 11px;border:1px solid #dbe4f0;border-radius:9px;background:#f8faff}
+.payment-course-row.selected{background:#edf4ff;border-color:#9abcf5}
+.payment-course-choice{display:flex!important;align-items:center;gap:9px;cursor:pointer;min-width:0;overflow-wrap:anywhere}
+.payment-course-choice input[type=checkbox]{width:18px;height:18px;padding:0;margin:0;flex:0 0 18px;accent-color:var(--blue)}
+.payment-course-choice strong{display:block;font-size:13px;color:var(--ink);font-weight:700}
+.payment-course-choice small{display:block;font-weight:500;line-height:1.4}
+.payment-course-amount{display:grid;gap:3px;min-width:0}
+.payment-course-amount span{font-size:11px;color:var(--muted);font-weight:600}
+.payment-course-amount input[type=number]{padding:7px 8px;font-size:13px}
+.payment-course-amount input:disabled{opacity:.55;background:#f0f3f7}
+.payment-total{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:13px 15px;border:1px solid #cddff9;border-radius:10px;background:#edf4ff}
+.payment-total div{display:grid;gap:3px}.payment-total div:last-child{text-align:right}
+.payment-total span{font-size:12px;color:var(--muted)}.payment-total b{font-size:14px;font-weight:700}.payment-total strong{font-size:20px;color:#194db0;font-weight:800}
+.payment-shared{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+@media(max-width:380px){.payment-shared{grid-template-columns:minmax(0,1fr)}.payment-course-row{gap:6px;padding:8px;grid-template-columns:minmax(0,1fr) 93px}.payment-course-choice{gap:6px}.payment-total{padding:10px}.payment-total strong{font-size:17px}}
+</style>
 </head>
 <body>
 <div id="gate" class="error-box"><h1>Exam Decode Bangla</h1><p id="gateText" role="status">Loading workspace…</p><a id="loginLink" href="/login.html" hidden>Return to login</a></div>
@@ -275,12 +296,131 @@ const fieldSchemas={
  courses:[["name","Course name","text",true],["category","Exam / category (optional)","text",false],["teacherId","Instructor (optional)","teachers",false],["fee","Course fee (₹)","number",true],["status","Status","status",true]],
  payments:[["studentId","Student","students",true],["courseId","Course","courses",true],["amount","Amount (₹)","number",true],["date","Payment date","date",true],["method","Payment method","method",true],["status","Status","status",true]]
 };
+// New manual ledger entries: selectable enrolled courses + amount per course.
+// Editing an existing payment remains a single-record operation.
+function paymentRows(){return [...($("paymentCourseRows")?.querySelectorAll(".payment-course-row")||[])]}
+function paymentSelected(){return paymentRows().filter(row=>row.querySelector('input[type="checkbox"]').checked)}
+function paymentAmountValid(input){
+ const n=Number(input.value);
+ return input.value!==""&&Number.isFinite(n)&&n>0&&n<=100000000&&Math.abs(n*100-Math.round(n*100))<0.00001;
+}
+function refreshPaymentTotal(){
+ const rows=paymentSelected(),valid=rows.every(r=>paymentAmountValid(r.querySelector('input[type="number"]')));
+ $("paymentSelectionCount").textContent=rows.length+" course"+(rows.length===1?"":"s")+" selected";
+ $("paymentTotal").textContent=valid?currency(rows.reduce((sum,r)=>sum+Math.round(Number(r.querySelector('input[type="number"]').value)*100),0)/100):"Check amounts";
+ $("saveRecord").textContent=rows.length>1?"Record "+rows.length+" payments":"Record payment";
+}
+function drawPaymentCourses(ctx,courses){
+ if(editorContext!==ctx)return;
+ const list=$("paymentCourseRows");list.replaceChildren();ctx.payCourses=courses;
+ $("paymentCourseMessage").textContent=courses.length?"Select one or more courses and confirm the amount for each.":"No active course enrollments. Assign a course through Course Management first.";
+ for(const c of courses){
+   const row=document.createElement("div");row.className="payment-course-row";row.dataset.courseId=c.id;
+   const choice=document.createElement("label");choice.className="payment-course-choice";
+   const check=document.createElement("input");check.type="checkbox";check.setAttribute("aria-label","Select "+c.name);
+   const text=document.createElement("span"),title=document.createElement("strong"),fee=document.createElement("small");
+   title.textContent=c.name;fee.textContent="Course fee "+currency(c.fee)+" · "+(c.status||"");
+   text.append(title,fee);choice.append(check,text);
+   const amountWrap=document.createElement("label");amountWrap.className="payment-course-amount";
+   const amountLabel=document.createElement("span");amountLabel.textContent="Amount (₹)";
+   const amount=document.createElement("input");amount.type="number";amount.min="0.01";amount.max="100000000";amount.step="0.01";amount.disabled=true;
+   amount.setAttribute("aria-label","Payment amount for "+c.name);
+   const feeNumber=Number(c.fee);
+   amount.value=Number.isFinite(feeNumber)&&feeNumber>0?(Math.round(feeNumber*100)/100).toFixed(2):"";
+   amountWrap.append(amountLabel,amount);row.append(choice,amountWrap);list.append(row);
+   check.addEventListener("change",()=>{
+     if(check.checked&&paymentSelected().length>10){check.checked=false;formError("Select up to 10 courses per batch.");}
+     else $("formError").hidden=true;
+     amount.disabled=!check.checked;amount.required=check.checked;row.classList.toggle("selected",check.checked);refreshPaymentTotal();
+   });
+   amount.addEventListener("input",refreshPaymentTotal);
+ }
+ refreshPaymentTotal();
+}
+async function loadPaymentCourses(ctx){
+ const seq=(ctx.courseLoad||0)+1;ctx.courseLoad=seq;ctx.loading=true;ctx.payCourses=[];
+ const studentId=$("f-studentId").value;
+ $("paymentCourseRows").replaceChildren();$("formError").hidden=true;refreshPaymentTotal();
+ if(!studentId){ctx.loading=false;$("paymentCourseMessage").textContent="Choose a student to load their enrolled courses.";return;}
+ $("paymentCourseMessage").textContent="Loading enrolled courses…";
+ try{
+   let courses;
+   if(DEMO_MODE){
+     const student=get("students",studentId);
+     courses=data.courses.filter(c=>String(c.id)===String(student?.courseId));
+   }else{
+     const result=await request("/api/admin/students/"+encodeURIComponent(studentId)+"/payment-courses");
+     if(!result?.success||!Array.isArray(result.courses))throw Error("Invalid course response.");
+     courses=result.courses;
+   }
+   if(editorContext!==ctx||ctx.courseLoad!==seq)return;
+   drawPaymentCourses(ctx,courses);
+ }catch(err){
+   if(editorContext!==ctx||ctx.courseLoad!==seq)return;
+   $("paymentCourseMessage").textContent=err.message||"Unable to load enrolled courses.";
+ }finally{if(editorContext===ctx&&ctx.courseLoad===seq)ctx.loading=false;}
+}
+function openMultiPaymentEditor(ctx){
+ $("formFields").innerHTML='<fieldset class="payment-batch-fields" id="paymentBatchFields">'+
+  '<div class="field"><label for="f-studentId">Student *</label><select id="f-studentId" name="studentId" required><option value="">Select student</option>'+
+  [...data.students].sort((a,b)=>String(a.name).localeCompare(String(b.name))).map(s=>'<option value="'+esc(s.id)+'">'+esc(s.name)+(s.email?' · '+esc(s.email):'')+'</option>').join("")+'</select></div>'+
+  '<div class="field"><label>Courses *</label><p class="payment-course-message" id="paymentCourseMessage" role="status">Choose a student to load their enrolled courses.</p><div class="payment-course-list" id="paymentCourseRows"></div><small>Up to 10 enrolled courses per batch. Enter the actual amount for each course.</small></div>'+
+  '<div class="payment-total"><div><span>Selected courses</span><b id="paymentSelectionCount">0 courses selected</b></div><div><span>Total amount (INR)</span><strong id="paymentTotal">'+currency(0)+'</strong></div></div>'+
+  '<div class="payment-shared"><div class="field"><label for="f-date">Payment date *</label><input id="f-date" name="date" type="date" max="'+esc(istDate())+'" value="'+esc(istDate())+'" required></div>'+
+  '<div class="field"><label for="f-method">Payment method *</label><select id="f-method" name="method" required>'+["UPI","Bank transfer","Cash","Card","Other"].map(x=>'<option value="'+x+'">'+x+'</option>').join("")+'</select></div></div>'+
+  '<div class="field"><label for="f-status">Status *</label><select id="f-status" name="status" required><option value="Paid">Paid</option><option value="Pending">Pending</option><option value="Failed">Failed</option></select><small>All selected courses share this date, method and status. A separate ledger record is saved for each course. No money is collected and enrollment access is unchanged.</small></div>'+
+  '</fieldset><p class="form-error" id="formError" role="alert" hidden></p>';
+ ctx.payCourses=[];ctx.loading=false;
+ $("f-studentId").addEventListener("change",()=>loadPaymentCourses(ctx));
+ $("editor").showModal();$("f-studentId").focus();
+}
+function paymentRequestId(){
+ return Array.from(crypto.getRandomValues(new Uint8Array(16)),x=>x.toString(16).padStart(2,"0")).join("");
+}
+async function submitMultiPayment(ctx,form){
+ $("formError").hidden=true;
+ if(ctx.loading){formError("Wait for the student's courses to load.");return;}
+ const rows=paymentSelected();
+ if(!rows.length||rows.length>10){formError("Select 1 to 10 enrolled courses.");return;}
+ if(rows.some(row=>!paymentAmountValid(row.querySelector('input[type="number"]')))){formError("Enter a positive amount with at most two decimal places for every selected course.");return;}
+ const p=Object.fromEntries(new FormData(form));
+ const items=rows.map(row=>({courseId:row.dataset.courseId,amount:Math.round(Number(row.querySelector('input[type="number"]').value)*100)/100})).sort((a,b)=>a.courseId<b.courseId?-1:a.courseId>b.courseId?1:0);
+ if(!p.studentId||!get("students",p.studentId)||!p.date||p.date>istDate()||!["Paid","Pending","Failed"].includes(p.status)||!["UPI","Bank transfer","Cash","Card","Other"].includes(p.method)||
+    items.some(i=>!ctx.payCourses.some(c=>String(c.id)===i.courseId))){
+   formError("Select a valid student, enrolled courses, date, method and status.");return;
+ }
+ const payload={studentId:p.studentId,date:p.date,method:p.method,status:p.status,items},signature=JSON.stringify(payload);
+ if(ctx.uncertain&&ctx.attempt?.signature!==signature){
+   formError("The previous attempt may have been saved. Retry with the same details, or close this form and verify the Payments list before entering a new batch.");return;
+ }
+ if(!ctx.attempt||ctx.attempt.signature!==signature)ctx.attempt={signature,requestId:paymentRequestId()};
+ $("saveRecord").disabled=true;$("paymentBatchFields").disabled=true;
+ try{
+   let result;
+   if(DEMO_MODE){
+     for(const item of items)data.payments.unshift({id:idFor("P"),studentId:p.studentId,courseId:item.courseId,amount:item.amount,date:p.date,method:p.method,status:p.status});
+     persist();result={success:true,recordCount:items.length};
+   }else{
+     result=await request("/api/admin/payments/batch",{method:"POST",body:JSON.stringify({...payload,requestId:ctx.attempt.requestId})});
+     if(!result?.success||result.recordCount!==items.length)throw Error("Could not confirm the saved records.");
+     await loadList("payments");await loadOverview();
+   }
+   ctx.uncertain=false;$("editor").close();editorContext=null;render();
+   toast((result.already_recorded?"Already recorded — no duplicates. ":items.length+" course payment"+(items.length===1?"":"s")+" recorded. ")+(liveErrors.payments?"Refresh the payment list to see the saved records.":""));
+ }catch(err){
+   ctx.uncertain=!(err.status>=400&&err.status<500&&err.status!==401);
+   if(!ctx.uncertain)ctx.attempt=null;
+   formError((err.message||"Could not save payments.")+(ctx.uncertain?" Retry the same details to avoid duplicate records.":" No batch was saved."));
+ }finally{if(editorContext===ctx)$("paymentBatchFields").disabled=false;$("saveRecord").disabled=false;}
+}
+
 function openEditor(k,id=null){
  if(!tables.includes(k))return;
  if(!DEMO_MODE&&liveErrors[k]&&!(k==="teachers"&&!id)){toast("The "+k+" API is unavailable. No record was changed.");return}
  const row=id?get(k,id):null;if(id&&!row){toast("Record not found.");return}
  if(k==="payments"&&(!data.students.length||!data.courses.length)){toast("Add a student and a course before recording a payment.");return}
  editorContext={k,id};$("dialogTitle").textContent=(id?"Edit ":k==="payments"?"Record ":"Add ")+labels[k];$("saveRecord").textContent=id?"Save changes":k==="payments"?"Record payment":"Add "+labels[k];$("saveRecord").disabled=false;
+ if(k==="payments"&&!id){openMultiPaymentEditor(editorContext);return;}
  let fields=fieldSchemas[k].map(f=>k==="students"&&f[0]==="courseId"&&row?.courseId?["courseId","Course","courses",true]:f);if(k==="teachers"&&!id&&!DEMO_MODE)fields.splice(2,0,["password","Temporary password","password",true]);
  $("formFields").innerHTML=fields.map(([key,label,type,required])=>{
  let value=row?.[key]??(key==="date"?istDate():key==="status"?statusOptions[k][0]:""),body;
@@ -293,7 +433,16 @@ function openEditor(k,id=null){
  body='<input id="f-'+key+'" name="'+key+'" type="'+type+'" '+attrs+' value="'+esc(value)+'" '+(required?"required":"")+' '+(type==="email"?'autocomplete="email"':"")+'>'}
  return '<div class="field"><label for="f-'+key+'">'+esc(label)+(required?" *":"")+'</label>'+body+(key==="password"?'<small>Minimum 12 characters. Never stored by this page.</small>':k==="students"&&key==="courseId"&&!required?'<small>You can assign a course after creating the student.</small>':"")+'</div>'
  }).join("")+'<p id="formError" class="form-error" role="alert" hidden></p>';
- if(k==="payments"){$("f-studentId").addEventListener("change",()=>{const s=get("students",$("f-studentId").value);if(s){$("f-courseId").value=s.courseId;const c=get("courses",s.courseId);if(c&&!$("f-amount").value)$("f-amount").value=c.fee}})}
+ if(k==="payments"&&id){
+   // Existing records retain their original student and course even if the
+   // student's primary course has subsequently changed.
+   for(const key of ["studentId","courseId"]){
+     const select=$("f-"+key),value=String(row[key]??"");
+     if(![...select.options].some(o=>o.value===value)){const option=document.createElement("option");option.value=value;option.textContent=row[key==="studentId"?"student_name":"course_name"]||value;select.append(option);}
+     select.value=value;select.disabled=true;
+     const hidden=document.createElement("input");hidden.type="hidden";hidden.name=key;hidden.value=value;select.after(hidden);
+   }
+ }
  $("editor").showModal();$("formFields").querySelector("input,select")?.focus()
 }
 function formError(msg){$("formError").textContent=msg;$("formError").hidden=false}
@@ -302,22 +451,25 @@ function validateRecord(k,p,id){
  if(p.email&&data[k].some(r=>String(r.id)!==String(id)&&String(r.email).toLowerCase()===p.email.toLowerCase()))throw Error("This email already exists.");
  if(k==="students"&&id&&get("students",id)?.courseId&&!p.courseId)throw Error("Keep the current course or choose another course.");
  if(k==="students"&&id&&get("students",id)?.courseId&&String(get("students",id)?.courseId)!==String(p.courseId)&&data.payments.some(r=>String(r.studentId)===String(id)))throw Error("This student has related payments. Course transfers require payment reconciliation.");
- if(k==="payments"&&String(get("students",p.studentId)?.courseId)!==String(p.courseId))throw Error("Choose the student's enrolled course.");
+ if(k==="payments"&&id){const old=get("payments",id);if(!old||String(old.studentId)!==String(p.studentId)||String(old.courseId)!==String(p.courseId))throw Error("Existing payments cannot be reassigned.");}
  if(k==="payments"&&(!Number.isFinite(Number(p.amount))||Number(p.amount)<=0))throw Error("Enter a positive payment amount.");
  if(k==="courses"&&(!Number.isFinite(Number(p.fee))||Number(p.fee)<0))throw Error("Enter a valid course fee.");
  if(p.date&&!/^\d{4}-\d{2}-\d{2}$/.test(p.date))throw Error("Enter a valid date.");
 }
 $("recordForm").addEventListener("submit",async e=>{
- e.preventDefault();if(!editorContext)return;const {k,id}=editorContext,p=Object.fromEntries([...new FormData(e.currentTarget)].map(([key,val])=>[key,typeof val==="string"&&key!=="password"?val.trim():val]));
+ e.preventDefault();if(!editorContext||$("saveRecord").disabled)return;
+ if(editorContext.k==="payments"&&!editorContext.id){await submitMultiPayment(editorContext,e.currentTarget);return;}
+ const {k,id}=editorContext,p=Object.fromEntries([...new FormData(e.currentTarget)].map(([key,val])=>[key,typeof val==="string"&&key!=="password"?val.trim():val]));
  try{validateRecord(k,p,id)}catch(err){formError(err.message);return}
  if(k==="payments")p.amount=Number(p.amount);if(k==="courses")p.fee=Number(p.fee);if(k==="teachers"&&!id)p.role="teacher";
  $("saveRecord").disabled=true;
  try{if(DEMO_MODE){if(id){const ix=data[k].findIndex(r=>String(r.id)===String(id));if(ix<0)throw Error("Record no longer exists.");data[k][ix]={...data[k][ix],...p}}else{data[k].unshift({id:idFor({students:"S",teachers:"T",courses:"C",payments:"P"}[k]),...p})}persist()}else{await request("/api/admin/"+k+(id?"/"+encodeURIComponent(id):""),{method:id?"PATCH":"POST",body:JSON.stringify(p)});await loadList(k);await loadOverview();if(liveErrors[k]){toast("Saved by the API, but the list could not be refreshed.")}}
  $("editor").close();editorContext=null;render();toast(k==="students"&&!id&&!DEMO_MODE?"Student added. Register with the same email to activate student login.":labels[k][0].toUpperCase()+labels[k].slice(1)+(id?" updated.":k==="payments"?" recorded.":" added."))}catch(err){formError(err.message||"Could not save record.")}finally{$("saveRecord").disabled=false}
 });
-function closeEditor(){if(!$("saveRecord").disabled){$("editor").close();editorContext=null}}
+function canCloseRecord(){return !$("saveRecord").disabled&&(!editorContext?.uncertain||window.confirm("The last payment attempt could not be confirmed. Check the Payments list before recording again. Close this form?"))}
+function closeEditor(){if(canCloseRecord()){$("editor").close();editorContext=null}}
 $("closeEditor").onclick=$("cancelEditor").onclick=closeEditor;
-$("editor").addEventListener("cancel",e=>{if($("saveRecord").disabled)e.preventDefault();else editorContext=null});
+$("editor").addEventListener("cancel",e=>{if(!canCloseRecord())e.preventDefault();else editorContext=null});
 function confirm(title,message,action){$("confirmTitle").textContent=title;$("confirmText").textContent=message;confirmAction=action;$("confirmDialog").showModal()}
 $("cancelConfirm").onclick=()=>{$("confirmDialog").close();confirmAction=null};
 $("confirmDialog").addEventListener("cancel",()=>confirmAction=null);
@@ -344,7 +496,7 @@ $("menu").onclick=()=>{$("sidebar").classList.toggle("open");$("shade").classLis
 $("shade").onclick=()=>{$("sidebar").classList.remove("open");$("shade").classList.remove("open")};
 async function signOut(){if(!DEMO_MODE){try{await fetch("/api/logout",{method:"POST",headers:{Authorization:"Bearer "+token}})}catch(e){}sessionStorage.removeItem("edb_token");location.href="/login.html";return}$("app").hidden=true;$("gate").hidden=false;$("gateText").textContent="You have left the demo workspace. Your sample records are still saved in this browser.";$("loginLink").hidden=false;$("loginLink").href="#";$("loginLink").textContent="Reopen demo";$("loginLink").onclick=e=>{e.preventDefault();showApp()}}
 $("logout").onclick=()=>confirm(DEMO_MODE?"Leave demo?":"Sign out?","Your saved records will remain available.",signOut);
-async function request(url,options={}){const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),10000);try{const res=await fetch(url,{...options,credentials:"same-origin",cache:"no-store",signal:controller.signal,headers:{"Accept":"application/json",...(options.body?{"Content-Type":"application/json"}:{}),"Authorization":"Bearer "+token}});if(res.status===401){sessionStorage.removeItem("edb_token");$("app").hidden=true;$("gate").hidden=false;$("gateText").textContent="Session expired. Please sign in again.";$("loginLink").hidden=false;throw Error("Session expired.");}if(!res.ok){let msg;try{const j=await res.json();msg=j.error||j.message}catch(e){}throw Error(typeof msg==="string"?msg:"API returned status "+res.status)}if(res.status===204)return null;const ct=res.headers.get("content-type")||"";if(!ct.includes("json"))throw Error("Expected a JSON API response.");return await res.json()}catch(e){if(e.name==="AbortError")throw Error("API request timed out.");throw e}finally{clearTimeout(timer)}}
+async function request(url,options={}){const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),10000);try{const res=await fetch(url,{...options,credentials:"same-origin",cache:"no-store",signal:controller.signal,headers:{"Accept":"application/json",...(options.body?{"Content-Type":"application/json"}:{}),"Authorization":"Bearer "+token}});if(res.status===401){sessionStorage.removeItem("edb_token");$("app").hidden=true;$("gate").hidden=false;$("gateText").textContent="Session expired. Please sign in again.";$("loginLink").hidden=false;throw Error("Session expired.");}if(!res.ok){let msg;try{const j=await res.json();msg=j.error||j.message}catch(e){}const error=Error(typeof msg==="string"?msg:"API returned status "+res.status);error.status=res.status;throw error}if(res.status===204)return null;const ct=res.headers.get("content-type")||"";if(!ct.includes("json"))throw Error("Expected a JSON API response.");return await res.json()}catch(e){if(e.name==="AbortError")throw Error("API request timed out.");throw e}finally{clearTimeout(timer)}}
 async function loadList(k){try{const response=await request("/api/admin/"+k);const rows=Array.isArray(response)?response:response?.[k]??response?.items??response?.data;if(!Array.isArray(rows))throw Error("Invalid list response.");if(rows.some(r=>!r||typeof r!=="object"||r.id===undefined))throw Error("Records require stable IDs.");data[k]=rows;delete liveErrors[k]}catch(e){data[k]=[];liveErrors[k]=headingFor(k)+": "+e.message+" Confirm the server endpoint and response format."}}
 async function loadOverview(){for(const path of ["/api/admin/overview","/api/admin/stats","/api/admin/dashboard"]){try{const x=await request(path);if(x&&typeof x==="object"&&!Array.isArray(x)){overviewStats=x;return}}catch(e){if(!sessionStorage.getItem("edb_token"))return}}}
 function showApp(){$("gate").hidden=true;$("app").hidden=false;$("profileName").textContent=user.name;$("profileRole").textContent=user.role==="super_admin"?"Super administrator":"Administrator";$("profileAvatar").textContent=$("topAvatar").textContent=initials(user.name);if(!DEMO_MODE){$("modeTitle").textContent="Authenticated workspace";$("modeText").textContent="Live API connection · INR / IST"}current=navItems.some(n=>n[0]===new URLSearchParams(location.search).get("view"))?new URLSearchParams(location.search).get("view"):"overview";$("developerLink").hidden=user.role!=="super_admin";query="";statusFilter="";page=1;render();
