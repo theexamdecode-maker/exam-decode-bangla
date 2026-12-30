@@ -47,6 +47,25 @@ button,input,select,textarea{max-width:100%;min-width:0}
 }
 </style>  <link rel="stylesheet" href="/assets/global-chrome.css">
 <link rel="stylesheet" href="/assets/upgrade.css">
+<style>
+.course-tabs{display:flex;gap:8px;margin:20px 0 12px;padding:5px;border:1px solid #dce5ef;border-radius:13px;background:#eaf0f8;max-width:420px}
+.course-tabs button{flex:1;margin:0;background:transparent;color:#536984;box-shadow:none;border-radius:9px;font-weight:750}
+.course-tabs button.active{background:#fff;color:#1d56ab;box-shadow:0 2px 9px #102b4e14}
+.container [hidden]{display:none!important}.course-section{margin-top:15px}.course-toolbar{display:flex;justify-content:space-between;align-items:center;gap:15px;flex-wrap:wrap}
+.course-toolbar h2{margin:0}.course-toolbar input{max-width:330px}.course-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px;margin-top:18px}
+.course-grid .course-item{background:#fff;display:flex;flex-direction:column;align-items:stretch;gap:14px;padding:17px!important;border:1px solid #dce7ef!important;border-radius:14px;min-width:0;box-shadow:0 3px 12px #17365d07}
+.course-item .course-title{font-size:17px;line-height:1.4;overflow-wrap:anywhere}.course-item .course-status{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.course-tag{display:inline-block;padding:3px 10px;border-radius:30px;background:#e9eff7;color:#576b82;font-size:12px;font-weight:750}.course-tag.published{background:#dff6ec;color:#087c59}
+.course-item button{width:100%;margin:0!important}.hub-heading{margin:15px 0 8px;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:flex-start}
+.hub-heading h2{margin:0 0 4px;font-size:clamp(24px,4vw,33px);overflow-wrap:anywhere}.hub-meta{color:#64748b;font-size:14px;margin:0}
+.hub-actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:13px;margin:18px 0}
+.hub-card{display:flex;flex-direction:column;align-items:flex-start;gap:7px;text-align:left;width:100%;border:1px solid #dbe6f2!important;border-radius:13px;background:#fff!important;color:#16365b!important;padding:17px!important;margin:0!important;text-decoration:none;min-height:118px;box-shadow:0 3px 14px #102b4e07}
+.hub-card:hover{border-color:#97b8ee!important;box-shadow:0 6px 20px #17365d12}.hub-card b{font-size:16px}.hub-card span{font-size:13px;color:#64748b;line-height:1.5}
+.hub-icon{font-size:20px!important;color:#2563eb!important;background:#eaf2ff;padding:6px 10px;border-radius:9px;line-height:1}
+.hub-danger{margin:20px 0 0!important;background:#fff0f0!important;color:#b72727!important;border:1px solid #f4c8c8!important}
+.course-message{margin:10px 0;color:#0a7459;font-weight:650}.course-message.error{color:#b42318}
+@media(max-width:600px){.course-grid{grid-template-columns:minmax(0,1fr)}.hub-actions{grid-template-columns:repeat(2,minmax(0,1fr))}.hub-card{padding:12px!important;min-height:105px}.hub-card b{font-size:14px}.hub-card span{font-size:12px}.course-toolbar input{max-width:none}}
+</style>
 </head>
 <body>
 <main class="container">
@@ -56,6 +75,9 @@ button,input,select,textarea{max-width:100%;min-width:0}
 <a class="back" href="/admin.html">← Back to Dashboard</a>
 </div>
 
+<div class="course-tabs" aria-label="Course sections"><button type="button" id="createTab" aria-pressed="false">+ Create Course</button><button type="button" id="manageTab" class="active" aria-pressed="true">Manage Course</button></div>
+<p id="pageMessage" class="course-message" role="status" hidden></p>
+<section id="createSection" class="course-section" hidden>
 <section class="panel" id="editorPanel">
 <h2 id="formHeading">Create New Course</h2>
 
@@ -91,10 +113,24 @@ button,input,select,textarea{max-width:100%;min-width:0}
 <p id="message" role="status"></p>
 </form>
 </section>
-
-<section class="panel">
-<h2>All Courses</h2>
-<div id="courseList">Loading courses...</div>
+</section>
+<section id="manageSection" class="course-section">
+  <section class="panel" id="listPanel">
+    <div class="course-toolbar"><div><h2>Your courses</h2><p class="hint" id="courseCount"></p></div><input type="search" id="courseSearch" aria-label="Search courses" placeholder="Search courses…"></div>
+    <div id="courseList" class="course-grid">Loading courses…</div>
+  </section>
+  <section id="courseHub" hidden>
+    <button class="cancel-btn" type="button" id="backToCourses">← All courses</button>
+    <div class="hub-heading"><div><h2 id="hubTitle"></h2><p class="hub-meta" id="hubMeta"></p></div><span class="course-tag" id="hubStatus"></span></div>
+    <div class="hub-actions">
+      <a class="hub-card" id="hubContent"><span class="hub-icon">▤</span><b>Course Content</b><span>Folders, videos, PDF and study notes</span></a>
+      <a class="hub-card" id="hubStudents"><span class="hub-icon">♙</span><b>Students</b><span>Add, view and manage course enrollments</span></a>
+      <button class="hub-card" id="hubSettings" type="button"><span class="hub-icon">⚙</span><b>Course Settings</b><span>Edit details, fee, thumbnail and payment QR</span></button>
+      <a class="hub-card" id="hubPayments"><span class="hub-icon">₹</span><b>Course Payments</b><span>View payment records for this course</span></a>
+    </div>
+    <div id="hubEditor"></div>
+    <button type="button" class="hub-danger" id="hubDelete">Delete course</button>
+  </section>
 </section>
 
 </main>
@@ -149,205 +185,109 @@ async function uploadCourseQr(courseId, file) {
     return result;
 }
 
-async function verifyAdmin() {
-    if (!token) {
-        window.location.replace("/login.html");
-        return false;
-    }
-
-    try {
-        const response = await fetch("/api/me", {
-            headers: {"Authorization": "Bearer " + token}
-        });
-        if (!response.ok) throw new Error("Session expired.");
-        const data = await response.json();
-        if (!["super_admin", "admin"].includes(data.user.role)) {
-            throw new Error("Administrator permission required.");
-        }
-        return true;
-    } catch (error) {
-        message.textContent = error.message;
-        form.hidden = true;
-        courseList.textContent = "";
-        return false;
-    }
+const $=id=>document.getElementById(id);
+let courses=[],selectedCourse=null,section="manage",saving=false;
+function pageMessage(text,error=false){const el=$("pageMessage");el.textContent=text;el.classList.toggle("error",error);el.hidden=!text;}
+function setSection(value){
+ section=value;
+ $("createSection").hidden=value!=="create";$("manageSection").hidden=value!=="manage";
+ for(const [id,active] of [["createTab",value==="create"],["manageTab",value==="manage"]]){const el=$(id);el.classList.toggle("active",active);el.setAttribute("aria-pressed",String(active));}
 }
-
-function resetCourseForm() {
-    form.reset();
-    editingCourseId = null;
-    formHeading.textContent = "Create New Course";
-    submitButton.textContent = "Save Course";
-    cancelButton.hidden = true;
-    qrInput.value = "";
-    qrPreviewWrap.style.display = "none";
-    qrPreview.removeAttribute("src");
-    message.textContent = "";
+function setCourseURL(id){const url=new URL(location.href);url.searchParams.delete("course");url.searchParams.delete("view");if(id)url.searchParams.set("course",id);else if(section==="create")url.searchParams.set("view","create");history.replaceState(null,"",url);}
+async function api(url,method="GET",data){
+ const response=await fetch(url,{method,cache:"no-store",headers:{"Authorization":"Bearer "+token,...(data?{"Content-Type":"application/json"}:{})},body:data?JSON.stringify(data):undefined});
+ if(response.status===401){sessionStorage.removeItem("edb_token");location.replace("/login.html");throw Error("Session expired.");}
+ const result=await response.json().catch(()=>null);
+ if(!response.ok||!result?.success)throw Error(result?.error||"Request failed.");
+ return result;
 }
-cancelButton.addEventListener("click", resetCourseForm);
-
-function startEdit(course) {
-    editingCourseId = course.id;
-    form.elements.name.value = course.name || "";
-    form.elements.description.value = course.description || "";
-    form.elements.fee.value = course.fee ?? 0;
-    form.elements.thumbnail_url.value = course.thumbnail_url || "";
-    qrInput.value = "";
-    form.elements.status.value = course.status || "draft";
-    if (course.qr_image_url) {
-        const match = course.qr_image_url.match(/\/d\/([A-Za-z0-9_-]+)/) || course.qr_image_url.match(/[?&]id=([A-Za-z0-9_-]+)/);
-        if (match) {
-            qrPreview.src = "https://drive.google.com/thumbnail?id=" + encodeURIComponent(match[1]) + "&sz=w800";
-            qrPreviewWrap.style.display = "block";
-            document.getElementById("qrPreviewLabel").textContent = "Current saved QR (choose a new image to replace)";
-        }
-    } else {
-        qrPreviewWrap.style.display = "none";
-        qrPreview.removeAttribute("src");
-    }
-
-    formHeading.textContent = "Edit Course";
-    submitButton.textContent = "Update Course";
-    cancelButton.hidden = false;
-    message.textContent = "Editing: " + course.name;
-    message.style.color = "#168bd2";
-    document.getElementById("editorPanel").scrollIntoView({behavior: "smooth"});
+function resetCourseForm(){
+ form.reset(); editingCourseId=null;formHeading.textContent="Create New Course";submitButton.textContent="Save Course";cancelButton.hidden=true;
+ qrInput.value="";qrPreviewWrap.style.display="none";qrPreview.removeAttribute("src");message.textContent="";
 }
-
-async function loadCourses() {
-    courseList.textContent = "Loading courses...";
-    try {
-        const response = await fetch("/api/courses", {
-            method: "GET",
-            headers: {"Authorization": "Bearer " + token}
-        });
-        const result = await response.json();
-        if (!response.ok) throw new Error(result.error || "Unable to load courses.");
-
-        courseList.replaceChildren();
-        if (!result.courses || result.courses.length === 0) {
-            courseList.textContent = "No courses available yet.";
-            return;
-        }
-
-        // All Courses: শুধু তৈরি হওয়া কোর্সের নাম ও স্ট্যাটাস (বাকি ডিটেইলস ও এডিট/ডিলিট ফর্মে)
-        result.courses.forEach(course => {
-            const item = document.createElement("div");
-            item.className = "course-item";
-
-            const info = document.createElement("div");
-            const title = document.createElement("h3");
-            title.className = "course-title";
-            title.textContent = course.name || "Untitled Course";
-
-            const status = document.createElement("div");
-            status.className = "course-status";
-            status.textContent = "Status: " + (course.status || "draft");
-            info.append(title, status);
-
-            const actions = document.createElement("div");
-            actions.className = "course-actions";
-
-            const editButton = document.createElement("button");
-            editButton.type = "button";
-            editButton.className = "edit-btn";
-            editButton.textContent = "Edit";
-            editButton.addEventListener("click", () => startEdit(course));
-            actions.appendChild(editButton);
-
-            const enrollButton = document.createElement("button");
-            enrollButton.type = "button";
-            enrollButton.className = "enroll-btn";
-            enrollButton.textContent = "Add / View Students";
-            enrollButton.addEventListener("click", () => {
-                location.href = "/admin-course-students.html?course=" + encodeURIComponent(course.id);
-            });
-            actions.appendChild(enrollButton);
-
-            const deleteButton = document.createElement("button");
-            deleteButton.type = "button";
-            deleteButton.textContent = "Delete";
-            deleteButton.style.background = "#dc3545";
-            deleteButton.addEventListener("click", async () => {
-                if (!confirm("Are you sure you want to delete this course?")) return;
-                deleteButton.disabled = true;
-                try {
-                    const response = await fetch("/api/courses/" + encodeURIComponent(course.id), {
-                        method: "DELETE",
-                        headers: {"Authorization": "Bearer " + token}
-                    });
-                    const result = await response.json();
-                    if (!response.ok) throw new Error(result.error || "Unable to delete course.");
-                    alert("Course deleted successfully!");
-                    await loadCourses();
-                } catch (error) {
-                    alert(error.message);
-                    deleteButton.disabled = false;
-                }
-            });
-            actions.appendChild(deleteButton);
-
-            item.append(info, actions);
-            courseList.appendChild(item);
-        });
-    } catch (error) {
-        courseList.textContent = error.message;
-    }
+function showCreate(){if(saving)return;selectedCourse=null;resetCourseForm();$("createSection").appendChild($("editorPanel"));$("editorPanel").hidden=false;setSection("create");setCourseURL(null);pageMessage("");}
+function showManage(){if(saving)return;resetCourseForm();$("editorPanel").hidden=true;selectedCourse=null;setSection("manage");$("courseHub").hidden=true;$("listPanel").hidden=false;setCourseURL(null);renderCourses();}
+function startEdit(course){
+ if(saving)return;resetCourseForm();editingCourseId=course.id;
+ form.elements.name.value=course.name||"";form.elements.description.value=course.description||"";
+ form.elements.fee.value=course.fee??0;form.elements.thumbnail_url.value=course.thumbnail_url||"";
+ form.elements.status.value=course.raw_status||course.status?.toLowerCase()||"draft";
+ if(!["draft","published"].includes(form.elements.status.value))form.elements.status.value="draft";
+ if(course.qr_image_url){
+   const match=course.qr_image_url.match(/\/d\/([A-Za-z0-9_-]+)/)||course.qr_image_url.match(/[?&]id=([A-Za-z0-9_-]+)/);
+   if(match){qrPreview.src="https://drive.google.com/thumbnail?id="+encodeURIComponent(match[1])+"&sz=w800";qrPreviewWrap.style.display="block";$("qrPreviewLabel").textContent="Current saved QR";}
+ }
+ formHeading.textContent="Course Settings";submitButton.textContent="Update Course";cancelButton.hidden=false;$("hubEditor").appendChild($("editorPanel"));$("editorPanel").hidden=false;$("editorPanel").scrollIntoView({behavior:"smooth",block:"start"});
 }
-
-form.addEventListener("submit", async event => {
-    event.preventDefault();
-    const fee = Number(form.elements.fee.value);
-    const selectedQr = qrInput.files && qrInput.files[0];
-    if (selectedQr && (!['image/png','image/jpeg','image/webp'].includes(selectedQr.type) || selectedQr.size > 5 * 1024 * 1024)) {
-        message.textContent = "Choose a PNG, JPG or WebP image up to 5 MB.";
-        message.style.color = "#c0392b";
-        return;
-    }
-
-    submitButton.disabled = true;
-    message.textContent = editingCourseId ? "Updating course..." : "Saving course...";
-    message.style.color = "#17365d";
-
-    try {
-        const data = Object.fromEntries(new FormData(form));
-        data.fee = fee;
-        const isEditing = Boolean(editingCourseId);
-        const url = isEditing ? "/api/courses/" + encodeURIComponent(editingCourseId) : "/api/courses";
-        const response = await fetch(url, {
-            method: isEditing ? "PUT" : "POST",
-            headers: {
-                "Content-Type": "application/json",
-                "Authorization": "Bearer " + token
-            },
-            body: JSON.stringify(data)
-        });
-        const result = await response.json();
-        if (!response.ok) throw new Error(result.error || "Course operation failed.");
-
-        const courseId = isEditing ? editingCourseId : result.course?.id;
-        if (selectedQr && courseId) {
-            message.textContent = "Course saved. Uploading QR to Google Drive...";
-            message.style.color = "#17365d";
-            await uploadCourseQr(courseId, selectedQr);
-        }
-
-        const successMessage = isEditing ? "Course updated successfully!" : "Course created successfully!";
-        resetCourseForm();
-        message.textContent = selectedQr ? successMessage + " Payment QR uploaded." : successMessage;
-        message.style.color = "#16834a";
-        await loadCourses();
-    } catch (error) {
-        message.textContent = error.message;
-        message.style.color = "#c0392b";
-    } finally {
-        submitButton.disabled = false;
-    }
+function money(n){return new Intl.NumberFormat("en-IN",{style:"currency",currency:"INR",maximumFractionDigits:2}).format(Number(n)||0);}
+function courseLabel(c){return c.status||c.raw_status||"Draft";}
+function openCourse(courseId){
+ if(saving)return;
+ const c=courses.find(v=>String(v.id)===String(courseId));if(!c){pageMessage("Course not found.",true);return;}
+ selectedCourse=c;resetCourseForm();$("editorPanel").hidden=true;setSection("manage");$("listPanel").hidden=true;$("courseHub").hidden=false;
+ $("hubTitle").textContent=c.name;$("hubMeta").textContent=money(c.fee)+" · "+Number(c.student_count||0)+" enrolled student(s)";
+ $("hubStatus").textContent=courseLabel(c);$("hubStatus").className="course-tag "+(String(c.status).toLowerCase()==="published"?"published":"");
+ const id=encodeURIComponent(c.id);
+ $("hubContent").href="/admin-course-content.html?course="+id;$("hubStudents").href="/admin-course-students.html?course="+id;
+ $("hubPayments").href="/admin.html?view=payments&course="+id;
+ setCourseURL(c.id);window.scrollTo({top:0,behavior:"smooth"});
+}
+function renderCourses(){
+ const q=$("courseSearch").value.trim().toLowerCase(),list=courses.filter(c=>[c.name,courseLabel(c)].some(v=>String(v||"").toLowerCase().includes(q)));
+ $("courseCount").textContent=list.length+" of "+courses.length+" courses";
+ courseList.replaceChildren();
+ if(!list.length){courseList.textContent=courses.length?"No matching courses.":"No courses yet. Choose Create Course.";return;}
+ for(const c of list){
+   const article=document.createElement("article");article.className="course-item";
+   const title=document.createElement("h3");title.className="course-title";title.textContent=c.name||"Untitled Course";
+   const status=document.createElement("div");status.className="course-status";
+   const tag=document.createElement("span");tag.className="course-tag "+(String(c.status).toLowerCase()==="published"?"published":"");tag.textContent=courseLabel(c);
+   const meta=document.createElement("span");meta.textContent=money(c.fee)+" · "+Number(c.student_count||0)+" students";status.append(tag,meta);
+   const button=document.createElement("button");button.type="button";button.textContent="Manage Course →";button.addEventListener("click",()=>{pageMessage("");openCourse(c.id);});
+   article.append(title,status,button);courseList.append(article);
+ }
+}
+async function loadCourses(){
+ const result=await api("/api/admin/courses");courses=Array.isArray(result.courses)?result.courses:[];
+ renderCourses();
+}
+$("createTab").onclick=showCreate;$("manageTab").onclick=()=>{pageMessage("");showManage();};$("courseSearch").addEventListener("input",renderCourses);
+$("backToCourses").onclick=()=>{pageMessage("");showManage();};$("hubSettings").onclick=()=>{if(selectedCourse)startEdit(selectedCourse);};
+cancelButton.onclick=()=>{if(saving)return;resetCourseForm();$("editorPanel").hidden=true;};
+$("hubDelete").onclick=async()=>{
+ if(saving||!selectedCourse||!confirm("Delete "+selectedCourse.name+"? Courses with enrollment, payment or content history cannot be deleted."))return;
+ saving=true;$("hubDelete").disabled=true;
+ try{await api("/api/courses/"+encodeURIComponent(selectedCourse.id),"DELETE");await loadCourses();saving=false;showManage();pageMessage("Course deleted.");}
+ catch(err){pageMessage(err.message,true);}finally{saving=false;$("hubDelete").disabled=false;}
+};
+form.addEventListener("submit",async event=>{
+ event.preventDefault();if(saving)return;
+ const fee=Number(form.elements.fee.value),qr=qrInput.files?.[0];
+ if(qr&&(!["image/png","image/jpeg","image/webp"].includes(qr.type)||qr.size>5*1024*1024)){message.textContent="Choose a QR image up to 5 MB.";return;}
+ if(qr&&fee<=0){message.textContent="Free courses do not require a payment QR.";return;}
+ const data=Object.fromEntries(new FormData(form));data.fee=fee;
+ let savedId=editingCourseId;const editing=!!editingCourseId;
+ saving=true;submitButton.disabled=true;message.textContent=editing?"Updating course…":"Saving course…";message.style.color="#17365d";
+ try{
+  const r=await api(editing?"/api/courses/"+encodeURIComponent(editingCourseId):"/api/courses",editing?"PUT":"POST",data);
+  savedId=editing?editingCourseId:r.course?.id;
+  if(!savedId)throw Error("Could not confirm the saved course.");
+  if(qr){
+    message.textContent="Course saved. Uploading QR…";
+    try{await uploadCourseQr(savedId,qr);}
+    catch(e){await loadCourses();saving=false;openCourse(savedId);startEdit(selectedCourse);pageMessage("Course saved, but QR upload failed: "+e.message+". Retry from Course Settings.",true);return;}
+  }
+  await loadCourses();saving=false;openCourse(savedId);pageMessage((editing?"Course updated.":"Course created.")+(qr?" Payment QR uploaded.":""));
+ }catch(e){message.textContent=e.message;message.style.color="#b42318";}
+ finally{saving=false;submitButton.disabled=false;}
 });
-
-verifyAdmin().then(isAdmin => {
-    if (isAdmin) loadCourses();
-});
+(async()=>{
+ if(!token){location.replace("/login.html");return;}
+ try{const me=await api("/api/me");if(!["admin","super_admin"].includes(me.user?.role))throw Error("Administrator permission required.");
+   await loadCourses();const params=new URLSearchParams(location.search);
+   if(params.get("course"))openCourse(params.get("course"));else if(params.get("view")==="create")showCreate();else showManage();
+ }catch(e){pageMessage(e.message,true);$("createTab").disabled=true;$("manageTab").disabled=true;$("createSection").hidden=true;$("manageSection").hidden=true;}
+})();
 </script>
   <script src="/assets/global-chrome.js"></script>
 </body>

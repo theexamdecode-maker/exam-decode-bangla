@@ -68,7 +68,7 @@ main{
   overflow:hidden;
 }
 
-.player iframe{
+.player iframe,.player video{
   position:absolute;
   inset:0;
   width:100%;
@@ -202,7 +202,7 @@ button:disabled{
 #markComplete{font-size:13px}
 #completionStatus{font-size:12px;color:#64748b;min-width:0;overflow-wrap:anywhere;margin:0}
 #completionStatus[data-error="true"]{color:#b45309}
-</style>
+.material-row{display:flex;align-items:center;gap:8px;justify-content:space-between;padding:10px;border:1px solid #dbe7f0;border-radius:8px;margin:7px 0;background:#f4f8fc}.material-row span{overflow-wrap:anywhere;flex:1;font-size:13px}.material-row button,.material-row a{font:inherit;font-size:12px;color:#175bc5;background:white;border:1px solid #c5d7ec;border-radius:6px;padding:7px;text-decoration:none;cursor:pointer}.player-message{display:grid;place-items:center;height:100%;color:white;padding:15px;text-align:center}</style>
 <style id="edb-responsive-safety">
 /* EDB RESPONSIVE SAFETY */
 *,*::before,*::after{box-sizing:border-box}
@@ -389,12 +389,25 @@ async function load(){
         section.appendChild(b);
       }
 
+      if((m.materials||[]).length){
+        const label=document.createElement('h4');label.textContent='PDF / Notes';section.appendChild(label);
+        for(const material of m.materials){
+          const row=document.createElement('div');row.className='material-row';
+          const name=document.createElement('span');name.textContent='📄 '+material.title;
+          const action=document.createElement(material.source==='drive'?'a':'button');
+          action.textContent=material.source==='drive'?'Open':'Download';
+          if(material.source==='drive'){action.href=material.url;action.target='_blank';action.rel='noopener noreferrer';}
+          else{action.type='button';action.onclick=()=>downloadMaterial(material,action);}
+          row.append(name,action);section.appendChild(row);
+        }
+      }
       $('playlist').appendChild(section);
     }
 
     if(!lessons.length){
-      $('playlist').textContent=
-        'No published lessons are available yet.';
+      if(!(d.modules||[]).length)$('playlist').textContent='No published course content is available yet.';
+      playerMessage('No published video lessons yet. Study materials, if available, are listed here.');
+      $('prev').disabled=true;$('next').disabled=true;
     }else{
       play(0);
     }
@@ -416,6 +429,16 @@ function play(i){
 
   const l=lessons[i];
 
+  if(l.video_provider==='private_upload'){
+    playerMessage('Loading video…');
+    fetch('/api/course-media/session',{method:'POST',headers,cache:'no-store'}).then(async response=>{
+      if(!response.ok)throw Error('Video access unavailable. Sign in again.');
+      if(current!==i)return;
+      const video=document.createElement('video');video.controls=true;video.playsInline=true;video.preload='metadata';video.src=l.media_url;
+      video.onerror=()=>{if(current===i)playerMessage('Video could not load. Please try again.');};
+      $('player').replaceChildren(video);
+    }).catch(err=>{if(current===i)playerMessage(err.message);});
+  }else{
   let embed=l.embed_url;
 
   if(!embed){
@@ -441,6 +464,8 @@ function play(i){
       'alt="Exam Decode Bangla">'+
     '</div>';
 
+  }
+
   $('lessonTitle').textContent=l.title;
 
   $('lessonDuration').textContent=
@@ -455,6 +480,14 @@ function play(i){
   renderCompletion();
 }
 
+function playerMessage(text){const message=document.createElement('div');message.className='player-message';message.textContent=text;$('player').replaceChildren(message);}
+async function downloadMaterial(material,button){
+  button.disabled=true;const text=button.textContent;button.textContent='Loading…';
+  try{
+    const res=await fetch(material.url,{headers,cache:'no-store'});if(!res.ok)throw Error('Could not download this material.');
+    const url=URL.createObjectURL(await res.blob());const a=document.createElement('a');a.href=url;a.download=material.file_name||material.title;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
+  }catch(e){alert(e.message)}finally{button.disabled=false;button.textContent=text}
+}
 function setCompletionStatus(message,isError=false){
   const el=$('completionStatus');el.textContent=message;el.dataset.error=String(isError);
 }

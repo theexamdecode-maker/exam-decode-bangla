@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Course Content | Exam Decode Bangla</title>
+<link rel="stylesheet" href="/assets/global-chrome.css"><link rel="stylesheet" href="/assets/upgrade.css">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f8fc;color:#172b45;font:15px/1.5 Arial,sans-serif}main.container{max-width:1280px;margin:24px auto;padding:0 18px}h1,h2,h3,p{margin:0}h1{font-size:clamp(24px,4vw,32px)}h2{font-size:20px}a{color:#175bc5}button,.action{border:0;border-radius:8px;background:#2563eb;color:white;padding:10px 15px;font:inherit;font-weight:650;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;justify-content:center}button:disabled{opacity:.55;cursor:not-allowed}.secondary{background:#eaf1fb;color:#1a4f99}.danger{background:#fff0f0;color:#b42318}.top{display:flex;justify-content:space-between;gap:16px;align-items:center;flex-wrap:wrap;margin:17px 0}.muted{color:#64748b;font-size:14px}.storage,.empty{padding:15px 17px;background:#fff;border:1px solid #dce7ef;border-radius:12px;margin-bottom:16px}.storage{border-left:4px solid #2563eb}.folder{background:#fff;border:1px solid #dce7ef;border-radius:14px;padding:18px;margin-bottom:14px}.folder-head,.item{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}.folder-head{border-bottom:1px solid #e6edf5;padding-bottom:14px}.actions{display:flex;gap:7px;flex-wrap:wrap}.actions button,.actions a{font-size:13px;padding:8px 11px}.folder h3{font-size:15px;margin:17px 0 8px;color:#526a86}.item{padding:12px 4px;border-bottom:1px solid #edf2f6}.item:last-child{border-bottom:0}.item-info{flex:1;min-width:140px;overflow-wrap:anywhere}.badge{display:inline-block;border-radius:20px;padding:2px 9px;font-size:12px;background:#e9eff7;color:#475569}.badge.published{background:#dff6ea;color:#087b58}.message{color:#087b58;margin:10px 0;font-weight:600}.error{color:#b42318!important}.folder .muted{overflow-wrap:anywhere}dialog{width:min(550px,calc(100% - 24px));max-height:90vh;border:1px solid #dce7ef;border-radius:15px;padding:22px;color:#172b45;background:#fff}dialog::backdrop{background:#0f253b99}dialog form{display:grid;gap:12px}label{display:grid;gap:5px;font-size:14px;font-weight:650}input,select{font:inherit;padding:11px 12px;border:1px solid #ccd9e5;border-radius:8px;width:100%;min-width:0;background:#fff;color:inherit}dialog .actions{justify-content:flex-end;margin-top:8px}dialog video{width:100%;background:#07182b;max-height:60vh}dialog#preview{width:min(900px,calc(100% - 24px))}[hidden]{display:none!important}@media(max-width:600px){main.container{padding:0 12px}.folder{padding:13px}.folder-head,.item{align-items:flex-start;flex-direction:column}.top>button{width:100%}.actions{width:100%}}
+</style></head><body>
+<main class="container">
+<a id="back" href="/admin-courses.html">← Manage Course</a>
+<div class="top"><div><h1 id="courseTitle">Course Content</h1><p class="muted">Folders, video classes and study materials</p></div><button id="newFolder" disabled>＋ Create Folder</button></div>
+<div id="storage" class="storage" hidden></div><p id="message" class="message" role="status" hidden></p>
+<div id="folders"><div class="empty">Loading course…</div></div>
+</main>
+<dialog id="editor"><form id="editorForm"><h2 id="editorTitle"></h2><label>Title<input name="title" maxlength="180" required></label>
+<label>Display order<input name="sort_order" type="number" min="0" max="1000000" value="0" required></label>
+<label id="statusField">Visibility<select name="status"><option value="draft">Draft</option><option value="published">Published</option></select></label>
+<label id="durationField">Duration (optional)<input name="duration" placeholder="e.g. 45 min" maxlength="60"></label>
+<label id="sourceField">Source<select name="source"><option value="link">Add a link</option><option value="upload">Upload a file</option></select></label>
+<label id="urlField"><span id="urlLabel">YouTube or Google Drive video link</span><input name="url" placeholder="https://…"></label>
+<label id="fileField">Choose file<input name="file" type="file"><span id="fileHint" class="muted"></span></label>
+<p id="editorMessage" class="message" role="status" hidden></p>
+<div class="actions"><button id="cancel" type="button" class="secondary">Cancel</button><button id="save" type="submit">Save</button></div>
+</form></dialog>
+<dialog id="preview"><div class="top"><h2 id="previewTitle">Video</h2><button id="closePreview" class="secondary">Close</button></div><div id="previewBody"></div></dialog>
+<script>
+"use strict";
+const $=id=>document.getElementById(id),token=sessionStorage.getItem("edb_token"),course=new URLSearchParams(location.search).get("course");
+const editor=$("editor"),form=$("editorForm"),f=form.elements;let library=null,context=null,busy=false;
+$("back").href="/admin-courses.html"+(course?"?course="+encodeURIComponent(course):"");
+const esc=s=>encodeURIComponent(s);
+function msg(id,value,error=false){const el=$(id);el.hidden=!value;el.textContent=value;el.classList.toggle("error",error)}
+function el(tag,text,cls){const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n}
+function btn(text,fn,cls="secondary"){const b=el("button",text,cls);b.type="button";b.onclick=fn;return b}
+async function request(path,{method="GET",data,file}={}){
+ const res=await fetch(path,{method,cache:"no-store",headers:{Authorization:"Bearer "+token,...(data?{"Content-Type":"application/json"}:{})},body:file|| (data?JSON.stringify(data):undefined)});
+ if(res.status===401){location.replace("/login.html");throw Error("Please sign in again.")}
+ const d=await res.json().catch(()=>null);if(!res.ok||!d?.success)throw Error(d?.error||"Request failed ("+res.status+").");return d;
+}
+function statusTag(s){return el("span",s==="published"?"Published":"Draft","badge "+(s==="published"?"published":""))}
+async function load(){
+ library=await request("/api/admin/courses/"+esc(course)+"/content-library");
+ $("courseTitle").textContent=library.course.name;$("newFolder").disabled=false;
+ $("storage").hidden=false;$("storage").textContent=library.upload_enabled?"Private uploads enabled. Upload MP4/WebM up to 80 MB, or PDF/TXT/DOCX/PPTX up to 20 MB. You may also add Drive and YouTube links.":"Direct file uploads require the private COURSE_MEDIA storage binding. You can add Google Drive file/video links and YouTube video links now.";
+ render();
+}
+function videoLink(v){const id=String(v.youtube_video_id||"");if(id.startsWith("drive:"))return "https://drive.google.com/file/d/"+esc(id.slice(6))+"/view";if(/^[A-Za-z0-9_-]{11}$/.test(id))return "https://www.youtube.com/watch?v="+esc(id);return ""}
+function sourceUrl(kind,item){return kind==="video"?videoLink(item):item.url||""}
+function privateItem(kind,item){return kind==="video"?String(item.youtube_video_id||"").startsWith("r2:"):item.source==="r2"}
+function render(){
+ const root=$("folders");root.replaceChildren();
+ if(!library.modules.length){root.append(el("div","No folders yet. Create a subject or chapter folder to add content.","empty"));return}
+ for(const folder of library.modules){
+  const box=el("section",null,"folder"),head=el("div",null,"folder-head"),title=el("div");
+  title.append(el("h2","📁 "+folder.title),el("p",folder.lessons.length+" video(s) • "+folder.materials.length+" material(s)","muted"));
+  const controls=el("div",null,"actions");
+  controls.append(btn("+ Add Video",()=>openEditor("video",folder)),btn("+ Add PDF / Notes",()=>openEditor("material",folder)),btn("Rename",()=>openEditor("folder",folder,folder)),btn("Delete Folder",()=>remove("folder",folder), "danger"));
+  head.append(title,controls);box.append(head);
+  for(const [kind,label,items] of [["video","Video classes",folder.lessons],["material","PDF / Notes / Study materials",folder.materials]]){
+   box.append(el("h3",label));
+   if(!items.length)box.append(el("p","No "+(kind==="video"?"videos":"materials")+" yet.","muted"));
+   for(const item of items){
+    const row=el("div",null,"item"),info=el("div",null,"item-info"),meta=el("p",null,"muted"),actions=el("div",null,"actions");
+    info.append(el("strong",item.title));meta.append(statusTag(item.status),document.createTextNode("  •  "+(privateItem(kind,item)?"Private upload":kind==="material"||String(item.youtube_video_id).startsWith("drive:")?"Google Drive":"YouTube")+(item.file_name?" · "+item.file_name:"")+(item.duration?" · "+item.duration:"")));info.append(meta);
+    actions.append(btn(kind==="video"?"Preview":"Open / Download",()=>viewItem(kind,item)),btn("Edit",()=>openEditor(kind,folder,item)),btn("Delete",()=>remove(kind,item),"danger"));row.append(info,actions);box.append(row);
+   }
+  }
+  root.append(box);
+ }
+}
+function openEditor(kind,folder=null,item=null){
+ if(busy)return;context={kind,folder,item};form.reset();msg("editorMessage","");
+ $("editorTitle").textContent=(item?"Edit ":kind==="folder"?"Create ":"Add ")+(kind==="folder"?"Folder":kind==="video"?"Video":"PDF / Notes");
+ f.title.value=item?.title||"";f.title.maxLength=kind==="folder"?180:200;f.sort_order.value=item?.sort_order??(kind==="folder"?library.modules.length:kind==="video"?folder.lessons.length:folder.materials.length);f.status.value=item?.status||"draft";f.duration.value=item?.duration||"";
+ f.source.options[1].disabled=!library.upload_enabled;f.source.value="link";f.url.value=item&&!privateItem(kind,item)?sourceUrl(kind,item):"";
+ $("statusField").hidden=kind==="folder";$("durationField").hidden=kind!=="video";$("sourceField").hidden=kind==="folder"||!!item;
+ $("urlLabel").textContent=kind==="video"?"YouTube or Google Drive video link":"Google Drive file share link";
+ f.file.accept=kind==="video"?".mp4,.webm":".pdf,.txt,.docx,.pptx";
+ $("fileHint").textContent=kind==="video"?"MP4/WebM, maximum 80 MB.":"PDF, TXT, DOCX, PPTX, maximum 20 MB.";
+ updateFields();editor.showModal();
+}
+function updateFields(){if(!context)return;const {kind,item}=context;const upload=kind!=="folder"&&!item&&f.source.value==="upload";const link=kind!=="folder"&&!upload&&!(item&&privateItem(kind,item));
+ $("urlField").hidden=!link;f.url.required=link;$("fileField").hidden=!upload;f.file.required=upload;}
+f.source.onchange=updateFields;$("newFolder").onclick=()=>openEditor("folder");
+$("cancel").onclick=()=>{if(!busy)editor.close()};editor.addEventListener("cancel",e=>{if(busy)e.preventDefault()});
+form.onsubmit=async e=>{
+ e.preventDefault();if(busy)return;const {kind,folder,item}=context;const data={title:f.title.value.trim(),sort_order:Number(f.sort_order.value),status:f.status.value,duration:f.duration.value.trim(),url:f.url.value.trim()};
+ if(!data.title){msg("editorMessage","Enter a title.",true);return}
+ busy=true;$("save").disabled=true;$("cancel").disabled=true;msg("editorMessage",f.source.value==="upload"&&!item?"Uploading… Keep this tab open.":"Saving…");
+ try{
+  let result;
+  if(kind==="folder")result=await request(item?"/api/admin/modules/"+esc(item.id):"/api/admin/courses/"+esc(course)+"/modules",{method:item?"PUT":"POST",data});
+  else if(item){const path=kind==="video"?"/api/admin/lessons/":"/api/admin/course-materials/";result=await request(path+esc(item.id),{method:"PUT",data:{...data,youtube_url:data.url}})}
+  else if(f.source.value==="upload"){
+   const file=f.file.files[0],limit=(kind==="video"?80:20)*1024*1024,allowed=kind==="video"?/\.(mp4|webm)$/i:/\.(pdf|txt|docx|pptx)$/i;
+   if(!file||!allowed.test(file.name)||file.size<1||file.size>limit)throw Error("Select a supported file within the size limit.");
+   const query=new URLSearchParams({title:data.title,sort_order:String(data.sort_order),status:data.status,duration:data.duration,filename:file.name,size:String(file.size)});
+   result=await request("/api/admin/modules/"+esc(folder.id)+"/files?"+query,{method:"POST",file});
+  }else result=await request("/api/admin/modules/"+esc(folder.id)+(kind==="video"?"/lessons":"/materials"),{method:"POST",data:{...data,youtube_url:data.url}});
+  editor.close();msg("message",result.message||"Saved.");try{await load()}catch(err){msg("message","Saved, but refresh failed: "+err.message,true)}
+ }catch(err){msg("editorMessage",err.message,true)}finally{busy=false;$("save").disabled=false;$("cancel").disabled=false}
+};
+async function remove(kind,item){
+ if(busy)return;const prompt=kind==="folder"?"Delete empty folder "+item.title+"?": "Remove "+item.title+" from this course?";if(!confirm(prompt))return;
+ busy=true;try{const path=kind==="folder"?"/api/admin/modules/":kind==="video"?"/api/admin/lessons/":"/api/admin/course-materials/";const d=await request(path+esc(item.id),{method:"DELETE"});msg("message",d.message||"Removed.");await load()}catch(err){msg("message",err.message,true)}finally{busy=false}
+}
+function openExternal(url){if(!url)return msg("message","This link is invalid.",true);window.open(url,"_blank","noopener,noreferrer")}
+async function viewItem(kind,item){
+ if(!privateItem(kind,item)){openExternal(sourceUrl(kind,item));return}
+ try{
+  if(kind==="video"){
+   await request("/api/course-media/session",{method:"POST"});$("previewTitle").textContent=item.title;
+   const video=el("video");video.controls=true;video.playsInline=true;video.preload="metadata";video.src="/api/course-media/file/"+esc(item.id);
+   video.onerror=()=>{msg("message","Video could not load. Check storage and file format.",true)};$("previewBody").replaceChildren(video);$("preview").showModal();
+  }else{
+   const res=await fetch("/api/course-media/file/"+esc(item.id),{headers:{Authorization:"Bearer "+token},cache:"no-store"});if(!res.ok)throw Error("Could not download file ("+res.status+").");
+   const url=URL.createObjectURL(await res.blob()),a=el("a");a.href=url;a.download=item.file_name||item.title;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
+  }
+ }catch(err){msg("message",err.message,true)}
+}
+$("closePreview").onclick=()=>$("preview").close();$("preview").addEventListener("close",()=>{$("previewBody").replaceChildren()});
+(async()=>{if(!token){location.replace("/login.html");return}if(!course){$("folders").textContent="Select a course from Manage Course.";return}try{await load()}catch(err){$("folders").textContent=err.message;msg("message",err.message,true)}})();
+</script><script src="/assets/global-chrome.js"></script></body></html>

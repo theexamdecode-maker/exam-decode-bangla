@@ -35,7 +35,7 @@
 </head>
 <body>
 <main class="enroll-main">
-<a href="/admin-courses.html" class="enroll-back">← All courses</a>
+<a href="/admin-courses.html" id="courseBack" class="enroll-back">← Manage course</a>
 <div class="enroll-heading">
   <div><p class="enroll-label">Course enrollment</p><h1 id="courseName">Loading course…</h1><span class="course-badge" id="courseStatus" hidden></span></div>
   <a id="createStudent" class="enroll-button secondary" hidden>+ Create new student</a>
@@ -68,6 +68,7 @@
   'use strict';
   const $ = id => document.getElementById(id);
   const courseId = new URLSearchParams(location.search).get('course') || '';
+  if(courseId)document.getElementById("courseBack").href="/admin-courses.html?course="+encodeURIComponent(courseId);
   const token = sessionStorage.getItem('edb_token');
   const endpoint = '/api/admin/courses/' + encodeURIComponent(courseId) + '/enrollments';
   const states = {available:{q:'',page:1,seq:0,loading:false},enrolled:{q:'',page:1,seq:0,loading:false}};
