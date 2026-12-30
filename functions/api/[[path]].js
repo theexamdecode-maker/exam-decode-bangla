@@ -1431,8 +1431,12 @@ function validDriveId(id){return typeof id==="string"&&/^[A-Za-z0-9_-]{10,128}$/
 function privateCourseVideo(marker){return /^(?:r2|gdrive):[a-f0-9]+$/i.test(String(marker||""));}
 function driveStoredId(asset){const key=String(asset.storage_key||"");return key.startsWith("gdrive:")&&validDriveId(key.slice(7))?key.slice(7):null;}
 function forgetCourseDriveToken(){courseDriveTokenCache=null;}
+function driveDiagnosticFailure(code,message,status=502){
+  const e=Error(message);e.courseStatus=status;e.driveCode=code;throw e;
+}
 async function courseDriveToken(env){
-  if(!courseDriveConfigured(env))courseFileError("Google Drive is not connected. Deploy the dedicated Apps Script connector and configure its URL and secret in Cloudflare, or add a Drive link.",503);
+  if(!courseDriveBridgeURL(env))driveDiagnosticFailure("DRIVE-01","GOOGLE_COURSE_DRIVE_SCRIPT_URL must be the original https://script.google.com/macros/s/.../exec deployment URL, not the redirected googleusercontent URL.",503);
+  if(!/^[a-f0-9]{64}$/.test(String(env.GOOGLE_COURSE_DRIVE_SCRIPT_SECRET||"")))driveDiagnosticFailure("DRIVE-02","GOOGLE_COURSE_DRIVE_SCRIPT_SECRET must contain the 64-character value from Apps Script Script Properties (COURSE_DRIVE_BRIDGE_SECRET), not the property name.",503);
   const url=courseDriveBridgeURL(env),secret=String(env.GOOGLE_COURSE_DRIVE_SCRIPT_SECRET);
   const config=url+"\n"+secret;
   if(courseDriveTokenCache?.config===config&&courseDriveTokenCache.expires>Date.now()+5000)return courseDriveTokenCache.token;
@@ -1443,16 +1447,25 @@ async function courseDriveToken(env){
   let res;
   try{
     res=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"authorize",version:EDB_DRIVE_BRIDGE_VERSION,timestamp,nonce,signature}),redirect:"manual"});
-    // Apps Script ContentService redirects to a one-use Google-hosted URL.
-    // Never forward the signed POST or credentials to that second host.
-    if(res.status===302||res.status===303){
-      const next=new URL(res.headers.get("Location")||"");
-      if(next.protocol!=="https:"||next.hostname!=="script.googleusercontent.com"||next.username||next.password||next.port)throw Error("Invalid connector redirect");
-      res=await fetch(next.toString(),{method:"GET",redirect:"error"});
-    }
-  }catch{courseFileError("Could not connect to the Google Apps Script Drive connector. Verify its deployed /exec URL.",502);}
+  }catch{driveDiagnosticFailure("DRIVE-03","Cloudflare could not reach the Apps Script Web App POST endpoint. Check the original /exec URL and redeploy.");}
+  if([301,302,303,307,308].includes(res.status)){
+    let next;
+    try{next=new URL(res.headers.get("Location")||"");}catch{driveDiagnosticFailure("DRIVE-04","Apps Script returned an invalid redirect.");}
+    if(next.hostname==="accounts.google.com")driveDiagnosticFailure("DRIVE-05","Apps Script requires sign-in. Deploy as Me, Who has access: Anyone, and use the /exec URL.");
+    if(![301,302,303].includes(res.status)||next.protocol!=="https:"||next.hostname!=="script.googleusercontent.com"||next.username||next.password||next.port)driveDiagnosticFailure("DRIVE-04","Apps Script returned an unexpected redirect. Verify the deployed Web App URL and access settings.");
+    // Do not forward POST data or credentials to the content host.
+    try{res=await fetch(next.toString(),{method:"GET",redirect:"error"});}
+    catch{driveDiagnosticFailure("DRIVE-06","Cloudflare could not retrieve the one-time Apps Script response.");}
+  }
+  if(!res.ok)driveDiagnosticFailure("DRIVE-07","Apps Script returned HTTP "+res.status+". Check Apps Script > Executions for a failed doPost execution.");
   const data=await res.json().catch(()=>null);
-  if(!res.ok||!data?.success||data.nonce!==nonce||typeof data.access_token!=="string"||data.access_token.length<20||data.access_token.length>4096||/[\x00-\x20\x7f]/.test(data.access_token))courseFileError("Google Drive connector authorization failed. Check the secret, Apps Script deployment access and Drive permissions.",502);
+  if(!data)driveDiagnosticFailure("DRIVE-08","Apps Script returned a non-JSON page. Check the deployed Apps Script URL and authorization.");
+  if(!data.success){
+    if(data.error==="Unauthorized connector request.")driveDiagnosticFailure("DRIVE-09","Apps Script rejected the signed request. Re-copy the COURSE_DRIVE_BRIDGE_SECRET value from the SAME Apps Script project to the Cloudflare Production secret, then redeploy.");
+    if(data.error==="Connector busy. Retry shortly.")driveDiagnosticFailure("DRIVE-10","Apps Script connector is busy. Retry in a few seconds.");
+    driveDiagnosticFailure("DRIVE-11","Apps Script could not issue Drive authorization. Run setupCourseDrive in the same project, verify permissions, then update the Web App deployment.");
+  }
+  if(data.nonce!==nonce||typeof data.access_token!=="string"||data.access_token.length<20||data.access_token.length>4096||/[\x00-\x20\x7f]/.test(data.access_token))driveDiagnosticFailure("DRIVE-12","Apps Script returned an unexpected authorization response. Make sure the matching connector Code.gs was deployed.");
   courseDriveTokenCache={config,token:data.access_token,expires:Date.now()+Math.min(90,Math.max(10,Number(data.cache_seconds)||60))*1000};
   return data.access_token;
 }
@@ -1473,7 +1486,15 @@ async function courseDriveRequest(env,url,options={}){
 }
 async function courseDriveJSON(env,url,options={}){
   const res=await courseDriveRequest(env,url,options),data=await res.json().catch(()=>null);
-  if(!res.ok||!data)courseFileError(res.status===403?"Google Drive denied access. Check Drive API activation, permissions and available storage.":"Google Drive request failed ("+res.status+").",502);
+  if(!res.ok||!data){
+    const reason=String(data?.error?.errors?.[0]?.reason||"");
+    if(res.status===403&&["accessNotConfigured","serviceDisabled"].includes(reason))driveDiagnosticFailure("DRIVE-13","Drive API is not enabled for the Apps Script project. Verify the Drive v3 Advanced Service in appsscript.json, keep the default project, run setupCourseDrive, and update deployment.");
+    if(res.status===403&&["insufficientPermissions","insufficientFilePermissions","forbidden"].includes(reason))driveDiagnosticFailure("DRIVE-14","Drive permission was denied. Confirm the drive.file scope and rerun setupCourseDrive with the owner account.");
+    if(res.status===401)driveDiagnosticFailure("DRIVE-15","Drive rejected the temporary authorization token. Update the Apps Script deployment and reauthorize setupCourseDrive.");
+    if(res.status===403)driveDiagnosticFailure("DRIVE-16","Google Drive denied the request (403). Check permission, API activation and account limits.");
+    if(res.status===429)driveDiagnosticFailure("DRIVE-17","Google Drive request quota reached. Retry later.");
+    driveDiagnosticFailure("DRIVE-18","Google Drive API returned HTTP "+res.status+".");
+  }
   return data;
 }
 async function courseDriveEnsureFolder(env,key,name,parent=null){
@@ -1499,9 +1520,19 @@ async function handleCourseDriveCheck(request,env){
   const auth=await requireVideoAdmin(request,env);if(auth.error)return auth.error;
   if(request.method!=="GET")return json({success:false,error:"Method not allowed."},405);
   try{
+    // Always validate a fresh authorization for an explicit connection test.
+    forgetCourseDriveToken();
     await courseDriveJSON(env,DRIVE_API+"/files?"+new URLSearchParams({pageSize:"1",fields:"files(id)",q:"trashed = false",spaces:"drive"}));
-    return json({success:true,message:"Google Drive connection verified. New uploads remain private."});
-  }catch(e){return courseFileReply(e);}
+    return json({success:true,message:"Google Drive connection verified. New uploads remain private.",diagnostic:"DRIVE-OK"});
+  }catch(e){
+    const code=e.driveCode||"DRIVE-19";
+    const message=e.driveCode?e.message:"Backend could not complete the Drive connection check. Check Cloudflare Functions logs.";
+    console.warn("Course Drive diagnostic:",code);
+    // A diagnostic outcome is not an infrastructure error: send 200 with
+    // success:false so a gateway cannot replace the actionable JSON with
+    // an opaque 502 HTML page. Authentication still returns 401/403 normally.
+    return json({success:false,error:code+" — "+message,diagnostic:code});
+  }
 }
 async function courseDriveUpload(env,request,folderId,filename,type,size,assetId){
   const url="https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id,size,mimeType";
