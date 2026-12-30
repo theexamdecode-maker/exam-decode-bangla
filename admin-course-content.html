@@ -8,14 +8,14 @@
 <main class="container">
 <a id="back" href="/admin-courses.html">← Manage Course</a>
 <div class="top"><div><h1 id="courseTitle">Course Content</h1><p class="muted">Folders, video classes and study materials</p></div><button id="newFolder" disabled>＋ Create Folder</button></div>
-<div id="storage" class="storage" hidden></div><p id="message" class="message" role="status" hidden></p>
+<div id="storage" class="storage" hidden><p id="storageText"></p><div class="actions" style="margin-top:10px"><button type="button" id="checkDrive" class="secondary" hidden>Test Google Drive connection</button><a href="https://drive.google.com/drive/my-drive" target="_blank" rel="noopener noreferrer" class="action secondary">Open Google Drive</a></div></div><p id="message" class="message" role="status" hidden></p>
 <div id="folders"><div class="empty">Loading course…</div></div>
 </main>
 <dialog id="editor"><form id="editorForm"><h2 id="editorTitle"></h2><label>Title<input name="title" maxlength="180" required></label>
 <label>Display order<input name="sort_order" type="number" min="0" max="1000000" value="0" required></label>
 <label id="statusField">Visibility<select name="status"><option value="draft">Draft</option><option value="published">Published</option></select></label>
 <label id="durationField">Duration (optional)<input name="duration" placeholder="e.g. 45 min" maxlength="60"></label>
-<label id="sourceField">Source<select name="source"><option value="link">Add a link</option><option value="upload">Upload a file</option></select></label>
+<label id="sourceField">Source<select name="source"><option value="link">Add a Drive / YouTube link</option><option value="upload">Upload to my Google Drive</option></select></label>
 <label id="urlField"><span id="urlLabel">YouTube or Google Drive video link</span><input name="url" placeholder="https://…"></label>
 <label id="fileField">Choose file<input name="file" type="file"><span id="fileHint" class="muted"></span></label>
 <p id="editorMessage" class="message" role="status" hidden></p>
@@ -40,12 +40,13 @@ function statusTag(s){return el("span",s==="published"?"Published":"Draft","badg
 async function load(){
  library=await request("/api/admin/courses/"+esc(course)+"/content-library");
  $("courseTitle").textContent=library.course.name;$("newFolder").disabled=false;
- $("storage").hidden=false;$("storage").textContent=library.upload_enabled?"Private uploads enabled. Upload MP4/WebM up to 80 MB, or PDF/TXT/DOCX/PPTX up to 20 MB. You may also add Drive and YouTube links.":"Direct file uploads require the private COURSE_MEDIA storage binding. You can add Google Drive file/video links and YouTube video links now.";
+ $("storage").hidden=false;$("storageText").textContent=library.upload_enabled?"Google Drive Apps Script settings configured. Files are stored in your private Drive course folders. Video: up to 80 MB; PDF/notes: up to 20 MB. Test the connection before uploading.":"Direct uploads need the Google Apps Script Drive connector configured in Cloudflare. Until then, you can use Google Drive file/video links or YouTube links. No R2 bucket is needed.";$("checkDrive").hidden=!library.upload_enabled;
  render();
 }
 function videoLink(v){const id=String(v.youtube_video_id||"");if(id.startsWith("drive:"))return "https://drive.google.com/file/d/"+esc(id.slice(6))+"/view";if(/^[A-Za-z0-9_-]{11}$/.test(id))return "https://www.youtube.com/watch?v="+esc(id);return ""}
 function sourceUrl(kind,item){return kind==="video"?videoLink(item):item.url||""}
-function privateItem(kind,item){return kind==="video"?String(item.youtube_video_id||"").startsWith("r2:"):item.source==="r2"}
+function privateItem(kind,item){return kind==="video"?/^(?:r2|gdrive):/.test(String(item.youtube_video_id||"")):["r2","drive_private"].includes(item.source)}
+function drivePrivate(kind,item){return kind==="video"?String(item.youtube_video_id||"").startsWith("gdrive:"):item.source==="drive_private"}
 function render(){
  const root=$("folders");root.replaceChildren();
  if(!library.modules.length){root.append(el("div","No folders yet. Create a subject or chapter folder to add content.","empty"));return}
@@ -60,7 +61,7 @@ function render(){
    if(!items.length)box.append(el("p","No "+(kind==="video"?"videos":"materials")+" yet.","muted"));
    for(const item of items){
     const row=el("div",null,"item"),info=el("div",null,"item-info"),meta=el("p",null,"muted"),actions=el("div",null,"actions");
-    info.append(el("strong",item.title));meta.append(statusTag(item.status),document.createTextNode("  •  "+(privateItem(kind,item)?"Private upload":kind==="material"||String(item.youtube_video_id).startsWith("drive:")?"Google Drive":"YouTube")+(item.file_name?" · "+item.file_name:"")+(item.duration?" · "+item.duration:"")));info.append(meta);
+    info.append(el("strong",item.title));meta.append(statusTag(item.status),document.createTextNode("  •  "+(drivePrivate(kind,item)?"Private Google Drive":privateItem(kind,item)?"Legacy private upload":kind==="material"||String(item.youtube_video_id).startsWith("drive:")?"Google Drive":"YouTube")+(item.file_name?" · "+item.file_name:"")+(item.duration?" · "+item.duration:"")));info.append(meta);
     actions.append(btn(kind==="video"?"Preview":"Open / Download",()=>viewItem(kind,item)),btn("Edit",()=>openEditor(kind,folder,item)),btn("Delete",()=>remove(kind,item),"danger"));row.append(info,actions);box.append(row);
    }
   }
@@ -71,7 +72,7 @@ function openEditor(kind,folder=null,item=null){
  if(busy)return;context={kind,folder,item};form.reset();msg("editorMessage","");
  $("editorTitle").textContent=(item?"Edit ":kind==="folder"?"Create ":"Add ")+(kind==="folder"?"Folder":kind==="video"?"Video":"PDF / Notes");
  f.title.value=item?.title||"";f.title.maxLength=kind==="folder"?180:200;f.sort_order.value=item?.sort_order??(kind==="folder"?library.modules.length:kind==="video"?folder.lessons.length:folder.materials.length);f.status.value=item?.status||"draft";f.duration.value=item?.duration||"";
- f.source.options[1].disabled=!library.upload_enabled;f.source.value="link";f.url.value=item&&!privateItem(kind,item)?sourceUrl(kind,item):"";
+ f.source.options[1].disabled=!library.upload_enabled;f.source.value=library.upload_enabled&&!item&&kind!=="folder"?"upload":"link";f.url.value=item&&!privateItem(kind,item)?sourceUrl(kind,item):"";
  $("statusField").hidden=kind==="folder";$("durationField").hidden=kind!=="video";$("sourceField").hidden=kind==="folder"||!!item;
  $("urlLabel").textContent=kind==="video"?"YouTube or Google Drive video link":"Google Drive file share link";
  f.file.accept=kind==="video"?".mp4,.webm":".pdf,.txt,.docx,.pptx";
@@ -85,7 +86,7 @@ $("cancel").onclick=()=>{if(!busy)editor.close()};editor.addEventListener("cance
 form.onsubmit=async e=>{
  e.preventDefault();if(busy)return;const {kind,folder,item}=context;const data={title:f.title.value.trim(),sort_order:Number(f.sort_order.value),status:f.status.value,duration:f.duration.value.trim(),url:f.url.value.trim()};
  if(!data.title){msg("editorMessage","Enter a title.",true);return}
- busy=true;$("save").disabled=true;$("cancel").disabled=true;msg("editorMessage",f.source.value==="upload"&&!item?"Uploading… Keep this tab open.":"Saving…");
+ busy=true;$("save").disabled=true;$("cancel").disabled=true;msg("editorMessage",f.source.value==="upload"&&!item?"Uploading to Google Drive… Keep this tab open.":"Saving…");
  try{
   let result;
   if(kind==="folder")result=await request(item?"/api/admin/modules/"+esc(item.id):"/api/admin/courses/"+esc(course)+"/modules",{method:item?"PUT":"POST",data});
@@ -100,7 +101,7 @@ form.onsubmit=async e=>{
  }catch(err){msg("editorMessage",err.message,true)}finally{busy=false;$("save").disabled=false;$("cancel").disabled=false}
 };
 async function remove(kind,item){
- if(busy)return;const prompt=kind==="folder"?"Delete empty folder "+item.title+"?": "Remove "+item.title+" from this course?";if(!confirm(prompt))return;
+ if(busy)return;const prompt=kind==="folder"?"Delete empty folder "+item.title+"?": "Remove "+item.title+" from this course?"+(drivePrivate(kind,item)?" The original Google Drive file will remain in Drive.":"");if(!confirm(prompt))return;
  busy=true;try{const path=kind==="folder"?"/api/admin/modules/":kind==="video"?"/api/admin/lessons/":"/api/admin/course-materials/";const d=await request(path+esc(item.id),{method:"DELETE"});msg("message",d.message||"Removed.");await load()}catch(err){msg("message",err.message,true)}finally{busy=false}
 }
 function openExternal(url){if(!url)return msg("message","This link is invalid.",true);window.open(url,"_blank","noopener,noreferrer")}
@@ -117,6 +118,7 @@ async function viewItem(kind,item){
   }
  }catch(err){msg("message",err.message,true)}
 }
+$("checkDrive").onclick=async()=>{const button=$("checkDrive");button.disabled=true;msg("message","Checking Google Drive…");try{const d=await request("/api/admin/course-drive/check");msg("message",d.message)}catch(err){msg("message",err.message,true)}finally{button.disabled=false}};
 $("closePreview").onclick=()=>$("preview").close();$("preview").addEventListener("close",()=>{$("previewBody").replaceChildren()});
 (async()=>{if(!token){location.replace("/login.html");return}if(!course){$("folders").textContent="Select a course from Manage Course.";return}try{await load()}catch(err){$("folders").textContent=err.message;msg("message",err.message,true)}})();
 </script><script src="/assets/global-chrome.js"></script></body></html>
