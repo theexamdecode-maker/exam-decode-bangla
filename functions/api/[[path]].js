@@ -1972,6 +1972,100 @@ async function handleGetStudentCourses(request, env) {
   return json({ success: true, courses: result.results || [] });
 }
 
+// Course discussions: server-authorised membership, additive private tables.
+const communitySchemas=new WeakMap();
+async function ensureCommunitySchema(env){
+  const db=env.DB;let task=communitySchemas.get(db);
+  if(!task){
+    task=db.batch([
+      db.prepare(`CREATE TABLE IF NOT EXISTS edb_course_community_settings (
+        course_id TEXT PRIMARY KEY REFERENCES courses(id) ON DELETE CASCADE,
+        enabled INTEGER NOT NULL DEFAULT 1 CHECK(enabled IN (0,1)))`),
+      db.prepare(`CREATE TABLE IF NOT EXISTS edb_course_community_messages (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, course_id TEXT NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
+        author_id TEXT NOT NULL, author_name TEXT NOT NULL, author_role TEXT NOT NULL CHECK(author_role IN ('student','teacher','admin')),
+        message TEXT NOT NULL CHECK(length(message) BETWEEN 1 AND 2000), created_at TEXT NOT NULL)`),
+      db.prepare("CREATE INDEX IF NOT EXISTS idx_edb_community_course ON edb_course_community_messages(course_id,id DESC)"),
+      db.prepare("CREATE INDEX IF NOT EXISTS idx_edb_community_author ON edb_course_community_messages(author_id,created_at)")
+    ]).catch(e=>{communitySchemas.delete(db);throw e;});
+    communitySchemas.set(db,task);
+  }
+  await task;
+}
+async function communityAccess(request,env,courseId){
+  const user=await authenticateUser(request,env);if(!user)workspaceFail("Sign in to use the course community.",401);
+  await ensureWorkspaceSchema(env);
+  const role=await workspaceEffectiveRole(env,user),isAdmin=["admin","super_admin"].includes(role);
+  const course=await env.DB.prepare(`SELECT c.id,c.name,c.status,w.teacher_id,COALESCE(w.archived,0) AS archived
+    FROM courses c LEFT JOIN edb_workspace_courses w ON w.course_id=c.id WHERE c.id=?`).bind(courseId).first();
+  if(!course)workspaceFail("Course unavailable.",404);
+  if(!isAdmin){
+    const memberMeta=await workspaceUserMeta(env,user.id);
+    if(memberMeta?.disabled||memberMeta?.hidden)workspaceFail("Course access is unavailable for this account.",403);
+    if(course.archived)workspaceFail("Course unavailable.",403);
+    if(role==="teacher"){
+      if(course.teacher_id!==user.id)workspaceFail("This discussion is for assigned course members only.",403);
+    }else if(role==="student"){
+      if(course.status!=="published")workspaceFail("Course unavailable.",403);
+      const enrolled=await env.DB.prepare("SELECT 1 AS active FROM enrollments WHERE course_id=? AND student_id=? AND status='active' LIMIT 1").bind(courseId,user.id).first();
+      if(!enrolled)workspaceFail("You need an active enrollment in this course.",403);
+    }else workspaceFail("This discussion is for course members only.",403);
+  }
+  await ensureCommunitySchema(env);
+  const settings=await env.DB.prepare("SELECT enabled FROM edb_course_community_settings WHERE course_id=?").bind(courseId).first();
+  return {user,course,role:isAdmin?"admin":role,isAdmin,moderator:isAdmin||role==="teacher",enabled:settings?.enabled!==0};
+}
+function communityCursor(value){
+  if(value==null)return null;
+  if(!/^\d{1,16}$/.test(value)||!Number.isSafeInteger(Number(value))||Number(value)<1)workspaceFail("Invalid message reference.");
+  return Number(value);
+}
+async function handleCourseCommunity(request,env,courseId,messageId=null){
+  const a=await communityAccess(request,env,courseId),db=env.DB;
+  if(messageId!==null){
+    if(request.method!=="DELETE")return json({success:false,error:"Method not allowed."},405);
+    if(!a.enabled&&!a.isAdmin)workspaceFail("This community is paused.",403);
+    const id=communityCursor(messageId);
+    const result=await db.prepare("DELETE FROM edb_course_community_messages WHERE id=? AND course_id=? AND (?=1 OR author_id=?)")
+      .bind(id,courseId,a.moderator?1:0,a.user.id).run();
+    if(!result.meta?.changes)workspaceFail("Message not found or permission denied.",404);
+    return json({success:true});
+  }
+  if(request.method==="GET"){
+    const before=communityCursor(new URL(request.url).searchParams.get("before")),pageSize=50;
+    let rows=[];
+    if(a.enabled||a.isAdmin){
+      const res=before===null?
+        await db.prepare("SELECT id,author_id,author_name,author_role,message,created_at FROM edb_course_community_messages WHERE course_id=? ORDER BY id DESC LIMIT ?").bind(courseId,pageSize+1).all():
+        await db.prepare("SELECT id,author_id,author_name,author_role,message,created_at FROM edb_course_community_messages WHERE course_id=? AND id<? ORDER BY id DESC LIMIT ?").bind(courseId,before,pageSize+1).all();
+      rows=res.results||[];
+    }
+    const hasOlder=rows.length>pageSize;
+    const messages=rows.slice(0,pageSize).reverse().map(row=>({id:row.id,author:row.author_name,role:row.author_role,text:row.message,created_at:row.created_at,mine:row.author_id===a.user.id,can_delete:a.moderator||row.author_id===a.user.id}));
+    return json({success:true,course:{id:a.course.id,name:a.course.name},role:a.role,enabled:a.enabled,can_manage:a.isAdmin,can_post:a.enabled,messages,has_older:hasOlder});
+  }
+  if(!["POST","PUT"].includes(request.method))return json({success:false,error:"Method not allowed."},405);
+  if(Number(request.headers.get("Content-Length")||0)>24576)workspaceFail("Message request is too large.",413);
+  let body;try{const raw=await request.text();if(raw.length>24576)workspaceFail("Message request is too large.",413);body=JSON.parse(raw);}catch(e){if(e.workspaceStatus)throw e;workspaceFail("Invalid request.");}
+  if(request.method==="PUT"){
+    if(!a.isAdmin)workspaceFail("Administrator permission required.",403);
+    if(typeof body?.enabled!=="boolean")workspaceFail("Select an enabled or paused state.");
+    await db.prepare(`INSERT INTO edb_course_community_settings(course_id,enabled) VALUES (?,?)
+      ON CONFLICT(course_id) DO UPDATE SET enabled=excluded.enabled`).bind(courseId,body.enabled?1:0).run();
+    return json({success:true,enabled:body.enabled});
+  }
+  if(!a.enabled)workspaceFail("This community is paused.",403);
+  const text=typeof body?.message==="string"?body.message.trim():"";
+  if(!text||text.length>2000||/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(text))workspaceFail("Enter a message of 1–2,000 characters.");
+  const now=new Date(),minuteAgo=new Date(now.getTime()-60000).toISOString();
+  const inserted=await db.prepare(`INSERT INTO edb_course_community_messages(course_id,author_id,author_name,author_role,message,created_at)
+    SELECT ?,?,?,?,?,? WHERE COALESCE((SELECT enabled FROM edb_course_community_settings WHERE course_id=?),1)=1
+    AND (SELECT COUNT(*) FROM edb_course_community_messages WHERE author_id=? AND created_at>=?)<12`)
+    .bind(courseId,a.user.id,String(a.user.name||"Member").slice(0,150),a.role,text,now.toISOString(),courseId,a.user.id,minuteAgo).run();
+  if(!inserted.meta?.changes)workspaceFail("Community paused or message rate limit reached. Try again shortly.",429);
+  return json({success:true},201);
+}
+
 async function handleStudentCourseContent(request, env, courseId) {
   const user = await authenticateUser(request, env);
   if (!user) return json({ success: false, error: "Please login to access course lessons." }, 401);
@@ -3399,6 +3493,8 @@ export async function onRequest({ request, env }) {
     const studentLessonProgress = path.match(/^\/student\/courses\/([a-f0-9]+)\/lessons\/([a-f0-9]+)\/progress$/i);
     if (studentLessonProgress && request.method === "PUT") return await handleStudentMarkLesson(request, env, studentLessonProgress[1],studentLessonProgress[2]);
     if (path === "/student/courses" && request.method === "GET") return await handleGetStudentCourses(request, env);
+    const courseCommunity=path.match(/^\/courses\/([a-f0-9]+)\/community(?:\/messages\/([0-9]+))?$/i);
+    if(courseCommunity)return await handleCourseCommunity(request,env,courseCommunity[1],courseCommunity[2]||null);
     const studentCourseContent = path.match(/^\/student\/courses\/([a-f0-9]+)\/content$/i);
     if (studentCourseContent && request.method === "GET") return await handleStudentCourseContent(request, env, studentCourseContent[1]);
 
