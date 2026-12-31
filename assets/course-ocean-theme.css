@@ -1,0 +1,107 @@
+/* Course workspace only — the rest of the website retains its existing theme. */
+body.edb-ocean-course {
+  --navy:#104b4c;--blue:#087d74;--ink:#143d40;--muted:#526c6c;--line:#cee2dd;
+  --edb-sidebar:#073d42;--edb-blue:#087d74;--edb-line:#cee2dd;
+  font-family:system-ui,-apple-system,"Segoe UI",sans-serif;
+  color:var(--ink);
+  background:#e4f4ed url('/assets/course-ocean-beach.webp') center center/cover fixed no-repeat;
+  min-height:100vh;
+}
+body.edb-dashboard.edb-ocean-course {
+  background:linear-gradient(130deg,rgba(237,249,241,.88),rgba(214,240,232,.74)),url('/assets/course-ocean-beach.webp') center center/cover fixed no-repeat;
+}
+body.edb-ocean-course>.oc-topbar{margin:18px auto;max-width:1168px}
+body.edb-ocean-course .edb-page-shell{padding:22px 28px 36px}
+body.edb-ocean-course .oc-topbar,body.edb-ocean-course .edb-page-shell>.oc-topbar{
+  display:flex;align-items:center;justify-content:space-between;gap:12px;
+  color:#134747!important;background:#f8fffcf2!important;border:1px solid #d3e8df;
+  padding:12px 18px!important;border-radius:15px;margin-bottom:16px;
+  box-shadow:0 8px 26px #175a5410;
+}
+body.edb-ocean-course .oc-brand{display:flex;align-items:center;gap:11px;min-width:0}
+body.edb-ocean-course .oc-brand img{width:42px;height:42px;object-fit:contain;border-radius:50%;flex:none}
+body.edb-ocean-course .oc-brand .brand{font-size:13px;letter-spacing:.015em}
+body.edb-ocean-course .oc-brand .sub{color:#507473;font-size:12px;opacity:1}
+body.edb-ocean-course .oc-back{display:inline-flex;align-items:center;justify-content:center;min-height:40px;padding:8px 12px;color:#0a665e!important;border:1px solid #bedaD3;background:#ecf9f4;border-radius:9px;text-decoration:none;font-size:13px;font-weight:700;white-space:nowrap}
+body.edb-ocean-course .oc-back:hover{background:#daeee5}
+body.edb-ocean-course .oc-hero{
+  position:relative;isolation:isolate;overflow:hidden;min-height:224px;display:flex;flex-direction:column;justify-content:flex-end;
+  padding:clamp(20px,4vw,36px);margin:0 0 20px;border-radius:19px;
+  background:linear-gradient(90deg,#073c40ed 0%,#0a5254bc 47%,#135b5a1f 100%),url('/assets/course-ocean-beach.webp') center 56%/cover no-repeat,#125d60;
+  color:#fff;box-shadow:0 10px 30px #154c4b24;border:1px solid #ffffff5e;
+}
+body.edb-ocean-course .oc-hero h1{font-size:clamp(25px,3vw,38px);line-height:1.18;letter-spacing:-.035em;max-width:780px;color:white!important;margin:0 0 5px;overflow-wrap:anywhere;text-shadow:0 2px 10px #093c3f35}
+body.edb-ocean-course .oc-hero #courseDesc{max-width:680px;color:#eefdf5;font-size:14px;overflow-wrap:anywhere}
+body.edb-ocean-course .oc-hero #courseDesc:empty{display:none}
+body.edb-ocean-course .oc-course-stats{align-self:flex-start;margin:15px 0 0;background:#0b444b8c;border:1px solid #ddfff24a;border-radius:8px;padding:6px 11px;color:#effff8;font-size:12px;font-weight:650}
+body.edb-ocean-course .oc-course-stats:empty{display:none}
+body.edb-ocean-course .layout{grid-template-columns:minmax(0,1fr) minmax(286px,34%);gap:18px;align-items:start}
+body.edb-ocean-course .panel{margin:0;background:#fcfffcf5;border:1px solid #d0e7dd;border-radius:16px;box-shadow:0 9px 28px #0d514d13;padding:20px;min-width:0}
+body.edb-ocean-course h2,body.edb-ocean-course h3,body.edb-ocean-course h4{color:#143d40;overflow-wrap:anywhere}
+body.edb-ocean-course h2{font-size:20px;line-height:1.3;letter-spacing:-.02em}
+body.edb-ocean-course .oc-lesson-panel>h2{margin:18px 0 5px}
+body.edb-ocean-course .oc-content-panel>h2{margin:0 0 12px}
+body.edb-ocean-course #player.edb-watch-card{min-height:215px;background:linear-gradient(145deg,#083e46ed,#087d75b0),url('/assets/course-ocean-beach.webp') center 44%/cover;color:white;border-radius:13px;box-shadow:inset 0 0 0 1px #ffffff26}
+body.edb-ocean-course #player .edb-watch-icon{width:68px;height:68px;background:#f8fff52b;border:1px solid #c9fff277;color:white}
+body.edb-ocean-course #player .edb-watch-detail{color:#e3f8ec}
+body.edb-ocean-course #player .edb-watch-button{font-size:19px}
+body.edb-ocean-course main button:not(.edb-watch-button):not(.lesson):not(.material-row button){background:#087d74;color:white;border:1px solid #087d74;min-height:42px}
+body.edb-ocean-course main button.secondary{background:#ecf8f4!important;color:#0a665e!important;border:1px solid #badbd0!important}
+body.edb-ocean-course main button:disabled{opacity:.46}
+body.edb-ocean-course .controls{padding-top:12px;border-top:1px solid #deece6}
+body.edb-ocean-course .oc-note{background:#eef8f1;border-left:3px solid #4bada0;color:#426a66;font-size:12px;margin:16px 0 0;padding:10px 12px;border-radius:0 8px 8px 0}
+body.edb-ocean-course .lesson-progress-summary{background:#eaf7f0;padding:12px;border-radius:9px;color:#20615b;font-weight:650;margin-bottom:10px;font-size:12px}
+body.edb-ocean-course .lesson-progress-summary progress{accent-color:#087d74;background:#d6e9df}
+body.edb-ocean-course .lesson-progress-summary progress::-webkit-progress-bar{background:#d6e9df}
+body.edb-ocean-course .lesson-progress-summary progress::-webkit-progress-value{background:linear-gradient(90deg,#087d74,#4bb68d)}
+body.edb-ocean-course .lesson-progress-summary progress::-moz-progress-bar{background:#087d74}
+body.edb-ocean-course #playlist.empty{padding:0;color:#54716c}
+body.edb-ocean-course #playlist .module{border-color:#dcebe4;padding:12px 0}
+body.edb-ocean-course #playlist .module:last-child{border-bottom:0;padding-bottom:0}
+body.edb-ocean-course .module h3{font-size:14px;margin:0 0 10px;color:#205852}
+body.edb-ocean-course .module h4{font-size:12px;margin:14px 0 7px;color:#526c6c}
+body.edb-ocean-course #playlist .lesson{
+  display:block;text-align:left;background:#f8fcfa;color:#214644;border:1px solid #dfede7;
+  border-radius:10px;padding:11px 12px;margin:6px 0;min-height:48px;overflow-wrap:anywhere;font-size:13px;
+}
+body.edb-ocean-course #playlist .lesson:hover,body.edb-ocean-course #playlist .lesson.active{background:#e0f3e9;color:#08574e;border-color:#9bcdbd}
+body.edb-ocean-course #playlist .lesson.active{box-shadow:inset 3px 0 #087d74}
+body.edb-ocean-course .lesson small{color:#58756e;font-weight:400;font-size:12px}
+body.edb-ocean-course .material-row{background:#f5fbf7;border-color:#daeae2;color:#264d47;border-radius:9px}
+body.edb-ocean-course .material-row button{background:#ecf8f1!important;color:#0b665c!important;border:1px solid #c2ded3;white-space:nowrap;font-weight:700;min-height:36px}
+body.edb-ocean-course #community{margin-top:18px!important;display:flex;align-items:center;gap:12px 20px;flex-wrap:wrap}
+body.edb-ocean-course #community[hidden]{display:none!important}
+body.edb-ocean-course #community h2,body.edb-ocean-course #community p{margin:0}
+body.edb-ocean-course #community p{flex:1 1 220px;font-size:13px}
+body.edb-ocean-course #community a{margin:0!important;background:#e4f5ec;padding:9px 13px;border:1px solid #c1dfd1;border-radius:9px;color:#0b665c;text-decoration:none;font-size:13px;font-weight:700}
+body.edb-ocean-course .edb-side-nav{background:linear-gradient(155deg,#073b43,#124c46)}
+body.edb-ocean-course .edb-side-nav .edb-nav-link{color:#c2e4de!important}
+body.edb-ocean-course .edb-side-nav .edb-nav-link.active,body.edb-ocean-course .edb-side-nav .edb-nav-link:hover{background:#14786b;color:white!important}
+body.edb-ocean-course .edb-mobile-bar{background:#073d42}
+body.edb-ocean-course #edbVideoDialog .vp-top,body.edb-ocean-course #edbVideoDialog .vp-foot{background:#0b393f;border-color:#22625f}
+body.edb-ocean-course #edbVideoDialog .vp-btn{background:#174e51!important;border-color:#3d7878!important}
+body.edb-ocean-course #edbVideoDialog .vp-primary{background:#087d74!important;border-color:#3aa08a!important}
+body.edb-ocean-course #edbVideoDialog .vp-btn:hover:not(:disabled){background:#226c68!important}
+body.edb-ocean-course #edbMaterialPreview .mp-head{background:#edf8f0;border-color:#d0e6d9}
+body.edb-ocean-course #edbMaterialPreview .mp-title{color:#134e48}
+body.edb-ocean-course #edbMaterialPreview .mp-btn{background:#e7f6ec!important;color:#145e54!important;border-color:#c5ded3}
+body.edb-ocean-course #edbMaterialPreview .mp-primary{background:#087d74!important;color:#fff!important;border-color:#087d74}
+body.edb-ocean-course #edbMaterialPreview .mp-body{background:#e7f1eb}
+@media(max-width:1120px) and (min-width:901px){body.edb-ocean-course .layout{grid-template-columns:minmax(0,1fr) minmax(240px,36%)}body.edb-ocean-course .edb-page-shell{padding:18px}}
+@media(max-width:900px){
+  body.edb-ocean-course,body.edb-dashboard.edb-ocean-course{background-attachment:scroll}
+  body.edb-ocean-course .edb-page-shell{padding:13px 12px 28px}
+  body.edb-ocean-course .layout{grid-template-columns:minmax(0,1fr);gap:12px}
+  body.edb-ocean-course .oc-hero{min-height:185px;margin-bottom:12px;padding:19px 17px;background-position:center,60% 56%}
+  body.edb-ocean-course .panel{padding:15px;border-radius:13px}
+  body.edb-ocean-course #player.edb-watch-card{min-height:165px;padding:12px}
+  body.edb-ocean-course #player .edb-watch-icon{width:56px;height:56px}
+  body.edb-ocean-course #player .edb-watch-button{font-size:17px}
+  body.edb-ocean-course .oc-topbar,body.edb-ocean-course .edb-page-shell>.oc-topbar{padding:10px 11px!important;margin-bottom:12px}
+  body.edb-ocean-course .oc-brand img{width:35px;height:35px}
+  body.edb-ocean-course .oc-brand .brand{font-size:11px}
+  body.edb-ocean-course .oc-brand .sub{font-size:11px}
+  body.edb-ocean-course .oc-back{font-size:12px;padding:7px 9px}
+  body.edb-ocean-course #community{margin-top:12px!important;gap:8px}
+}
+@media(max-width:390px){body.edb-ocean-course .oc-brand{gap:6px}body.edb-ocean-course .oc-brand .brand{font-size:10px}body.edb-ocean-course .oc-back{font-size:11px;padding:5px 8px}body.edb-ocean-course .oc-topbar{gap:6px}}

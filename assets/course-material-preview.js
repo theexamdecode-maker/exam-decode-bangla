@@ -47,11 +47,12 @@
     tools.append(prev,input,total,next,minus,level,plus,fit);
     const body = node("div","mp-body");
     const foot = node("p","mp-foot","Files stay private; preview and download use your course access.");
-    dialog.append(head,tools,body,foot);
+    const viewport=node("div","mp-protected-viewport");viewport.append(body);
+    dialog.append(head,tools,viewport,foot);
     document.body.append(dialog);
     dialog.addEventListener("close", () => { if (!dialog.open) dispose(); });
     dialog.addEventListener("cancel", () => { /* browser closes the dialog */ });
-    ui={dialog,title,sub,download,openNative,openDrive,tools,prev,input,total,next,minus,level,plus,body,foot};
+    ui={dialog,title,sub,download,openNative,openDrive,tools,prev,input,total,next,minus,level,plus,body,viewport,foot};
     return ui;
   }
   function current(s) { return state===s && s.generation===generation && ui.dialog.open; }
@@ -59,6 +60,7 @@
     generation++;
     const s = state; state=null;
     if(s){
+      s.watermarkCleanup?.();
       s.controller?.abort();
       if(s.renderTask)try{s.renderTask.cancel();}catch{}
       if(s.loadingTask)Promise.resolve(s.loadingTask.destroy()).catch(()=>{});
@@ -248,12 +250,19 @@
     ui.foot.textContent=(limited?"Long document preview is limited. ":"")+"Text-only preview; formatting, images and animations are preserved in the original download.";
     ui.download.hidden=false;
   }
-  async function open(item,token){
+  async function open(item,token,options={}){
     const v=build();
     if(v.dialog.open){dispose();}else{v.dialog.showModal();}
     const s={generation:++generation,item,controller:new AbortController(),blob:null,pdf:null};state=s;
     v.title.textContent=item.title||item.file_name||"Study material";v.sub.textContent="Loading preview…";v.foot.textContent="Files stay private; preview and download use your course access.";
     status(s,"Loading material…");
+    // Admin preview calls without watermark options retain their current behavior.
+    if(Object.prototype.hasOwnProperty.call(options,"watermark")){
+      try{
+        if(!options.watermark||!window.EDBContentProtection)throw Error("Student identity unavailable. Refresh or sign in again.");
+        s.watermarkCleanup=window.EDBContentProtection.mount(v.viewport,options.watermark,"document");
+      }catch(e){status(s,e.message);v.sub.textContent="Preview unavailable";v.foot.textContent="Close and try again.";return;}
+    }
     if(item.source==="drive"){showDrive(s);return;}
     try{
       if(!token)throw Error("Please sign in again.");

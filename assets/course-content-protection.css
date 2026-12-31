@@ -1,0 +1,14 @@
+/* Overlay moves without capturing taps or blocking playback/reading. */
+.edb-protected-watermark{position:absolute;inset:0;z-index:4;pointer-events:none;overflow:hidden;user-select:none;-webkit-user-select:none}
+.edb-protected-watermark .edb-watermark-label{
+ position:absolute;left:50%;top:46%;max-width:min(330px,calc(100% - 16px));
+ display:flex;flex-direction:column;gap:2px;align-items:center;text-align:center;
+ padding:5px 8px;border-radius:6px;line-height:1.3;font-family:system-ui,"Nirmala UI",sans-serif;
+ overflow-wrap:anywhere;word-break:normal;pointer-events:none;
+ transition:left .85s ease,top .85s ease;
+}
+.edb-watermark-video .edb-watermark-label{background:#0c25365e;color:#eafff2ba;text-shadow:0 1px 2px #000;font-weight:700;border:1px solid #e5fff31c}
+.edb-watermark-document .edb-watermark-label{background:#f1fffd64;color:#125c666e;text-shadow:0 0 1px #fff;font-weight:750;border:1px solid #2b7f722b}
+.edb-watermark-id{font-size:clamp(10px,1.15vw,13px);font-weight:700;max-width:100%}
+.edb-watermark-time{font-size:clamp(8px,.92vw,11px);font-weight:650;max-width:100%}
+@media(prefers-reduced-motion:reduce){.edb-protected-watermark .edb-watermark-label{transition:none!important}}
