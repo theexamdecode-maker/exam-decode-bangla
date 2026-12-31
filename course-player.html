@@ -163,7 +163,7 @@ button,input,select,textarea{max-width:100%;min-width:0}
 <link rel="stylesheet" href="/assets/upgrade.css">
 <link rel="stylesheet" href="/assets/course-material-preview.css">
 <script src="/assets/course-material-preview.js"></script>
-<meta name="theme-color" content="#07556e">
+<meta name="theme-color" content="#073d42">
 <!-- Exam Decode Bangla PWA -->
 <link rel="manifest" href="/manifest.json">
 <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png">
@@ -260,25 +260,32 @@ body.edb-video-open,html.edb-video-open{overflow:hidden!important;overscroll-beh
 }
 @media(prefers-reduced-motion:no-preference){#edbVideoDialog[open]{animation:vpAppear .16s ease-out}@keyframes vpAppear{from{opacity:.5}to{opacity:1}}}
 </style>
+<link rel="stylesheet" href="/assets/course-content-protection.css">
+<link rel="stylesheet" href="/assets/course-ocean-theme.css">
+<script src="/assets/course-content-protection.js"></script>
 </head>
 
-<body>
+<body class="edb-ocean-course">
 
-<header>
-  <div class="brand">EXAM DECODE BANGLA</div>
-  <div class="sub">Student Portal · Video Course</div>
+<header class="oc-topbar">
+  <div class="oc-brand">
+    <img src="/assets/exam-decode-logo.webp" alt="">
+    <div><div class="brand">EXAM DECODE BANGLA</div><div class="sub">Student Portal · Video Course</div></div>
+  </div>
+  <a class="oc-back" href="/student.html#my-courses">← My courses</a>
 </header>
 
 <main>
 
-  <div style="margin-bottom:16px">
+  <section class="oc-hero" aria-labelledby="courseTitle">
     <h1 id="courseTitle">Loading course…</h1>
-    <div id="courseDesc" class="muted"></div>
-  </div>
+    <div id="courseDesc"></div>
+    <p id="ocCourseStats" class="oc-course-stats"></p>
+  </section>
 
   <div class="layout">
 
-    <section class="panel">
+    <section class="panel oc-lesson-panel">
 
       <div class="edb-watch-card" id="player">
         <button class="edb-watch-button" id="watchVideo" type="button" disabled>
@@ -306,14 +313,14 @@ body.edb-video-open,html.edb-video-open{overflow:hidden!important;overscroll-beh
         <button id="markComplete" type="button" disabled>Mark complete</button>
         <p id="completionStatus" role="status">Loading lesson progress…</p>
       </div>
-      <p class="muted" style="font-size:12px;margin-top:18px">
+      <p class="oc-note">
         Tap Watch video or a lesson to open the full-frame player.
         On a phone, use landscape or fullscreen for a larger view.
       </p>
 
     </section>
 
-    <aside class="panel">
+    <aside class="panel oc-content-panel">
       <h2 style="margin-top:0">Course Content</h2>
       <div class="lesson-progress-summary">
         <span id="lessonProgressText">Loading progress…</span>
@@ -324,7 +331,7 @@ body.edb-video-open,html.edb-video-open{overflow:hidden!important;overscroll-beh
 
   </div>
 
-  <section id="community" class="panel" style="margin-top:20px" hidden>
+  <section id="community" class="panel oc-community" style="margin-top:20px" hidden>
     <h2>Course Community</h2>
     <p class="muted">Ask questions and discuss lessons with your classmates and course teacher.</p>
     <a id="communityLink" class="secondary" style="display:inline-block;margin-top:8px" href="#">Open Course Community →</a>
@@ -367,6 +374,7 @@ const headers={
   'Authorization':'Bearer '+(token||'')
 };
 
+let contentIdentity=null;
 let lessons=[];
 let current=-1;
 let completedLessonIds=new Set();
@@ -405,8 +413,13 @@ async function load(){
       throw Error(d.error||'Unable to load course');
     }
 
+    if(!window.EDBContentProtection)throw Error('Content protection did not load. Refresh the page.');
+    contentIdentity=await window.EDBContentProtection.getIdentity(token);
     $('courseTitle').textContent=d.course.name;
     $('courseDesc').textContent=d.course.description||'';
+    const count=(d.modules||[]).reduce((n,m)=>n+(m.lessons||[]).length,0);
+    const materials=(d.modules||[]).reduce((n,m)=>n+(m.materials||[]).length,0);
+    $('ocCourseStats').textContent=count+' video lesson'+(count===1?'':'s')+' · '+materials+' study material'+(materials===1?'':'s');
     $('communityLink').href='/course-community.html?course_id='+encodeURIComponent(courseId);
     $('community').hidden=false;
     $('playlist').innerHTML='';
@@ -459,7 +472,7 @@ async function load(){
           const name=document.createElement('span');name.textContent='📄 '+material.title;
           const action=document.createElement('button');action.type='button';
           action.textContent='View File';
-          action.onclick=()=>{if(!window.EDBMaterialPreview){alert('Material viewer did not load. Refresh the page.');return;}window.EDBMaterialPreview.open(material,token);};
+          action.onclick=()=>{if(!window.EDBMaterialPreview){alert('Material viewer did not load. Refresh the page.');return;}window.EDBMaterialPreview.open(material,token,{watermark:contentIdentity});};
           row.append(name,action);section.appendChild(row);
         }
       }
@@ -477,6 +490,7 @@ async function load(){
     await loadCourseProgress();
 
   }catch(e){
+    if(!contentIdentity){$('courseTitle').textContent='Course unavailable';$('watchDetail').textContent='Refresh or sign in again to access your course.';}
     $('playlist').textContent=e.message;
     completionLoading=false;
     setCompletionStatus('Progress unavailable.',true);
@@ -488,6 +502,13 @@ async function load(){
 // mounted until the student clicks Watch video / a lesson.
 const vpDialog=$('edbVideoDialog'),vpStage=$('vpStage'),vpMedia=$('vpMedia');
 let vpGeneration=0,vpRequest=null,vpRatio=16/9,vpReturnFocus=null,vpMountedLesson=-1;
+let vpWatermarkCleanup=null;
+function stopVPWatermark(){vpWatermarkCleanup?.();vpWatermarkCleanup=null;}
+function attachVPWatermark(){
+  stopVPWatermark();
+  if(!contentIdentity||!window.EDBContentProtection)throw Error('Student identity unavailable. Refresh or sign in again.');
+  vpWatermarkCleanup=window.EDBContentProtection.mount(vpMedia,contentIdentity,'video');
+}
 function videoIsOpen(){return vpDialog.hasAttribute('open');}
 
 function selectLesson(i){
@@ -526,12 +547,14 @@ function scheduleFit(){
   requestAnimationFrame(fitVideoFrame);
 }
 function popupMessage(text,retry=false){
+  stopVPWatermark();
   const box=document.createElement('div');box.className='vp-message';
   const message=document.createElement('span');message.textContent=text;box.appendChild(message);
   if(retry){const b=document.createElement('button');b.type='button';b.className='vp-btn';b.textContent='Retry video';b.addEventListener('click',()=>{if(videoIsOpen()&&current>=0)mountLesson(current);});box.appendChild(b);}
   vpMedia.replaceChildren(box);scheduleFit();
 }
 function clearVideo(){
+  stopVPWatermark();
   vpGeneration++;
   vpRequest?.abort();vpRequest=null;
   const video=vpMedia.querySelector('video');
@@ -585,7 +608,8 @@ async function mountLesson(i){
       const video=document.createElement('video');video.controls=true;video.playsInline=true;video.preload='metadata';
       video.setAttribute('playsinline','');video.setAttribute('webkit-playsinline','');
       // Request browser controls without a download button where supported.
-      video.setAttribute('controlsList','nodownload');
+      video.setAttribute('controlsList','nodownload nofullscreen noremoteplayback');
+      video.setAttribute('disablepictureinpicture','');video.setAttribute('disableremoteplayback','');
       video.setAttribute('aria-label',l.title);
       video.addEventListener('loadedmetadata',()=>{
         if(!isCurrentPlayback(generation,i))return;
@@ -598,7 +622,7 @@ async function mountLesson(i){
           popupMessage('The video could not load. Check your connection and try again.',true);
         }
       };
-      vpMedia.replaceChildren(video);video.src=url;scheduleFit();
+      vpMedia.replaceChildren(video);attachVPWatermark();video.src=url;scheduleFit();
     }else{
       const url=lessonEmbedURL(l),iframe=document.createElement('iframe');
       vpRatio=null;
@@ -612,7 +636,7 @@ async function mountLesson(i){
         // top-level navigation and downloads initiated by the embedded frame.
         // Preserve scripts and origin so the normal provider player can work.
         iframe.setAttribute('sandbox','allow-scripts allow-same-origin allow-forms');
-        iframe.setAttribute('allow',"autoplay; encrypted-media; picture-in-picture; fullscreen 'none'");
+        iframe.setAttribute('allow',"autoplay; encrypted-media; picture-in-picture 'none'; fullscreen 'none'");
         // Do not let the iframe become fullscreen separately from its mask.
         // The Exam Decode Bangla Fullscreen button expands the whole stage.
         const mask=document.createElement('div');mask.className='vp-drive-popout-mask';
@@ -628,12 +652,11 @@ async function mountLesson(i){
         vpMedia.replaceChildren(iframe,mask);
         $('vpHint').textContent='Use the player’s Fullscreen button or rotate your phone for a larger view.';
       }else{
-        // YouTube retains its own fullscreen and original provider controls.
-        iframe.setAttribute('allow','autoplay; encrypted-media; picture-in-picture; fullscreen');
-        iframe.setAttribute('allowfullscreen','');iframe.setAttribute('webkitallowfullscreen','');
+        // Keep fullscreen in our parent stage so the watermark stays visible.
+        iframe.setAttribute('allow',"autoplay; encrypted-media; picture-in-picture 'none'; fullscreen 'none'");
         vpMedia.replaceChildren(iframe);
       }
-      iframe.src=url;scheduleFit();
+      attachVPWatermark();iframe.src=url;scheduleFit();
     }
   }catch(e){
     if(e.name!=='AbortError'&&isCurrentPlayback(generation,i))popupMessage(e.message||'Video unavailable.',true);
@@ -676,16 +699,11 @@ async function fullscreenVideo(){
       if(document.exitFullscreen)await document.exitFullscreen();else document.webkitExitFullscreen?.();
       return;
     }
-    // iOS can enter native fullscreen for an HTML5 video, even if element
-    // fullscreen is not implemented for web app / iframe.
-    const video=vpMedia.querySelector('video');
+    // Only expand the parent stage, including its student watermark.
     if(vpStage.requestFullscreen){await vpStage.requestFullscreen();return;}
     if(vpStage.webkitRequestFullscreen){vpStage.webkitRequestFullscreen();return;}
-    if(video?.webkitEnterFullscreen){video.webkitEnterFullscreen();return;}
-  }catch{
-    const video=vpMedia.querySelector('video');if(video?.webkitEnterFullscreen){try{video.webkitEnterFullscreen();return;}catch{}}
-  }
-  $('vpHint').textContent='Fullscreen is not supported by this browser. Rotate your phone or use the fullscreen control inside the video.';
+  }catch{}
+  $('vpHint').textContent='Fullscreen is not supported by this browser. Rotate your phone to use the larger landscape player.';
 }
 $('watchVideo').addEventListener('click',()=>showVideo(current));
 $('vpClose').addEventListener('click',()=>closeVideo());
