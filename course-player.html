@@ -208,6 +208,14 @@ body.edb-video-open,html.edb-video-open{overflow:hidden!important;overscroll-beh
 #edbVideoDialog .vp-stage:-webkit-full-screen{width:100%;height:100%;background:#000}
 #edbVideoDialog .vp-media{display:flex;align-items:center;justify-content:center;position:relative;flex:none;width:100%;height:100%;min-width:0;min-height:0;max-width:100%;max-height:100%;overflow:hidden;background:#000}
 #edbVideoDialog .vp-media video,#edbVideoDialog .vp-media iframe{display:block!important;position:absolute!important;inset:0!important;width:100%!important;height:100%!important;max-width:none!important;max-height:none!important;margin:0!important;border:0!important;border-radius:0!important;background:#000!important;object-fit:contain!important;object-position:center!important}
+/* Cover only the Google Drive preview's small top-right pop-out control.
+   This stays attached to the frame when our own stage enters fullscreen.
+   Never place an overlay on a Google Drive video's main play/seek controls. */
+#edbVideoDialog .vp-drive-popout-mask{
+ position:absolute;z-index:5;top:0;right:0;width:56px;height:56px;
+ background:#141414;border-radius:0 0 0 8px;
+ pointer-events:auto;touch-action:manipulation;user-select:none;cursor:default;
+}
 #edbVideoDialog .vp-message{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:12px;max-width:560px;padding:15px;color:#d7e6f6;font:400 14px/1.6 system-ui,sans-serif;overflow:auto}
 #edbVideoDialog .vp-foot{display:flex;flex-direction:column;gap:8px;flex:none;padding:10px 16px;background:#12263b;border-top:1px solid #304252}
 #edbVideoDialog .vp-foot-actions{display:flex;align-items:center;gap:8px;justify-content:space-between}
@@ -588,11 +596,31 @@ async function mountLesson(i){
       const url=lessonEmbedURL(l),iframe=document.createElement('iframe');
       vpRatio=null;
       iframe.title=l.title||'Video lesson';
-      iframe.setAttribute('allow','autoplay; encrypted-media; picture-in-picture; fullscreen');
-      iframe.setAttribute('allowfullscreen','');iframe.setAttribute('webkitallowfullscreen','');
+      const isDrive=new URL(url).hostname==='drive.google.com';
       iframe.referrerPolicy='strict-origin-when-cross-origin';
       iframe.onerror=()=>{if(isCurrentPlayback(generation,i))popupMessage('The video provider could not load. Check your connection and retry.',true);};
-      vpMedia.replaceChildren(iframe);iframe.src=url;scheduleFit();
+      if(isDrive){
+        // Cross-origin iframe contents cannot be edited. A small visual mask
+        // obscures the usual pop-out location; sandbox denies popup creation,
+        // top-level navigation and downloads initiated by the embedded frame.
+        // Preserve scripts and origin so the normal provider player can work.
+        iframe.setAttribute('sandbox','allow-scripts allow-same-origin allow-forms');
+        iframe.setAttribute('allow',"autoplay; encrypted-media; picture-in-picture; fullscreen 'none'");
+        // Do not let the iframe become fullscreen separately from its mask.
+        // The Exam Decode Bangla Fullscreen button expands the whole stage.
+        const mask=document.createElement('div');mask.className='vp-drive-popout-mask';
+        mask.setAttribute('aria-hidden','true');
+        mask.addEventListener('click',event=>{event.preventDefault();event.stopPropagation();});
+        mask.addEventListener('contextmenu',event=>event.preventDefault());
+        vpMedia.replaceChildren(iframe,mask);
+        $('vpHint').textContent='Use the player’s Fullscreen button or rotate your phone for a larger view.';
+      }else{
+        // YouTube retains its own fullscreen and original provider controls.
+        iframe.setAttribute('allow','autoplay; encrypted-media; picture-in-picture; fullscreen');
+        iframe.setAttribute('allowfullscreen','');iframe.setAttribute('webkitallowfullscreen','');
+        vpMedia.replaceChildren(iframe);
+      }
+      iframe.src=url;scheduleFit();
     }
   }catch(e){
     if(e.name!=='AbortError'&&isCurrentPlayback(generation,i))popupMessage(e.message||'Video unavailable.',true);
