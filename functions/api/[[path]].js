@@ -2370,16 +2370,101 @@ async function handleSubmitCoursePayment(request, env) {
   return json({success:true,message:"Payment details submitted. Your request is pending verification."},201);
 }
 
-async function handleStudentPaymentHistory(request, env) {
+// Student-owned fee receipts, derived from the existing immutable approved
+// payment ledger. No payment approval, enrollment, tax or refund transfer here.
+async function studentInvoiceAccount(request,env){
   const user=await authenticateUser(request,env);
-  if(!user) return json({success:false,error:"Please login."},401);
+  if(!user)workspaceFail("Please sign in to view your payments.",401);
+  if(user.role!=="student")workspaceFail("Student account required.",403);
   await ensureWorkspaceSchema(env);
-  const result=await env.DB.prepare(`SELECT p.id,p.amount,p.utr_number,
-    CASE WHEN COALESCE(w.refunded,0)=1 THEN 'refunded' ELSE p.status END AS status,p.submitted_at,p.verified_at,p.rejection_reason,
-    c.name AS course_name,COALESCE(w.method,'UPI') AS method,w.payment_date
-    FROM payment_requests p JOIN courses c ON c.id=p.course_id LEFT JOIN edb_workspace_payments w ON w.payment_id=p.id
-    WHERE p.student_id=? AND COALESCE(w.hidden,0)=0 ORDER BY p.submitted_at DESC`).bind(user.id).all();
-  return json({success:true,payments:result.results||[]});
+  const meta=await workspaceUserMeta(env,user.id);
+  if(meta?.disabled||meta?.hidden)workspaceFail("Student account unavailable.",403);
+  return user;
+}
+function studentInvoicePaise(row){
+  const net=Math.round(Number(row.amount)*100);
+  if(!Number.isSafeInteger(net)||net<=0||net>10000000000||Math.abs(Number(row.amount)*100-net)>0.00002)return null;
+  const gross=row.gross_paise==null?net:Number(row.gross_paise),discount=row.discount_paise==null?0:Number(row.discount_paise);
+  if(!Number.isSafeInteger(gross)||!Number.isSafeInteger(discount)||gross<=0||discount<0||gross-discount!==net)return null;
+  return {gross_paise:gross,discount_paise:discount,net_paise:net};
+}
+async function studentInvoiceLedger(env,userId){
+  const db=env.DB;
+  const [ledger,batches]=await Promise.all([
+    db.prepare(`SELECT p.id,p.course_id,p.amount,p.utr_number,
+      CASE WHEN COALESCE(w.refunded,0)=1 THEN 'refunded' ELSE p.status END AS status,
+      p.submitted_at,p.verified_at,p.rejection_reason,c.name AS course_name,
+      COALESCE(w.method,'UPI') AS method,w.payment_date,COALESCE(w.manual,0) AS manual,
+      COALESCE(w.hidden,0) AS hidden,d.gross_paise,d.discount_paise
+      FROM payment_requests p JOIN courses c ON c.id=p.course_id
+      LEFT JOIN edb_workspace_payments w ON w.payment_id=p.id
+      LEFT JOIN edb_workspace_payment_discounts d ON d.payment_id=p.id
+      WHERE p.student_id=? ORDER BY p.submitted_at DESC,p.id DESC`).bind(userId).all(),
+    db.prepare(`SELECT DISTINCT b.payment_ids FROM edb_workspace_payment_batches b
+      JOIN json_each(CASE WHEN json_valid(b.payment_ids) THEN b.payment_ids ELSE '[]' END) AS j
+      JOIN payment_requests p ON p.id=j.value WHERE p.student_id=?`).bind(userId).all()
+  ]);
+  // Keep hidden rows internally to verify stable group membership, but never
+  // expose hidden payment details or groups that contain another student's IDs.
+  const rows=ledger.results||[],owned=new Map(rows.map(r=>[String(r.id),r])),grouped=new Map(),overlaps=new Set(),candidates=[];
+  for(const b of batches.results||[]){
+    let ids;try{ids=JSON.parse(b.payment_ids);}catch{continue;}
+    if(!Array.isArray(ids)||!ids.length||ids.length>10||new Set(ids).size!==ids.length||
+       ids.some(id=>typeof id!=="string"||!owned.has(id)))continue;
+    candidates.push(ids);
+    for(const id of ids){if(grouped.has(id))overlaps.add(id);grouped.set(id,ids);}
+  }
+  // Corrupt or overlapping batch references cannot merge unrelated receipts.
+  for(const ids of candidates)if(ids.some(id=>overlaps.has(id)))for(const id of ids)grouped.delete(id);
+  return {rows,owned,grouped};
+}
+function studentInvoiceSettled(row){return !row.hidden&&["approved","refunded"].includes(row.status);}
+function studentInvoiceGroup(ledger,row){
+  return (ledger.grouped.get(String(row.id))||[String(row.id)]).map(id=>ledger.owned.get(id)).filter(Boolean);
+}
+function studentInvoiceNumber(group){
+  return "EDB-INV-"+String(group[0].id);
+}
+function studentInvoiceLine(row){
+  const paise=studentInvoicePaise(row);
+  if(!paise)workspaceFail("Payment amount or discount needs review. Please contact support.",409);
+  return {payment_id:row.id,course_name:row.course_name||"Course",...paise,
+    status:row.status,date:row.payment_date||workspaceDateOf(row.submitted_at),method:row.method||"UPI",
+    reference:row.utr_number||row.id,reference_type:row.manual?"Ledger reference":"Transaction reference"};
+}
+async function handleStudentPaymentHistory(request, env) {
+  const user=await studentInvoiceAccount(request,env),ledger=await studentInvoiceLedger(env,user.id);
+  const payments=ledger.rows.filter(row=>!row.hidden).map(row=>{
+    const paise=studentInvoicePaise(row),settled=studentInvoiceSettled(row);
+    const group=studentInvoiceGroup(ledger,row),eligible=group.filter(studentInvoiceSettled);
+    // A consolidated receipt is offered only when its entire settled amount
+    // can be reconciled with the saved ledger/discount records.
+    const available=settled&&eligible.every(r=>!!studentInvoicePaise(r));
+    return {id:row.id,course_name:row.course_name,amount:Number(row.amount),utr_number:row.utr_number,status:row.status,
+      submitted_at:row.submitted_at,verified_at:row.verified_at,rejection_reason:row.rejection_reason,
+      method:row.method,payment_date:row.payment_date,manual:!!row.manual,
+      gross_amount:paise?paise.gross_paise/100:null,discount_amount:paise?paise.discount_paise/100:null,
+      invoice_available:available,invoice_number:available?studentInvoiceNumber(group):null,
+      invoice_payment_id:available?eligible[0].id:null};
+  });
+  return json({success:true,payments});
+}
+async function handleStudentInvoice(request,env,paymentId){
+  if(request.method!=="GET")return json({success:false,error:"Method not allowed."},405);
+  const user=await studentInvoiceAccount(request,env),ledger=await studentInvoiceLedger(env,user.id),row=ledger.owned.get(paymentId);
+  // Own approved or refund-recorded rows only; same 404 for missing, pending,
+  // hidden and someone else's payment (no identifier probing).
+  if(!row||!studentInvoiceSettled(row))workspaceFail("Invoice not available for this payment.",404);
+  const group=studentInvoiceGroup(ledger,row),settled=group.filter(studentInvoiceSettled),items=settled.map(studentInvoiceLine);
+  const gross=items.reduce((s,r)=>s+r.gross_paise,0),discount=items.reduce((s,r)=>s+r.discount_paise,0),
+    total=items.reduce((s,r)=>s+r.net_paise,0),refunded=items.filter(r=>r.status==="refunded").reduce((s,r)=>s+r.net_paise,0);
+  return json({success:true,invoice:{
+    number:studentInvoiceNumber(group),kind:"fee_receipt",student:{name:user.name,email:user.email},
+    generated_at:new Date().toISOString(),items,subtotal_paise:gross,discount_paise:discount,
+    recorded_payment_paise:total,refund_recorded_paise:refunded,paid_paise:total-refunded,
+    status:refunded===0?"paid":refunded===total?"refund_recorded":"partially_refunded",
+    excluded_count:group.filter(r=>!studentInvoiceSettled(r)&&!r.hidden).length
+  }});
 }
 
 async function handleAdminPaymentList(request,env){
@@ -3682,6 +3767,9 @@ export async function onRequest(context) {
     if (freeEnrol && request.method === "POST") return await handleFreeCourseEnrolment(request, env, freeEnrol[1]);
     if (path === "/student/payments" && request.method === "POST") return await handleSubmitCoursePayment(request, env);
     if (path === "/student/payments" && request.method === "GET") return await handleStudentPaymentHistory(request, env);
+    const invoicePath=path.match(/^\/student\/payments\/([A-Za-z0-9_-]{1,128})\/invoice$/);
+    if(invoicePath)return await handleStudentInvoice(request,env,invoicePath[1]);
+
     if (path === "/admin/payments" && request.method === "GET") return await handleAdminPaymentList(request, env);
     const paymentReview = path.match(/^\/admin\/payments\/([a-f0-9]+)\/(approve|reject)$/i);
     if (paymentReview && request.method === "POST") return await handleAdminVerifyPayment(request, env, paymentReview[1], paymentReview[2].toLowerCase());
