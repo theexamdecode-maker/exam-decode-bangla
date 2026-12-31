@@ -25,7 +25,7 @@
 .enroll-count{margin:14px 0 8px;color:var(--muted);font-size:13px;font-weight:650;min-height:20px}
 .enroll-search{display:flex;gap:8px;margin:16px 0 0;align-items:stretch}.enroll-search input{font:inherit;min-width:0;flex:1;border:1px solid #c5d8e7;border-radius:8px;background:#fff;padding:10px 12px;color:var(--ink)}
 .enroll-button{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:1px solid transparent;border-radius:8px;min-height:40px;padding:10px 13px;background:var(--teal);color:white;cursor:pointer;font:700 13px/1.3 system-ui;text-decoration:none;text-align:center;white-space:normal}
-.enroll-button.secondary{background:#fff;border-color:#cbdce8;color:#176caa}.enroll-button.blue{background:#1777b8}.enroll-button:disabled{opacity:.5;cursor:not-allowed}.enroll-button:hover:not(:disabled){filter:brightness(.96)}
+.enroll-button.danger{background:#fff1f1!important;color:#a8242e!important;border-color:#e9b7bb}.enroll-button.danger:hover:not(:disabled){background:#fde0e2!important;color:#921923!important}.enroll-button.secondary{background:#fff;border-color:#cbdce8;color:#176caa}.enroll-button.blue{background:#1777b8}.enroll-button:disabled{opacity:.5;cursor:not-allowed}.enroll-button:hover:not(:disabled){filter:brightness(.96)}
 .enroll-list{list-style:none;margin:0;padding:0}.enroll-row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:14px 0;border-top:1px solid #eaf0f5;min-width:0}
 .student-main{min-width:0;flex:1;overflow-wrap:anywhere}.student-main strong{display:block;font-size:14px}.student-main small{display:block;color:var(--muted);font-size:12px}.student-status{display:inline-block;font-size:11px;color:#89611b;background:#fff3d9;border-radius:999px;padding:2px 7px;font-weight:700;margin-top:5px}.student-status.active{color:#0b7758;background:#e1f6ef}.student-status.inactive{color:#576a7b;background:#edf0f3}
 .enroll-row .enroll-button{flex-shrink:0}.enroll-empty{padding:20px 4px;color:var(--muted);font-size:13px}.enroll-pager{display:flex;justify-content:space-between;align-items:center;gap:6px;margin-top:15px;border-top:1px solid #eaf0f5;padding-top:12px}.enroll-pager span{font-size:12px;color:var(--muted)}
@@ -71,14 +71,14 @@
     </section>
     <section class="enroll-panel" aria-labelledby="enrolledTitle">
       <h2 id="enrolledTitle">Enrolled students</h2>
-      <p class="muted">Students with active enrollment in this course.</p>
+      <p class="muted">Expand the enrolled list to search for students or remove course access.</p>
       <div class="drop-zone" id="dropZone" aria-label="Drop a student here to enroll">
         <span class="drop-icon" aria-hidden="true">↓</span>
         <strong>Drop student here</strong>
         <span class="muted">Drag a search result here, or use its + Enroll button.</span>
       </div>
       <details class="enrolled-roster" id="enrolledRoster">
-        <summary><span>View enrolled students</span><span id="rosterCount" class="roster-count">…</span></summary>
+        <summary><span>View / Remove enrolled students</span><span id="rosterCount" class="roster-count">…</span></summary>
         <div class="roster-body">
           <form class="enroll-search" id="enrolledSearch"><input type="search" id="enrolledQuery" placeholder="Search enrolled students…" maxlength="150" autocomplete="off" aria-label="Search enrolled students"><button class="enroll-button blue" type="submit">Search</button></form>
           <p class="enroll-count" id="enrolledCount" role="status"></p>
@@ -137,7 +137,7 @@
     dropZone.hidden=c.status==='archived';
     const note=$('courseNote');
     note.classList.toggle('warning',c.status!=='published');
-    note.textContent=c.status==='archived'?'This course is archived. Existing enrollments can be viewed, but students cannot be added.':
+    note.textContent=c.status==='archived'?'This course is archived. Existing enrollments can be viewed or removed, but students cannot be added.':
       c.status==='draft'?'Draft course: enrollments may be added now, but students cannot open course content until it is published. Manual enrollment does not create payments.':
       'Manual enrollment grants course access without creating or approving a payment. A student can keep all their other courses.';
   }
@@ -178,6 +178,10 @@
         const button=document.createElement('button');button.type='button';button.className='enroll-button';button.textContent='+ Enroll';button.disabled=adding||course?.status==='archived';
         button.setAttribute('aria-label','Enroll '+(student.name||student.email));
         button.addEventListener('click',()=>enroll(student));li.append(button);
+      }else{
+        const button=document.createElement('button');button.type='button';button.className='enroll-button danger';button.textContent='Remove';button.disabled=adding;
+        button.setAttribute('aria-label','Remove '+(student.name||student.email)+' from this course');
+        button.addEventListener('click',()=>removeEnrollment(student));li.append(button);
       }
       list.append(li);
     }
@@ -213,20 +217,41 @@
       if(!course) {$('courseName').textContent='Course unavailable';message(err.message,true);}
     }finally{if(seq===state.seq){state.loading=false;controls(view,state);}}
   }
+  function setMutationBusy(value){
+    adding=value;
+    if(value)clearDrag();
+    document.querySelectorAll('#availableList button').forEach(b=>b.disabled=value||course?.status==='archived');
+    document.querySelectorAll('#availableList .enroll-row').forEach(r=>r.draggable=!value&&course?.status!=='archived');
+    document.querySelectorAll('#enrolledList button').forEach(b=>b.disabled=value);
+  }
+  async function refreshAfterMutation(){
+    states.available.page=1;
+    const refreshAvailable=states.available.q.length>=2?load('available'):Promise.resolve();
+    await Promise.all([refreshAvailable,load('enrolled',{countOnly:true})]);
+    if(roster.open)await load('enrolled');
+  }
+  async function removeEnrollment(student){
+    if(adding||!course)return;
+    if(!confirm('Remove '+(student.name||student.email)+' from '+course.name+'?\n\nCourse access will stop. The student account, other courses, payments and saved progress will stay. You can enrol them again later.'))return;
+    setMutationBusy(true);message('Removing course access…');
+    try{
+      const d=await api({method:'DELETE',body:JSON.stringify({studentId:student.id})});
+      message(d.message);
+      await refreshAfterMutation();
+    }catch(err){message(err.message||'Could not remove course access.',true);}
+    finally{setMutationBusy(false);}
+  }
   async function enroll(student) {
     if(adding||!course||course.status==='archived')return;
     if(!confirm('Grant '+(student.name||student.email)+' ('+student.email+') access to '+course.name+'?\nNo payment will be created or approved.'))return;
-    adding=true;clearDrag();document.querySelectorAll('#availableList button').forEach(b=>b.disabled=true);document.querySelectorAll('#availableList .enroll-row').forEach(r=>r.draggable=false);
+    setMutationBusy(true);
     message('Enrolling student…');
     try{
       const d=await api({method:'POST',body:JSON.stringify({studentId:student.id})});
       message(d.message+(student.account_status==='Pending verification'?' The student must complete account verification before signing in.':''));
-      states.available.page=1;
-      const refreshAvailable=states.available.q.length>=2?load('available'):Promise.resolve();
-      await Promise.all([refreshAvailable,load('enrolled',{countOnly:true})]);
-      if(roster.open)await load('enrolled');
+      await refreshAfterMutation();
     }catch(err){message(err.message||'Enrollment failed.',true);}
-    finally{adding=false;document.querySelectorAll('#availableList button').forEach(b=>b.disabled=course?.status==='archived');document.querySelectorAll('#availableList .enroll-row').forEach(r=>r.draggable=course?.status!=='archived');}
+    finally{setMutationBusy(false);}
   }
   dropZone.addEventListener('dragover',e=>{if(!dragStudent||adding||course?.status==='archived')return;e.preventDefault();if(e.dataTransfer)e.dataTransfer.dropEffect='move';dropZone.classList.add('over');});
   dropZone.addEventListener('dragleave',e=>{if(!dropZone.contains(e.relatedTarget))dropZone.classList.remove('over');});
@@ -249,7 +274,7 @@
   }
   async function start(){
     if(!token){location.replace('/login.html');return;}
-    if(!/^[A-Za-z0-9_-]{1,128}$/.test(courseId)){$('courseName').textContent='Select a course';message('Open this page using Add / View Students from Course Management.',true);return;}
+    if(!/^[A-Za-z0-9_-]{1,128}$/.test(courseId)){$('courseName').textContent='Select a course';message('Open Students from Manage Course in Course Management.',true);return;}
     await load('enrolled',{countOnly:true});
   }
   start();
