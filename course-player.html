@@ -59,56 +59,6 @@ main{
   padding:18px;
 }
 
-.player{
-  position:relative;
-  width:100%;
-  aspect-ratio:16/9;
-  background:#07182b;
-  border-radius:10px;
-  overflow:hidden;
-}
-
-.player iframe,.player video{
-  position:absolute;
-  inset:0;
-  width:100%;
-  height:100%;
-  border:0;
-  z-index:1;
-}
-
-/* Transparent click shield over Google Drive pop-out area */
-.player-brand-shield{
-  position:absolute;
-  z-index:20;
-  top:0;
-  right:0;
-  width:110px;
-  height:100px;
-  background:transparent;
-  pointer-events:auto;
-  display:flex;
-  justify-content:flex-end;
-  align-items:flex-start;
-  padding:8px;
-}
-
-/* Exam Decode Bangla circular logo */
-.player-brand{
-  display:block;
-  width:68px;
-  height:68px;
-  object-fit:contain;
-  border-radius:50%;
-  background:transparent;
-  border:0;
-  padding:0;
-  box-shadow:none;
-  pointer-events:none;
-  user-select:none;
-  -webkit-user-drag:none;
-}
-
 .muted{color:var(--muted)}
 
 h1{
@@ -180,15 +130,7 @@ button:disabled{
 @media(max-width:800px){
   .layout{grid-template-columns:1fr}
 
-  .player-brand-shield{
-    width:100px;
-    height:90px;
-  }
 
-  .player-brand{
-    width:60px;
-    height:60px;
-  }
 }
 /* Self-reported lesson completion, compatible with external video embeds. */
 .lesson-progress-summary{margin:0 0 10px;font-size:13px;color:#475569}
@@ -231,6 +173,78 @@ button,input,select,textarea{max-width:100%;min-width:0}
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="stylesheet" href="/assets/pwa.css">
 <script defer src="/assets/pwa.js"></script>
+<style>
+/* Full-frame student video popup; no controls or provider UI are covered. */
+body.edb-video-open,html.edb-video-open{overflow:hidden!important;overscroll-behavior:none}
+#player.edb-watch-card{aspect-ratio:auto;min-height:190px;display:grid;place-items:center;padding:20px;background:radial-gradient(ellipse at 75% 10%,#237d932e,transparent 58%),linear-gradient(135deg,#102b4e,#07556e);color:#fff;border-radius:12px}
+#player .edb-watch-button{width:100%;height:100%;min-height:145px;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:10px;text-align:center;border:0!important;border-radius:9px;background:transparent!important;color:#f1faff!important;font:700 17px/1.3 system-ui,sans-serif;box-shadow:none;cursor:pointer}
+#player .edb-watch-button:disabled{opacity:.55;cursor:default}
+#player .edb-watch-icon{display:grid;place-items:center;width:62px;height:62px;border:1px solid #c8f0ff50;background:#e7f7ff24;border-radius:50%;font-size:25px;line-height:1;padding-left:3px;box-shadow:0 5px 20px #051e3360}
+#player .edb-watch-detail{color:#d4e9f5;font:400 12px/1.4 system-ui,sans-serif}
+#player .edb-watch-button:not(:disabled):hover .edb-watch-icon{background:#e4f5ff4a}
+#player .edb-watch-button:focus-visible{outline:3px solid #a3e5fa;outline-offset:3px}
+#player .player-message{min-height:145px;width:100%;color:#e6f2ff}
+#edbVideoDialog{box-sizing:border-box;border:1px solid #344758;padding:0;margin:auto;width:min(1120px,calc(100vw - 28px));max-width:none;height:min(820px,calc(100vh - 28px));height:min(820px,calc(100dvh - 28px));max-height:none;border-radius:15px;overflow:hidden;background:#081421;color:#eff7ff;box-shadow:0 18px 80px #0008;color-scheme:dark}
+#edbVideoDialog:not([open]){display:none!important}
+#edbVideoDialog[open]{display:flex;flex-direction:column}
+#edbVideoDialog::backdrop{background:#040b15d9}
+#edbVideoDialog[data-fallback="true"]{position:fixed;inset:0;z-index:99999}
+#edbVideoDialog *{box-sizing:border-box}
+#edbVideoDialog .vp-top{display:flex;align-items:center;justify-content:space-between;gap:10px;flex:none;padding:12px 16px;background:#12263b;border-bottom:1px solid #304252;min-width:0}
+#edbVideoDialog .vp-brand{display:flex;align-items:center;gap:10px;flex:1;min-width:0}
+#edbVideoDialog .vp-logo{width:42px;height:42px;max-width:none;flex:0 0 42px;object-fit:contain;border-radius:50%;background:transparent}
+#edbVideoDialog .vp-titles{min-width:0}
+#edbVideoDialog #vpTitle{font:700 clamp(15px,2vw,19px)/1.25 system-ui,sans-serif;margin:0;color:#f4f9ff;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+#edbVideoDialog #vpSubtitle{font:400 12px/1.35 system-ui,sans-serif;color:#a9bfd4;margin:4px 0 0;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+#edbVideoDialog .vp-top-actions{display:flex;align-items:center;gap:7px;flex:none}
+#edbVideoDialog .vp-btn{box-sizing:border-box;display:inline-flex;gap:6px;align-items:center;justify-content:center;min-height:43px;padding:8px 12px;border:1px solid #53677d!important;border-radius:9px;background:#22394f!important;color:#f2f8ff!important;font:650 13px/1.25 system-ui,sans-serif;cursor:pointer;box-shadow:none;white-space:nowrap}
+#edbVideoDialog .vp-btn:hover:not(:disabled){background:#30536f!important}
+#edbVideoDialog .vp-btn:disabled{opacity:.42;cursor:not-allowed}
+#edbVideoDialog .vp-btn:focus-visible{outline:3px solid #9cdef9;outline-offset:2px}
+#edbVideoDialog .vp-primary{background:#2563eb!important;border-color:#3776f5!important}
+#edbVideoDialog .vp-close{font-size:21px;line-height:1;min-width:45px}
+#edbVideoDialog .vp-stage{flex:1;min-height:0;min-width:0;position:relative;display:flex;align-items:center;justify-content:center;padding:0;background:#000;overflow:hidden}
+#edbVideoDialog .vp-stage:fullscreen{width:100%;height:100%;background:#000;display:flex;align-items:center;justify-content:center}
+#edbVideoDialog .vp-stage:-webkit-full-screen{width:100%;height:100%;background:#000}
+#edbVideoDialog .vp-media{display:flex;align-items:center;justify-content:center;position:relative;flex:none;width:100%;height:100%;min-width:0;min-height:0;max-width:100%;max-height:100%;overflow:hidden;background:#000}
+#edbVideoDialog .vp-media video,#edbVideoDialog .vp-media iframe{display:block!important;position:absolute!important;inset:0!important;width:100%!important;height:100%!important;max-width:none!important;max-height:none!important;margin:0!important;border:0!important;border-radius:0!important;background:#000!important;object-fit:contain!important;object-position:center!important}
+#edbVideoDialog .vp-message{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:12px;max-width:560px;padding:15px;color:#d7e6f6;font:400 14px/1.6 system-ui,sans-serif;overflow:auto}
+#edbVideoDialog .vp-foot{display:flex;flex-direction:column;gap:8px;flex:none;padding:10px 16px;background:#12263b;border-top:1px solid #304252}
+#edbVideoDialog .vp-foot-actions{display:flex;align-items:center;gap:8px;justify-content:space-between}
+#edbVideoDialog .vp-foot-actions .vp-btn{flex:0 1 auto}
+#edbVideoDialog .vp-hint{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px 10px;font:12px/1.35 system-ui,sans-serif;color:#b3c5d8}
+#edbVideoDialog .vp-hint p{margin:0}
+#edbVideoDialog #vpStatus[data-error="true"]{color:#ffd6a1}
+#edbVideoDialog #vpHint{overflow-wrap:anywhere}
+@media(max-width:760px){
+ #player.edb-watch-card{min-height:160px;padding:14px}
+ #player .edb-watch-button{min-height:132px}
+ #edbVideoDialog{position:fixed;inset:0;margin:0;width:100%;height:100vh;height:100dvh;max-width:none;max-height:none;border:0;border-radius:0;box-shadow:none}
+ #edbVideoDialog .vp-top{padding:8px max(9px,env(safe-area-inset-right)) 8px max(9px,env(safe-area-inset-left));padding-top:max(8px,env(safe-area-inset-top));gap:6px}
+ #edbVideoDialog .vp-logo{width:34px;height:34px;flex-basis:34px}
+ #edbVideoDialog .vp-brand{gap:6px}
+ #edbVideoDialog #vpTitle{font-size:15px}
+ #edbVideoDialog #vpSubtitle{font-size:11px}
+ #edbVideoDialog .vp-top-actions{gap:5px}
+ #edbVideoDialog .vp-top-actions .vp-btn{padding:7px 9px;min-height:42px}
+ #edbVideoDialog .vp-full-label{display:none}
+ #edbVideoDialog .vp-full-icon{font-size:20px;line-height:1}
+ #edbVideoDialog .vp-foot{padding:8px max(9px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(9px,env(safe-area-inset-left))}
+ #edbVideoDialog .vp-foot-actions{gap:6px}
+ #edbVideoDialog .vp-foot-actions .vp-btn{font-size:12px;padding:8px 8px;min-height:44px;white-space:normal;text-align:center;flex:1 1 auto}
+ #edbVideoDialog .vp-hint{font-size:11px}
+}
+@media(orientation:landscape) and (max-height:530px){
+ #edbVideoDialog{position:fixed;inset:0;margin:0;width:100%;height:100vh;height:100dvh;max-width:none;max-height:none;border:0;border-radius:0}
+ #edbVideoDialog .vp-top{padding:4px max(9px,env(safe-area-inset-right)) 4px max(9px,env(safe-area-inset-left));padding-top:max(4px,env(safe-area-inset-top))}
+ #edbVideoDialog .vp-logo{width:29px;height:29px;flex-basis:29px}
+ #edbVideoDialog .vp-top-actions .vp-btn{min-height:38px;padding:5px 8px}
+ #edbVideoDialog .vp-foot{padding:4px max(9px,env(safe-area-inset-right)) max(4px,env(safe-area-inset-bottom)) max(9px,env(safe-area-inset-left))}
+ #edbVideoDialog .vp-foot-actions .vp-btn{min-height:38px;padding:5px 8px}
+ #edbVideoDialog .vp-hint{display:none}
+}
+@media(prefers-reduced-motion:no-preference){#edbVideoDialog[open]{animation:vpAppear .16s ease-out}@keyframes vpAppear{from{opacity:.5}to{opacity:1}}}
+</style>
 </head>
 
 <body>
@@ -251,10 +265,12 @@ button,input,select,textarea{max-width:100%;min-width:0}
 
     <section class="panel">
 
-      <div class="player" id="player">
-        <div class="empty" style="color:white">
-          Select a lesson to start watching.
-        </div>
+      <div class="edb-watch-card" id="player">
+        <button class="edb-watch-button" id="watchVideo" type="button" disabled>
+          <span class="edb-watch-icon" aria-hidden="true">▶</span>
+          <span>Watch video</span>
+          <span class="edb-watch-detail" id="watchDetail">Select a lesson to start watching.</span>
+        </button>
       </div>
 
       <h2 id="lessonTitle">Choose a lesson</h2>
@@ -262,11 +278,11 @@ button,input,select,textarea{max-width:100%;min-width:0}
       <div id="lessonDuration" class="muted"></div>
 
       <div class="controls">
-        <button class="secondary" id="prev">
+        <button class="secondary" id="prev" disabled>
           Previous Lesson
         </button>
 
-        <button id="next">
+        <button id="next" disabled>
           Next Lesson
         </button>
       </div>
@@ -276,8 +292,8 @@ button,input,select,textarea{max-width:100%;min-width:0}
         <p id="completionStatus" role="status">Loading lesson progress…</p>
       </div>
       <p class="muted" style="font-size:12px;margin-top:18px">
-        Videos play inside the Exam Decode Bangla course player.
-        Download protection depends on the video provider.
+        Tap Watch video or a lesson to open the full-frame player.
+        On a phone, use landscape or fullscreen for a larger view.
       </p>
 
     </section>
@@ -299,6 +315,34 @@ button,input,select,textarea{max-width:100%;min-width:0}
     <a id="communityLink" class="secondary" style="display:inline-block;margin-top:8px" href="#">Open Course Community →</a>
   </section>
 </main>
+
+<dialog id="edbVideoDialog" aria-labelledby="vpTitle" aria-modal="true">
+  <div class="vp-top">
+    <div class="vp-brand">
+      <img class="vp-logo" src="/assets/exam-decode-logo.webp" alt="">
+      <div class="vp-titles">
+        <h2 id="vpTitle">Video lesson</h2>
+        <p id="vpSubtitle"></p>
+      </div>
+    </div>
+    <div class="vp-top-actions">
+      <button class="vp-btn" id="vpFullscreen" type="button" aria-label="Fullscreen video" title="Fullscreen video"><span class="vp-full-icon" aria-hidden="true">⛶</span><span class="vp-full-label">Fullscreen</span></button>
+      <button class="vp-btn vp-close" id="vpClose" type="button" aria-label="Close video player" title="Close video player">×</button>
+    </div>
+  </div>
+  <div class="vp-stage" id="vpStage"><div class="vp-media" id="vpMedia"></div></div>
+  <div class="vp-foot">
+    <div class="vp-foot-actions">
+      <button class="vp-btn" id="vpPrev" type="button" disabled>‹ Previous</button>
+      <button class="vp-btn vp-primary" id="vpComplete" type="button" disabled>Mark complete</button>
+      <button class="vp-btn" id="vpNext" type="button" disabled>Next ›</button>
+    </div>
+    <div class="vp-hint">
+      <p id="vpHint">Rotate your phone or tap Fullscreen for a larger view.</p>
+      <p id="vpStatus" role="status" aria-live="polite"></p>
+    </div>
+  </div>
+</dialog>
 
 <script>
 const token=sessionStorage.getItem('edb_token');
@@ -387,7 +431,7 @@ async function load(){
 
 
         b.addEventListener('click',()=>{
-          play(Number(b.dataset.index));
+          showVideo(Number(b.dataset.index));
         });
 
         section.appendChild(b);
@@ -409,10 +453,11 @@ async function load(){
 
     if(!lessons.length){
       if(!(d.modules||[]).length)$('playlist').textContent='No published course content is available yet.';
-      playerMessage('No published video lessons yet. Study materials, if available, are listed here.');
+      $('watchVideo').disabled=true;
+      $('watchDetail').textContent='No published video lessons yet. Study materials, if available, are listed here.';
       $('prev').disabled=true;$('next').disabled=true;
     }else{
-      play(0);
+      selectLesson(0);
     }
     await loadCourseProgress();
 
@@ -424,68 +469,202 @@ async function load(){
   }
 }
 
-function play(i){
+// Explicit selection and popup playback. The first lesson is selected but not
+// mounted until the student clicks Watch video / a lesson.
+const vpDialog=$('edbVideoDialog'),vpStage=$('vpStage'),vpMedia=$('vpMedia');
+let vpGeneration=0,vpRequest=null,vpRatio=16/9,vpReturnFocus=null,vpMountedLesson=-1;
+function videoIsOpen(){return vpDialog.hasAttribute('open');}
 
-  if(i<0||i>=lessons.length)return;
-
+function selectLesson(i){
+  if(i<0||i>=lessons.length)return false;
   current=i;
-
   const l=lessons[i];
-
-  if(l.video_provider==='private_upload'){
-    playerMessage('Loading video…');
-    fetch('/api/course-media/session',{method:'POST',headers,cache:'no-store'}).then(async response=>{
-      if(!response.ok)throw Error('Video access unavailable. Sign in again.');
-      if(current!==i)return;
-      const video=document.createElement('video');video.controls=true;video.playsInline=true;video.preload='metadata';video.src=l.media_url;
-      video.onerror=()=>{if(current===i)playerMessage('Video could not load. Please try again.');};
-      $('player').replaceChildren(video);
-    }).catch(err=>{if(current===i)playerMessage(err.message);});
-  }else{
-  let embed=l.embed_url;
-
-  if(!embed){
-
-    const v=String(l.youtube_video_id||'');
-
-    embed=v.startsWith('drive:')
-      ?'https://drive.google.com/file/d/'+
-        encodeURIComponent(v.slice(6))+'/preview'
-      :'https://www.youtube-nocookie.com/embed/'+
-        encodeURIComponent(v)+'?rel=0';
-  }
-
-  $('player').innerHTML=
-    '<iframe src="'+escapeHtml(embed)+
-    '" title="'+escapeHtml(l.title)+
-    '" allow="autoplay; encrypted-media; picture-in-picture" '+
-    'allowfullscreen '+
-    'referrerpolicy="strict-origin-when-cross-origin"></iframe>'+
-    '<div class="player-brand-shield" aria-label="Exam Decode Bangla">'+
-      '<img class="player-brand" '+
-      'src="/assets/exam-decode-logo.png" '+
-      'alt="Exam Decode Bangla">'+
-    '</div>';
-
-  }
-
   $('lessonTitle').textContent=l.title;
-
-  $('lessonDuration').textContent=
-    l.module_title+(l.duration?' · '+l.duration:'');
-
+  $('lessonDuration').textContent=l.module_title+(l.duration?' · '+l.duration:'');
+  $('watchVideo').disabled=false;
+  $('watchDetail').textContent='Open the video in a larger player.';
   document.querySelectorAll('.lesson').forEach((b,n)=>{
-    b.classList.toggle('active',n===i);
+    const selected=n===i;
+    b.classList.toggle('active',selected);
+    if(selected)b.setAttribute('aria-current','true');else b.removeAttribute('aria-current');
   });
-
-  $('prev').disabled=i===0;
-  $('next').disabled=i===lessons.length-1;
+  $('prev').disabled=i===0;$('next').disabled=i===lessons.length-1;
+  $('vpPrev').disabled=i===0;$('vpNext').disabled=i===lessons.length-1;
+  $('vpTitle').textContent=l.title;
+  $('vpSubtitle').textContent=[String($('courseTitle').textContent||''),l.module_title,l.duration].filter(Boolean).join(' · ');
   renderCompletion();
+  return true;
 }
+function fitVideoFrame(){
+  if(!videoIsOpen())return;
+  const w=vpStage.clientWidth,h=vpStage.clientHeight;
+  if(!w||!h)return;
+  // Embedded providers get the complete available viewport: Drive/YouTube
+  // determine their inner video aspect ratio and control placement. Native
+  // uploads use their actual metadata ratio. No cover crop.
+  const ratio=Number.isFinite(vpRatio)&&vpRatio>0?vpRatio:null;
+  const width=ratio?Math.min(w,h*ratio):w,height=ratio?width/ratio:h;
+  vpMedia.style.width=Math.max(1,Math.floor(width))+'px';
+  vpMedia.style.height=Math.max(1,Math.floor(height))+'px';
+}
+function scheduleFit(){
+  requestAnimationFrame(fitVideoFrame);
+}
+function popupMessage(text,retry=false){
+  const box=document.createElement('div');box.className='vp-message';
+  const message=document.createElement('span');message.textContent=text;box.appendChild(message);
+  if(retry){const b=document.createElement('button');b.type='button';b.className='vp-btn';b.textContent='Retry video';b.addEventListener('click',()=>{if(videoIsOpen()&&current>=0)mountLesson(current);});box.appendChild(b);}
+  vpMedia.replaceChildren(box);scheduleFit();
+}
+function clearVideo(){
+  vpGeneration++;
+  vpRequest?.abort();vpRequest=null;
+  const video=vpMedia.querySelector('video');
+  if(video){video.onerror=null;try{video.pause();video.removeAttribute('src');video.load();}catch{}}
+  const iframe=vpMedia.querySelector('iframe');
+  if(iframe){iframe.onerror=null;try{iframe.src='about:blank';}catch{}}
+  vpMedia.replaceChildren();
+  vpMountedLesson=-1;
+}
+function privateVideoURL(lesson){
+  const id=String(lesson.id||'');
+  if(!/^[a-f0-9]+$/i.test(id))throw Error('Invalid video reference.');
+  const expected='/api/course-media/file/'+encodeURIComponent(id);
+  const url=new URL(lesson.media_url||expected,location.origin);
+  if(url.origin!==location.origin||url.pathname!==expected||url.search||url.hash||url.username||url.password)throw Error('Invalid private video reference.');
+  return url.pathname;
+}
+function lessonEmbedURL(lesson){
+  const marker=String(lesson.youtube_video_id||'').trim();
+  if(/^drive:[A-Za-z0-9_-]{10,128}$/.test(marker))return 'https://drive.google.com/file/d/'+encodeURIComponent(marker.slice(6))+'/preview';
+  if(/^[A-Za-z0-9_-]{11}$/.test(marker))return 'https://www.youtube-nocookie.com/embed/'+encodeURIComponent(marker)+'?rel=0&playsinline=1';
+  // Compatibility for earlier content responses carrying only an embed URL.
+  try{
+    const u=new URL(lesson.embed_url);
+    if(u.protocol!=='https:'||u.username||u.password||u.port)throw Error();
+    if(u.hostname==='drive.google.com'){
+      const id=u.pathname.match(/^\/file\/d\/([A-Za-z0-9_-]{10,128})\/preview\/?$/)?.[1];
+      if(id)return 'https://drive.google.com/file/d/'+encodeURIComponent(id)+'/preview';
+    }
+    if(['www.youtube-nocookie.com','www.youtube.com','youtube-nocookie.com','youtube.com'].includes(u.hostname)){
+      const id=u.pathname.match(/^\/embed\/([A-Za-z0-9_-]{11})\/?$/)?.[1];
+      if(id)return 'https://www.youtube-nocookie.com/embed/'+encodeURIComponent(id)+'?rel=0&playsinline=1';
+    }
+  }catch{}
+  throw Error('This video link is unavailable or unsupported.');
+}
+function isCurrentPlayback(generation,index){return videoIsOpen()&&vpGeneration===generation&&current===index;}
+async function mountLesson(i){
+  if(!videoIsOpen()||i!==current||i<0||i>=lessons.length)return;
+  clearVideo();vpRatio=16/9;const generation=vpGeneration,l=lessons[i];vpMountedLesson=i;
+  $('vpHint').textContent='Rotate your phone or tap Fullscreen for a larger view.';
+  popupMessage('Loading video…');
+  try{
+    if(l.video_provider==='private_upload'){
+      const url=privateVideoURL(l),controller=new AbortController();vpRequest=controller;
+      // Keep the existing signed-in HttpOnly media session and per-range authorization.
+      const response=await fetch('/api/course-media/session',{method:'POST',headers,cache:'no-store',credentials:'same-origin',signal:controller.signal});
+      if(!response.ok)throw Error('Video access unavailable. Sign in again, or retry.');
+      if(!isCurrentPlayback(generation,i))return;
+      vpRequest=null;
+      const video=document.createElement('video');video.controls=true;video.playsInline=true;video.preload='metadata';
+      video.setAttribute('playsinline','');video.setAttribute('webkit-playsinline','');
+      // Request browser controls without a download button where supported.
+      video.setAttribute('controlsList','nodownload');
+      video.setAttribute('aria-label',l.title);
+      video.addEventListener('loadedmetadata',()=>{
+        if(!isCurrentPlayback(generation,i))return;
+        if(video.videoWidth>0&&video.videoHeight>0){vpRatio=video.videoWidth/video.videoHeight;fitVideoFrame();}
+      });
+      video.onerror=()=>{
+        if(isCurrentPlayback(generation,i)){
+          video.onerror=null;
+          try{video.pause();video.removeAttribute('src');video.load();}catch{}
+          popupMessage('The video could not load. Check your connection and try again.',true);
+        }
+      };
+      vpMedia.replaceChildren(video);video.src=url;scheduleFit();
+    }else{
+      const url=lessonEmbedURL(l),iframe=document.createElement('iframe');
+      vpRatio=null;
+      iframe.title=l.title||'Video lesson';
+      iframe.setAttribute('allow','autoplay; encrypted-media; picture-in-picture; fullscreen');
+      iframe.setAttribute('allowfullscreen','');iframe.setAttribute('webkitallowfullscreen','');
+      iframe.referrerPolicy='strict-origin-when-cross-origin';
+      iframe.onerror=()=>{if(isCurrentPlayback(generation,i))popupMessage('The video provider could not load. Check your connection and retry.',true);};
+      vpMedia.replaceChildren(iframe);iframe.src=url;scheduleFit();
+    }
+  }catch(e){
+    if(e.name!=='AbortError'&&isCurrentPlayback(generation,i))popupMessage(e.message||'Video unavailable.',true);
+  }
+}
+function showVideo(i){
+  if(!selectLesson(i))return;
+  if(!videoIsOpen()){
+    vpReturnFocus=document.activeElement;
+    // Shared navigation wraps page content; keep the modal at document root.
+    if(vpDialog.parentElement!==document.body)document.body.appendChild(vpDialog);
+    try{
+      if(typeof vpDialog.showModal==='function')vpDialog.showModal();
+      else throw Error('Modal unavailable');
+    }catch{vpDialog.dataset.fallback='true';vpDialog.setAttribute('open','');}
+    document.body.classList.add('edb-video-open');document.documentElement.classList.add('edb-video-open');
+    $('vpClose').focus({preventScroll:true});
+  }
+  if(vpMountedLesson!==i)mountLesson(i);
+  scheduleFit();
+}
+function unlockVideoModal(){
+  document.body.classList.remove('edb-video-open');document.documentElement.classList.remove('edb-video-open');
+}
+function closeVideo(restoreFocus=true){
+  const full=document.fullscreenElement||document.webkitFullscreenElement;
+  if(full&&vpDialog.contains(full)){try{const out=document.exitFullscreen?document.exitFullscreen():document.webkitExitFullscreen?.();out?.catch?.(()=>{});}catch{}}
+  clearVideo();
+  if(videoIsOpen()){
+    if(typeof vpDialog.close==='function')vpDialog.close();else vpDialog.removeAttribute('open');
+  }
+  unlockVideoModal();
+  if(restoreFocus&&vpReturnFocus?.isConnected){try{vpReturnFocus.focus({preventScroll:true});}catch{}}
+  vpReturnFocus=null;
+}
+async function fullscreenVideo(){
+  const full=document.fullscreenElement||document.webkitFullscreenElement;
+  try{
+    if(full&&vpDialog.contains(full)){
+      if(document.exitFullscreen)await document.exitFullscreen();else document.webkitExitFullscreen?.();
+      return;
+    }
+    // iOS can enter native fullscreen for an HTML5 video, even if element
+    // fullscreen is not implemented for web app / iframe.
+    const video=vpMedia.querySelector('video');
+    if(vpStage.requestFullscreen){await vpStage.requestFullscreen();return;}
+    if(vpStage.webkitRequestFullscreen){vpStage.webkitRequestFullscreen();return;}
+    if(video?.webkitEnterFullscreen){video.webkitEnterFullscreen();return;}
+  }catch{
+    const video=vpMedia.querySelector('video');if(video?.webkitEnterFullscreen){try{video.webkitEnterFullscreen();return;}catch{}}
+  }
+  $('vpHint').textContent='Fullscreen is not supported by this browser. Rotate your phone or use the fullscreen control inside the video.';
+}
+$('watchVideo').addEventListener('click',()=>showVideo(current));
+$('vpClose').addEventListener('click',()=>closeVideo());
+$('vpFullscreen').addEventListener('click',fullscreenVideo);
+$('vpPrev').addEventListener('click',()=>showVideo(current-1));
+$('vpNext').addEventListener('click',()=>showVideo(current+1));
+$('vpComplete').addEventListener('click',toggleLessonCompletion);
+vpDialog.addEventListener('cancel',event=>{event.preventDefault();closeVideo();});
+vpDialog.addEventListener('close',()=>{if(!videoIsOpen()){clearVideo();unlockVideoModal();}});
+document.addEventListener('fullscreenchange',scheduleFit);
+document.addEventListener('webkitfullscreenchange',scheduleFit);
+window.addEventListener('resize',scheduleFit,{passive:true});
+window.addEventListener('orientationchange',scheduleFit,{passive:true});
+window.visualViewport?.addEventListener('resize',scheduleFit,{passive:true});
+if(typeof ResizeObserver!=='undefined')new ResizeObserver(scheduleFit).observe(vpStage);
+document.addEventListener('keydown',event=>{if(event.key==='Escape'&&videoIsOpen()&&vpDialog.dataset.fallback==='true'){event.preventDefault();closeVideo();}});
+window.addEventListener('pagehide',()=>{if(videoIsOpen())closeVideo(false);});
 
-function playerMessage(text){const message=document.createElement('div');message.className='player-message';message.textContent=text;$('player').replaceChildren(message);}
 function setCompletionStatus(message,isError=false){
-  const el=$('completionStatus');el.textContent=message;el.dataset.error=String(isError);
+  for(const id of ['completionStatus','vpStatus']){const el=$(id);el.textContent=message;el.dataset.error=String(isError);}
 }
 function renderCompletion(){
   const completed=lessons.filter(l=>completedLessonIds.has(String(l.id))).length;
@@ -494,9 +673,10 @@ function renderCompletion(){
   $('lessonProgressText').textContent=completionReady?(total?completed+' of '+total+' lessons complete · '+percent+'%':'No published lessons yet'):completionLoading?'Loading progress…':'Progress unavailable';
   const bar=$('lessonProgressBar');bar.hidden=!completionReady||!total;bar.value=percent;
   const marked=current>=0&&completedLessonIds.has(String(lessons[current]?.id));
-  const button=$('markComplete');
-  button.disabled=!completionReady||savingCompletion||current<0;
-  button.textContent=savingCompletion?'Saving…':marked?'Mark incomplete':'Mark complete';
+  for(const id of ['markComplete','vpComplete']){
+    const button=$(id);button.disabled=!completionReady||savingCompletion||current<0;
+    button.textContent=savingCompletion?'Saving…':marked?'Mark incomplete':'Mark complete';
+  }
   document.querySelectorAll('.lesson').forEach((b,i)=>{
     const label=b.querySelector('.lesson-complete-indicator');
     if(label)label.hidden=!completionReady||!completedLessonIds.has(String(lessons[i]?.id));
@@ -534,20 +714,9 @@ async function toggleLessonCompletion(){
   finally{savingCompletion=false;renderCompletion();}
 }
 
-function escapeHtml(s){
-
-  return String(s).replace(/[&<>"']/g,c=>({
-    '&':'&amp;',
-    '<':'&lt;',
-    '>':'&gt;',
-    '"':'&quot;',
-    "'":'&#39;'
-  }[c]));
-}
-
 $('markComplete').onclick=toggleLessonCompletion;
-$('prev').onclick=()=>play(current-1);
-$('next').onclick=()=>play(current+1);
+$('prev').onclick=()=>showVideo(current-1);
+$('next').onclick=()=>showVideo(current+1);
 
 load();
 </script>
