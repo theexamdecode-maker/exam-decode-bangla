@@ -752,21 +752,20 @@ async function handleLogin(request, env) {
     nowMs + 30 * 24 * 60 * 60 * 1000
   ).toISOString();
 
-  await env.DB.prepare(`
-    INSERT INTO sessions
-    (
-      id,
-      user_id,
-      token_hash,
-      expires_at
-    )
-    VALUES (?, ?, ?, ?)
-  `).bind(
-    randomHex(16),
-    user.id,
-    tokenHash,
-    expires
-  ).run();
+  // Login history is independent of short-lived/deleted session rows.
+  // A successful response is issued only after session and event commit together.
+  const role = await workspaceEffectiveRole(env,user),sessionId=randomHex(16);
+  const loggedInAt=new Date().toISOString();
+  const device=loginDevice(request.headers.get("User-Agent")||"");
+  await ensureLoginActivitySchema(env);
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO sessions (id,user_id,token_hash,expires_at) VALUES (?,?,?,?)")
+      .bind(sessionId,user.id,tokenHash,expires),
+    env.DB.prepare(`INSERT INTO edb_login_activity
+      (session_id,user_id,account_role,logged_in_at,expires_at,device,browser,source)
+      VALUES (?,?,?,?,?,?,?,'recorded')`)
+      .bind(sessionId,user.id,role,loggedInAt,expires,device.device,device.browser)
+  ]);
 
   return json({
     success: true,
@@ -776,11 +775,132 @@ async function handleLogin(request, env) {
       id: user.id,
       name: user.name,
       email: user.email,
-      role: await workspaceEffectiveRole(env,user)
+      role
     },
 
     message: "Login successful."
   });
+}
+
+
+// =====================================================
+// ADMIN LOGIN ACTIVITY - durable successful-login events
+// No password, token, IP address or raw user agent is copied into this log.
+// =====================================================
+const loginActivitySchemas=new WeakMap();
+async function ensureLoginActivitySchema(env){
+  const db=env.DB;let task=loginActivitySchemas.get(db);
+  if(!task){
+    task=db.batch([
+      db.prepare(`CREATE TABLE IF NOT EXISTS edb_login_activity (
+        session_id TEXT PRIMARY KEY,user_id TEXT NOT NULL,account_role TEXT NOT NULL,
+        logged_in_at TEXT NOT NULL,expires_at TEXT NOT NULL,
+        device TEXT NOT NULL DEFAULT 'Unknown',browser TEXT NOT NULL DEFAULT 'Unknown',
+        source TEXT NOT NULL DEFAULT 'recorded',logged_out_at TEXT)`),
+      db.prepare("CREATE INDEX IF NOT EXISTS idx_edb_login_activity_time ON edb_login_activity(logged_in_at DESC)"),
+      db.prepare("CREATE INDEX IF NOT EXISTS idx_edb_login_activity_user ON edb_login_activity(user_id,logged_in_at DESC)"),
+      db.prepare("CREATE TABLE IF NOT EXISTS edb_login_activity_meta (key TEXT PRIMARY KEY)"),
+      // One-time additive backfill. Only sessions still present can be recovered.
+      // A normalized UTC ISO timestamp permits consistent IST date filtering.
+      db.prepare(`INSERT OR IGNORE INTO edb_login_activity
+        (session_id,user_id,account_role,logged_in_at,expires_at,source)
+        SELECT s.id,s.user_id,COALESCE(u.role,'unknown'),
+          strftime('%Y-%m-%dT%H:%M:%fZ',s.created_at),s.expires_at,'existing_session'
+        FROM sessions s LEFT JOIN users u ON u.id=s.user_id
+        WHERE strftime('%Y-%m-%dT%H:%M:%fZ',s.created_at) IS NOT NULL
+          AND NOT EXISTS (SELECT 1 FROM edb_login_activity_meta WHERE key='initial-backfill-v1')`),
+      db.prepare("INSERT OR IGNORE INTO edb_login_activity_meta(key) VALUES ('initial-backfill-v1')")
+    ]).catch(e=>{loginActivitySchemas.delete(db);throw e;});
+    loginActivitySchemas.set(db,task);
+  }
+  await task;
+}
+function loginDevice(raw){
+  const ua=String(raw).slice(0,512);
+  let device="Unknown",browser="Unknown";
+  if(/iPhone|iPod/i.test(ua))device="iPhone";
+  else if(/iPad/i.test(ua)||/Macintosh.*Mobile/i.test(ua))device="iPad";
+  else if(/Android/i.test(ua))device=/Mobile/i.test(ua)?"Android phone":"Android tablet";
+  else if(/Windows/i.test(ua))device="Windows";
+  else if(/Macintosh|Mac OS X/i.test(ua))device="Mac";
+  else if(/CrOS/i.test(ua))device="ChromeOS";
+  else if(/Linux/i.test(ua))device="Linux";
+  if(/Edg(?:A|iOS)?\//i.test(ua))browser="Edge";
+  else if(/OPR\/|Opera/i.test(ua))browser="Opera";
+  else if(/SamsungBrowser\//i.test(ua))browser="Samsung Internet";
+  else if(/Firefox\/|FxiOS\//i.test(ua))browser="Firefox";
+  else if(/Chrome\/|CriOS\//i.test(ua))browser="Chrome";
+  else if(/Safari\//i.test(ua))browser="Safari";
+  return {device,browser};
+}
+function loginActivityDate(value,label){
+  if(!value)return null;
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(value))workspaceFail("Invalid "+label+".");
+  const d=new Date(value+"T00:00:00Z");
+  if(!Number.isFinite(d.getTime())||d.toISOString().slice(0,10)!==value)workspaceFail("Invalid "+label+".");
+  return new Date(value+"T00:00:00+05:30").getTime();
+}
+async function handleAdminLoginActivity(request,env){
+  const auth=await requireStudentAdmin(request,env);
+  if(auth.error)return auth.error;
+  if(request.method!=="GET")return json({success:false,error:"Method not allowed."},405);
+  try{
+    const params=new URL(request.url).searchParams;
+    const q=(params.get("q")||"").trim().toLowerCase();
+    if(q.length>150)workspaceFail("Search must be at most 150 characters.");
+    const role=params.get("role")||"";
+    if(role&&!["student","teacher","admin","super_admin","academic_staff","content_manager","support_staff","unknown"].includes(role))workspaceFail("Invalid account role.");
+    const from=loginActivityDate(params.get("from"),"start date"),to=loginActivityDate(params.get("to"),"end date");
+    if(from!==null&&to!==null&&from>to)workspaceFail("Start date must be before the end date.");
+    const page=Number(params.get("page")||1),limit=25;
+    if(!Number.isSafeInteger(page)||page<1||page>100000)workspaceFail("Invalid page.");
+    await ensureLoginActivitySchema(env);
+    const where=`FROM edb_login_activity a LEFT JOIN users u ON u.id=a.user_id
+      LEFT JOIN sessions s ON s.id=a.session_id AND s.user_id=a.user_id
+      WHERE (?='' OR a.account_role=?) AND (?='' OR a.logged_in_at>=?)
+        AND (?='' OR a.logged_in_at<?)
+        AND (?='' OR instr(lower(COALESCE(u.name,'')),?)>0 OR instr(lower(COALESCE(u.email,'')),?)>0
+          OR instr(lower(CASE WHEN u.phone LIKE 'edb-unassigned:%' THEN '' ELSE COALESCE(u.phone,'') END),?)>0
+          OR instr(lower(a.user_id),?)>0)`;
+    const start=from===null?"":new Date(from).toISOString(),end=to===null?"":new Date(to+86400000).toISOString();
+    const args=[role,role,start,start,end,end,q,q,q,q,q],now=new Date().toISOString();
+    const [summary,rows]=await Promise.all([
+      env.DB.prepare(`SELECT COUNT(*) AS total,COUNT(DISTINCT a.user_id) AS accounts,
+        COALESCE(SUM(CASE WHEN a.logged_out_at IS NULL AND s.id IS NOT NULL AND s.expires_at>? AND u.status='active' AND u.email_verified=1 THEN 1 ELSE 0 END),0) AS valid_sessions
+        ${where}`).bind(now,...args).first(),
+      env.DB.prepare(`SELECT a.user_id,a.account_role,a.logged_in_at,a.expires_at,a.device,a.browser,a.source,a.logged_out_at,
+        u.name,u.email,u.phone,
+        CASE WHEN a.logged_out_at IS NOT NULL THEN 'logged_out' WHEN s.id IS NOT NULL AND s.expires_at>? AND u.status='active' AND u.email_verified=1 THEN 'valid'
+          WHEN a.expires_at<=? THEN 'expired' ELSE 'ended' END AS session_status
+        ${where} ORDER BY a.logged_in_at DESC,a.session_id DESC LIMIT ? OFFSET ?`)
+        .bind(now,now,...args,limit,(page-1)*limit).all()
+    ]);
+    return json({success:true,page,limit,total:Number(summary?.total||0),accounts:Number(summary?.accounts||0),
+      valid_sessions:Number(summary?.valid_sessions||0),entries:(rows.results||[]).map(r=>({
+        user_id:r.user_id,name:r.name||"Unknown account",email:r.email||"",phone:workspaceDisplayPhone(r.phone),
+        role:r.account_role,logged_in_at:r.logged_in_at,expires_at:r.expires_at,device:r.device,browser:r.browser,
+        source:r.source,logged_out_at:r.logged_out_at,session_status:r.session_status
+      }))});
+  }catch(e){
+    if(e.workspaceStatus)return json({success:false,error:e.message},e.workspaceStatus);
+    console.error("Login activity unavailable:",e.message);
+    return json({success:false,error:"Unable to load login activity. Please try again."},500);
+  }
+}
+async function logoutWithActivity(env,token){
+  const hash=await sha256(token);
+  try{
+    await ensureLoginActivitySchema(env);
+    await env.DB.batch([
+      env.DB.prepare(`UPDATE edb_login_activity SET logged_out_at=COALESCE(logged_out_at,?)
+        WHERE session_id IN (SELECT id FROM sessions WHERE token_hash=?)`).bind(new Date().toISOString(),hash),
+      env.DB.prepare("DELETE FROM sessions WHERE token_hash=?").bind(hash)
+    ]);
+  }catch(e){
+    // Never block logout solely because optional history archival failed.
+    console.warn("Login history logout update skipped:",e.message);
+    await env.DB.prepare("DELETE FROM sessions WHERE token_hash=?").bind(hash).run();
+  }
 }
 
 // =====================================================
@@ -2211,8 +2331,22 @@ async function handleCommunityNotices(request,env,part,waitUntil){
     WHERE m.author_id<>u.id AND m.id>COALESCE(rd.last_read_id,0) AND ${communityRecipientSQL()}
     GROUP BY c.id,c.name ORDER BY latest DESC`).bind(user.id).all();
   const courses=groups.results||[],unread=courses.reduce((a,b)=>a+Number(b.unread||0),0);
+  // The popup can also open accessible course discussions with no unread messages.
+  // Keep the directory opt-in so background badge polling remains unchanged.
+  let available_courses;
+  if(new URL(request.url).searchParams.get("directory")==="1"){
+    const directory=await db.prepare(`SELECT c.id AS course_id,c.name,COALESCE(cs.enabled,1) AS enabled
+      FROM courses c LEFT JOIN edb_workspace_courses w ON w.course_id=c.id
+      LEFT JOIN edb_course_community_settings cs ON cs.course_id=c.id
+      WHERE COALESCE(w.archived,0)=0 AND (? IN ('admin','super_admin')
+        OR (?='teacher' AND w.teacher_id=?)
+        OR (?='student' AND c.status='published' AND EXISTS(
+          SELECT 1 FROM enrollments e WHERE e.course_id=c.id AND e.student_id=? AND e.status='active')))
+      ORDER BY c.name COLLATE NOCASE,c.id`).bind(role,role,user.id,role,user.id).all();
+    available_courses=(directory.results||[]).map(c=>({course_id:c.course_id,name:c.name,enabled:Number(c.enabled)!==0}));
+  }
   kickCommunityPush(env,waitUntil);
-  return json({success:true,role:role==="super_admin"?"admin":role,unread,courses,push_configured:!!vapid});
+  return json({success:true,role:role==="super_admin"?"admin":role,unread,courses,...(available_courses?{available_courses}:{}),push_configured:!!vapid});
 }
 
 async function handleCourseCommunity(request,env,courseId,messageId=null,waitUntil=null){
@@ -3676,7 +3810,7 @@ export async function onRequest(context) {
 
     if(path==="/logout" && request.method==="POST") {
       const token=(request.headers.get("Authorization")||"").match(/^Bearer\s+([a-f0-9]{64})$/i)?.[1];
-      if(token) await env.DB.prepare("DELETE FROM sessions WHERE token_hash=?").bind(await sha256(token)).run();
+      if(token) await logoutWithActivity(env,token);
       return json({success:true});
     }
     if(path==="/teacher/courses" && request.method==="GET") {
@@ -3692,6 +3826,7 @@ export async function onRequest(context) {
     if (path === "/verify-email" && request.method === "POST") return await handleVerify(request, env);
     if (path === "/resend-otp" && request.method === "POST") return await handleResend(request, env);
     if (path === "/login" && request.method === "POST") return await handleLogin(request, env);
+    if (path === "/admin/login-activity" || path === "/admin/login-activity/") return await handleAdminLoginActivity(request,env);
 
     if (path === "/developer/settings" && ["GET","PUT"].includes(request.method)) return await handleDeveloperSettings(request, env);
     if (path === "/developer/notifications" && ["GET","POST"].includes(request.method)) return await handleDeveloperNotifications(request, env);
