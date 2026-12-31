@@ -2227,12 +2227,12 @@ async function pushAuthorization(vapid,endpoint){
   const input=jwtHead+"."+jwtBody,signature=new Uint8Array(await crypto.subtle.sign({name:"ECDSA",hash:"SHA-256"},vapid.key,pushEncoder.encode(input)));
   return "vapid t="+input+"."+pushB64(signature)+", k="+vapid.publicKey;
 }
-async function pushSend(vapid,sub){
+async function pushSend(vapid,sub,type="community"){
   const endpoint=pushEndpoint(sub.endpoint);if(!endpoint)return 410;
   // Never place message text, names, course titles, or authentication tokens on a lock screen.
-  const payload=await pushEncrypt(sub,pushEncoder.encode(JSON.stringify({type:"community"})));
+  const payload=await pushEncrypt(sub,pushEncoder.encode(JSON.stringify({type})));
   const auth=await pushAuthorization(vapid,endpoint);
-  const r=await fetch(endpoint,{method:"POST",redirect:"manual",headers:{"Content-Type":"application/octet-stream","Content-Encoding":"aes128gcm","Authorization":auth,"TTL":"3600","Urgency":"normal","Topic":"edb-community"},body:payload,signal:AbortSignal.timeout(6000)});
+  const r=await fetch(endpoint,{method:"POST",redirect:"manual",headers:{"Content-Type":"application/octet-stream","Content-Encoding":"aes128gcm","Authorization":auth,"TTL":"3600","Urgency":"normal","Topic":type==="admin-message"?"edb-admin-msg":"edb-community"},body:payload,signal:AbortSignal.timeout(6000)});
   return r.status;
 }
 function communityRecipientSQL(){
@@ -2288,6 +2288,268 @@ async function handleCommunityRead(request,env,id){
     ON CONFLICT(user_id,course_id) DO UPDATE SET last_read_id=MAX(last_read_id,excluded.last_read_id)`).bind(a.user.id,id,row.id).run();
   return json({success:true});
 }
+// Private Admin inbox. A broadcast uses one message and a snapshot of its recipients.
+const adminMessageSchemas=new WeakMap();
+async function ensureAdminMessageSchema(env){
+  const db=env.DB;let job=adminMessageSchemas.get(db);
+  if(!job){
+    job=db.batch([
+      db.prepare(`CREATE TABLE IF NOT EXISTS edb_admin_messages (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,request_id TEXT NOT NULL,sender_id TEXT NOT NULL,
+        sender_name TEXT NOT NULL,sender_role TEXT NOT NULL,kind TEXT NOT NULL CHECK(kind IN ('direct','broadcast','inbound')),
+        participant_id TEXT,audience TEXT,body TEXT NOT NULL,created_at TEXT NOT NULL,admin_read_at TEXT,
+        UNIQUE(sender_id,request_id))`),
+      db.prepare("CREATE INDEX IF NOT EXISTS idx_edb_admin_messages_thread ON edb_admin_messages(participant_id,id DESC)"),
+      db.prepare("CREATE INDEX IF NOT EXISTS idx_edb_admin_messages_kind ON edb_admin_messages(kind,id DESC)"),
+      db.prepare("CREATE INDEX IF NOT EXISTS idx_edb_admin_messages_rate ON edb_admin_messages(sender_id,created_at)"),
+      db.prepare(`CREATE TABLE IF NOT EXISTS edb_admin_message_recipients (
+        message_id INTEGER NOT NULL REFERENCES edb_admin_messages(id) ON DELETE CASCADE,
+        user_id TEXT NOT NULL,read_at TEXT,PRIMARY KEY(message_id,user_id))`),
+      db.prepare("CREATE INDEX IF NOT EXISTS idx_edb_admin_message_recipients_inbox ON edb_admin_message_recipients(user_id,message_id DESC)"),
+      db.prepare(`CREATE TABLE IF NOT EXISTS edb_admin_message_push_jobs (
+        message_id INTEGER PRIMARY KEY REFERENCES edb_admin_messages(id) ON DELETE CASCADE,
+        cursor INTEGER NOT NULL DEFAULT 0,lease_until TEXT NOT NULL DEFAULT '',expires_at TEXT NOT NULL,lease_token TEXT NOT NULL DEFAULT '')`)
+    ]).catch(e=>{adminMessageSchemas.delete(db);throw e;});
+    adminMessageSchemas.set(db,job);
+  }
+  await job;
+}
+function adminMessageRoleSQL(){
+  return "CASE WHEN u.role='academic_staff' AND COALESCE(wu.subject,'')<>'' THEN 'teacher' ELSE u.role END";
+}
+function adminMessageActiveSQL(){
+  return "u.status='active' AND u.email_verified=1 AND COALESCE(wu.disabled,0)=0 AND COALESCE(wu.hidden,0)=0";
+}
+async function adminMessageAuth(request,env){
+  const user=await authenticateUser(request,env);if(!user)workspaceFail("Please sign in to use Messages.",401);
+  await ensureWorkspaceSchema(env);
+  const role=await workspaceEffectiveRole(env,user),meta=await workspaceUserMeta(env,user.id);
+  if(!["admin","super_admin","student","teacher"].includes(role)||meta?.hidden||meta?.disabled)workspaceFail("Message access unavailable.",403);
+  const admin=["super_admin","admin"].includes(role);
+  await ensureAdminMessageSchema(env);
+  return {user,role,admin};
+}
+function adminMessageAccount(row){
+  return {id:row.id,name:row.name||"Unknown account",email:row.email||"",phone:workspaceDisplayPhone(row.phone),
+    role:row.effective_role||row.role,can_message:Number(row.can_message)===1};
+}
+async function adminMessagePeer(env,id){
+  if(typeof id!=="string"||! /^[A-Za-z0-9_-]{1,128}$/.test(id))workspaceFail("Choose a valid recipient.");
+  const row=await env.DB.prepare(`SELECT u.id,u.name,u.email,u.phone,${adminMessageRoleSQL()} AS effective_role,
+      CASE WHEN ${adminMessageActiveSQL()} AND ${adminMessageRoleSQL()} IN ('student','teacher') THEN 1 ELSE 0 END AS can_message
+      FROM users u LEFT JOIN edb_workspace_users wu ON wu.user_id=u.id WHERE u.id=?`).bind(id).first();
+  if(!row){
+    // Archived/deleted account history can still be inspected by authorized admins.
+    const old=await env.DB.prepare("SELECT sender_name,sender_role FROM edb_admin_messages WHERE participant_id=? AND kind='inbound' ORDER BY id DESC LIMIT 1").bind(id).first();
+    const any=await env.DB.prepare("SELECT 1 AS found FROM edb_admin_messages WHERE participant_id=? LIMIT 1").bind(id).first();
+    if(!any)workspaceFail("Account not found.",404);
+    return {id,name:old?.sender_name||"Removed account",email:"",phone:"",role:old?.sender_role||"unknown",can_message:false};
+  }
+  if(!["student","teacher"].includes(row.effective_role)){
+    const any=await env.DB.prepare("SELECT 1 AS found FROM edb_admin_messages WHERE participant_id=? LIMIT 1").bind(id).first();
+    if(!any)workspaceFail("Choose a student or teacher.",404);
+  }
+  return adminMessageAccount(row);
+}
+async function adminMessageUnread(env,userId,isAdmin){
+  await ensureAdminMessageSchema(env);
+  const row=isAdmin?
+    await env.DB.prepare("SELECT COUNT(*) AS n FROM edb_admin_messages WHERE kind='inbound' AND admin_read_at IS NULL").first():
+    await env.DB.prepare(`SELECT COUNT(*) AS n FROM edb_admin_message_recipients r JOIN edb_admin_messages m ON m.id=r.message_id
+      WHERE r.user_id=? AND r.read_at IS NULL AND m.kind IN ('direct','broadcast')`).bind(userId).first();
+  return Number(row?.n||0);
+}
+function adminMessageRow(r,auth){
+  return {id:Number(r.id),kind:r.kind,body:r.body,created_at:r.created_at,sender:r.sender_name||"Admin",
+    sender_role:r.sender_role,mine:auth.admin?r.kind!=="inbound":r.kind==="inbound",
+    audience:r.kind==="broadcast"?r.audience:null,read_at:r.kind==="inbound"?(r.admin_read_at||null):(r.recipient_read_at||null)};
+}
+function adminMessagePage(params){
+  const p=Number(params.get("page")||1);if(!Number.isSafeInteger(p)||p<1||p>100000)workspaceFail("Invalid page.");
+  return p;
+}
+function adminMessageSearch(params){
+  const value=(params.get("q")||"").trim().toLowerCase();
+  if(value.length>150)workspaceFail("Search is too long.");
+  return value;
+}
+async function handleAdminMessages(request,env,waitUntil){
+  const a=await adminMessageAuth(request,env),db=env.DB;
+  if(request.method==="GET"){
+    const p=new URL(request.url).searchParams,view=p.get("view")||(a.admin?"inbox":"thread");
+    if(view==="unread"){
+      kickAdminMessagePush(env,waitUntil);
+      return json({success:true,role:a.admin?"admin":a.role,unread:await adminMessageUnread(env,a.user.id,a.admin)});
+    }
+    if(view==="thread"){
+      const supplied=p.get("peer");
+      if(!a.admin&&supplied!==null)workspaceFail("You can only access your own conversation.",403);
+      const peer=a.admin?await adminMessagePeer(env,supplied):null;
+      const id=peer?.id||a.user.id,before=communityCursor(p.get("before"));
+      // Broadcasts are visible only when the participant was a recipient at send time.
+      // Direct/inbound conversations use the authenticated participant id, never a caller-provided id for members.
+      const result=await db.prepare(`SELECT m.id,m.kind,m.sender_name,m.sender_role,m.body,m.created_at,m.admin_read_at,m.audience,r.read_at AS recipient_read_at
+        FROM edb_admin_messages m LEFT JOIN edb_admin_message_recipients r ON r.message_id=m.id AND r.user_id=?
+        WHERE ((m.participant_id=? AND m.kind='inbound') OR (m.participant_id=? AND m.kind='direct' AND r.user_id IS NOT NULL) OR (m.kind='broadcast' AND r.user_id IS NOT NULL))
+        AND (? IS NULL OR m.id<?) ORDER BY m.id DESC LIMIT 41`).bind(id,id,id,before,before).all();
+      const rows=result.results||[];
+      kickAdminMessagePush(env,waitUntil);
+      return json({success:true,role:a.admin?"admin":a.role,peer,unread:await adminMessageUnread(env,a.user.id,a.admin),
+        has_older:rows.length>40,messages:rows.slice(0,40).reverse().map(r=>adminMessageRow(r,a))});
+    }
+    if(!a.admin)workspaceFail("Administrator permission required.",403);
+    const page=adminMessagePage(p),limit=25,offset=(page-1)*limit,q=adminMessageSearch(p);
+    if(view==="audience"){
+      const counts=await db.prepare(`SELECT COALESCE(SUM(CASE WHEN ${adminMessageRoleSQL()}='student' THEN 1 ELSE 0 END),0) AS students,
+          COALESCE(SUM(CASE WHEN ${adminMessageRoleSQL()}='teacher' THEN 1 ELSE 0 END),0) AS teachers
+          FROM users u LEFT JOIN edb_workspace_users wu ON wu.user_id=u.id WHERE ${adminMessageActiveSQL()}`).first();
+      return json({success:true,students:Number(counts?.students||0),teachers:Number(counts?.teachers||0)});
+    }
+    if(view==="people"){
+      if(q.length<2)return json({success:true,people:[],page,limit,total:0});
+      const where=`FROM users u LEFT JOIN edb_workspace_users wu ON wu.user_id=u.id WHERE ${adminMessageActiveSQL()}
+        AND ${adminMessageRoleSQL()} IN ('student','teacher')
+        AND (instr(lower(COALESCE(u.name,'')),?)>0 OR instr(lower(COALESCE(u.email,'')),?)>0 OR instr(CASE WHEN u.phone LIKE 'edb-unassigned:%' THEN '' ELSE COALESCE(u.phone,'') END,?)>0 OR instr(lower(u.id),?)>0)`;
+      const args=[q,q,q,q],counts=await db.prepare("SELECT COUNT(*) AS n "+where).bind(...args).first();
+      const rows=await db.prepare(`SELECT u.id,u.name,u.email,u.phone,${adminMessageRoleSQL()} AS effective_role,1 AS can_message ${where} ORDER BY u.name COLLATE NOCASE,u.id LIMIT ? OFFSET ?`).bind(...args,limit,offset).all();
+      return json({success:true,people:(rows.results||[]).map(adminMessageAccount),page,limit,total:Number(counts?.n||0)});
+    }
+    if(view==="inbox"){
+      // Shared admin inbox includes prior direct conversations but does not fill up with broadcast-only recipients.
+      const query=`FROM (SELECT participant_id AS peer,MAX(id) AS last_id,
+          SUM(CASE WHEN kind='inbound' AND admin_read_at IS NULL THEN 1 ELSE 0 END) AS unread
+          FROM edb_admin_messages WHERE participant_id IS NOT NULL AND kind IN ('direct','inbound')
+          GROUP BY participant_id) t JOIN edb_admin_messages m ON m.id=t.last_id
+          LEFT JOIN users u ON u.id=t.peer LEFT JOIN edb_workspace_users wu ON wu.user_id=u.id
+          WHERE (?='' OR instr(lower(COALESCE(u.name,'')),?)>0 OR instr(lower(COALESCE(u.email,'')),?)>0 OR instr(CASE WHEN u.phone LIKE 'edb-unassigned:%' THEN '' ELSE COALESCE(u.phone,'') END,?)>0 OR instr(lower(t.peer),?)>0)`;
+      const args=[q,q,q,q,q],counts=await db.prepare("SELECT COUNT(*) AS n "+query).bind(...args).first();
+      const rows=await db.prepare(`SELECT t.peer AS id,COALESCE(u.name,CASE WHEN m.kind='inbound' THEN m.sender_name ELSE 'Removed account' END) AS name,
+        u.email,u.phone,${adminMessageRoleSQL()} AS effective_role,t.unread,m.body AS preview,m.created_at,m.kind,
+        CASE WHEN ${adminMessageActiveSQL()} AND ${adminMessageRoleSQL()} IN ('student','teacher') THEN 1 ELSE 0 END AS can_message
+        ${query} ORDER BY (t.unread>0) DESC,t.last_id DESC LIMIT ? OFFSET ?`).bind(...args,limit,offset).all();
+      kickAdminMessagePush(env,waitUntil);
+      return json({success:true,role:"admin",unread:await adminMessageUnread(env,a.user.id,true),page,limit,total:Number(counts?.n||0),
+        people:(rows.results||[]).map(r=>({...adminMessageAccount(r),unread:Number(r.unread||0),preview:String(r.preview||"").slice(0,160),created_at:r.created_at,kind:r.kind}))});
+    }
+    if(view==="broadcasts"){
+      const count=await db.prepare("SELECT COUNT(*) AS n FROM edb_admin_messages WHERE kind='broadcast'").first();
+      const messages=await db.prepare(`SELECT m.id,m.sender_name,m.body,m.audience,m.created_at,
+        (SELECT COUNT(*) FROM edb_admin_message_recipients r WHERE r.message_id=m.id) AS recipients,
+        (SELECT COUNT(*) FROM edb_admin_message_recipients r WHERE r.message_id=m.id AND r.read_at IS NOT NULL) AS read_count
+        FROM edb_admin_messages m WHERE m.kind='broadcast' ORDER BY m.id DESC LIMIT ? OFFSET ?`).bind(limit,offset).all();
+      return json({success:true,page,limit,total:Number(count?.n||0),messages:messages.results||[]});
+    }
+    workspaceFail("Unknown message view.");
+  }
+  if(request.method==="PUT"){
+    const data=await workspaceBody(request),through=communityCursor(String(data.through_id||""));
+    if(!through)workspaceFail("Invalid read receipt.");
+    const now=new Date().toISOString();
+    if(a.admin){
+      const peer=await adminMessagePeer(env,data.peer);
+      await db.prepare("UPDATE edb_admin_messages SET admin_read_at=? WHERE kind='inbound' AND participant_id=? AND id<=? AND admin_read_at IS NULL").bind(now,peer.id,through).run();
+    }else{
+      if(data.peer!==undefined)workspaceFail("You can only read your own messages.",403);
+      await db.prepare(`UPDATE edb_admin_message_recipients SET read_at=? WHERE user_id=? AND message_id<=? AND read_at IS NULL
+        AND message_id IN (SELECT id FROM edb_admin_messages WHERE kind IN ('direct','broadcast'))`).bind(now,a.user.id,through).run();
+    }
+    return json({success:true,unread:await adminMessageUnread(env,a.user.id,a.admin)});
+  }
+  if(request.method!=="POST")return json({success:false,error:"Method not allowed."},405);
+  const data=await workspaceBody(request),body=typeof data.message==="string"?data.message.trim():"";
+  if(!body||body.length>4000||/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(body))workspaceFail("Write a message of 1–4,000 characters.");
+  const requestId=data.request_id;
+  if(typeof requestId!=="string"||! /^[A-Za-z0-9_-]{16,80}$/.test(requestId))workspaceFail("Missing or invalid send reference.");
+  let kind,participant=null,audience=null;
+  if(a.admin){
+    if(data.kind==="direct"){
+      if(typeof data.peer!=="string"||! /^[A-Za-z0-9_-]{1,128}$/.test(data.peer)||data.audience!==undefined)workspaceFail("Choose one recipient.");
+      kind="direct";participant=data.peer;
+    }else if(data.kind==="broadcast"&&["students","teachers","everyone"].includes(data.audience)&&data.peer===undefined){
+      kind="broadcast";audience=data.audience;
+    }else workspaceFail("Choose a message recipient or broadcast audience.");
+  }else{
+    if(data.kind!=="inbound"||data.peer!==undefined||data.audience!==undefined)workspaceFail("You may only send messages to Admin.",403);
+    kind="inbound";participant=a.user.id;
+  }
+  const existing=async()=>{
+    const row=await db.prepare("SELECT id,kind,participant_id,audience,body FROM edb_admin_messages WHERE sender_id=? AND request_id=?").bind(a.user.id,requestId).first();
+    if(!row)return null;
+    if(row.kind!==kind||(row.participant_id||null)!==participant||(row.audience||null)!==audience||row.body!==body)workspaceFail("This send reference was already used for a different message.",409);
+    const count=await db.prepare("SELECT COUNT(*) AS n FROM edb_admin_message_recipients WHERE message_id=?").bind(row.id).first();
+    return {success:true,id:Number(row.id),...(a.admin?{recipients:Number(count?.n||0)}:{}),replay:true};
+  };
+  const replay=await existing();if(replay)return json(replay);
+  if(kind==="direct"){
+    const peer=await adminMessagePeer(env,participant);if(!peer.can_message)workspaceFail("This account cannot receive new messages.",403);
+  }
+  const now=new Date().toISOString(),cutoff=new Date(Date.now()-60000).toISOString();
+  const rate=await db.prepare("SELECT COUNT(*) AS n FROM edb_admin_messages WHERE sender_id=? AND created_at>=? AND (?<>'broadcast' OR kind='broadcast')").bind(a.user.id,cutoff,kind).first();
+  if(Number(rate?.n||0)>=(kind==="broadcast"?5:a.admin?40:15))workspaceFail("Too many messages. Please wait a minute and retry.",429);
+  await ensureCommunityNoticeSchema(env);
+  // Same SQL predicate for both message creation and recipient snapshot. Snapshot
+  // occurs in an atomic D1 batch; a failed write cannot send a partial broadcast.
+  const roleSQL=adminMessageRoleSQL(),activeSQL=adminMessageActiveSQL();
+  const joined="FROM users u LEFT JOIN edb_workspace_users wu ON wu.user_id=u.id";
+  let selection,bindings=[];
+  if(kind==="direct"){selection=`${activeSQL} AND ${roleSQL} IN ('student','teacher') AND u.id=?`;bindings=[participant];}
+  else if(kind==="broadcast"){selection=`${activeSQL} AND ${roleSQL} IN ('student','teacher') AND (?='everyone' OR (?='students' AND ${roleSQL}='student') OR (?='teachers' AND ${roleSQL}='teacher'))`;bindings=[audience,audience,audience];}
+  else selection=`${activeSQL} AND u.role IN ('admin','super_admin')`;
+  try{
+    const insert=`INSERT INTO edb_admin_messages(request_id,sender_id,sender_name,sender_role,kind,participant_id,audience,body,created_at)
+      SELECT ?,?,?,?,?,?,?,?,? ${kind==="inbound"?"":`WHERE EXISTS(SELECT 1 ${joined} WHERE ${selection})`}`;
+    const result=await db.batch([
+      db.prepare(insert).bind(requestId,a.user.id,a.user.name||"Account",a.admin?"admin":a.role,kind,participant,audience,body,now,...(kind==="inbound"?[]:bindings)),
+      db.prepare(`INSERT INTO edb_admin_message_recipients(message_id,user_id)
+        SELECT (SELECT id FROM edb_admin_messages WHERE sender_id=? AND request_id=?),u.id ${joined}
+        WHERE ${selection} AND EXISTS(SELECT 1 FROM edb_admin_messages WHERE sender_id=? AND request_id=?)`).bind(a.user.id,requestId,...bindings,a.user.id,requestId),
+      db.prepare(`INSERT INTO edb_admin_message_push_jobs(message_id,expires_at)
+        SELECT m.id,? FROM edb_admin_messages m WHERE m.sender_id=? AND m.request_id=?
+          AND EXISTS(SELECT 1 FROM edb_community_push_subscriptions s JOIN edb_admin_message_recipients r ON r.user_id=s.user_id WHERE r.message_id=m.id)`).bind(new Date(Date.now()+7200000).toISOString(),a.user.id,requestId)
+    ]);
+    if(!Number(result[0]?.meta?.changes||0))workspaceFail("No eligible recipients found.",409);
+    const sent=await existing();if(!sent)throw Error("Message commit missing.");
+    kickAdminMessagePush(env,waitUntil);
+    return json({...sent,replay:false},201);
+  }catch(e){
+    // Concurrent retry can hit the unique key. Return only the original immutable snapshot.
+    if(e.workspaceStatus)throw e;
+    const settled=await existing();if(settled)return json(settled);
+    throw e;
+  }
+}
+async function drainAdminMessagePush(env){
+  const vapid=await communityVapid(env);if(!vapid)return;
+  await ensureWorkspaceSchema(env);await ensureCommunityNoticeSchema(env);await ensureAdminMessageSchema(env);
+  const db=env.DB,now=new Date().toISOString(),lease=randomHex(16),until=new Date(Date.now()+25000).toISOString();
+  await db.prepare("DELETE FROM edb_admin_message_push_jobs WHERE expires_at<=?").bind(now).run();
+  const job=await db.prepare(`UPDATE edb_admin_message_push_jobs SET lease_until=?,lease_token=?
+    WHERE message_id=(SELECT message_id FROM edb_admin_message_push_jobs WHERE expires_at>? AND lease_until<? ORDER BY message_id LIMIT 1)
+    RETURNING message_id,cursor`).bind(until,lease,now,now).first();
+  if(!job)return;
+  try{
+    const result=await db.prepare(`SELECT DISTINCT s.id,s.endpoint,s.p256dh,s.auth,s.session_hash FROM edb_admin_message_push_jobs j
+      JOIN edb_admin_messages m ON m.id=j.message_id JOIN edb_admin_message_recipients r ON r.message_id=m.id
+      JOIN edb_community_push_subscriptions s ON s.user_id=r.user_id AND s.id>j.cursor AND s.vapid_public=? AND s.registered_at<=m.created_at
+      JOIN users u ON u.id=s.user_id LEFT JOIN edb_workspace_users wu ON wu.user_id=u.id
+      WHERE j.message_id=? AND j.lease_token=? AND ${adminMessageActiveSQL()} AND r.read_at IS NULL
+        AND ((m.kind='inbound' AND u.role IN ('admin','super_admin') AND m.admin_read_at IS NULL)
+          OR (m.kind IN ('direct','broadcast') AND ${adminMessageRoleSQL()} IN ('student','teacher')))
+        AND EXISTS(SELECT 1 FROM sessions se WHERE se.user_id=s.user_id AND se.token_hash=s.session_hash AND se.expires_at>?)
+      ORDER BY s.id LIMIT 13`).bind(vapid.publicKey,job.message_id,lease,now).all();
+    const candidates=result.results||[],batch=candidates.slice(0,12);
+    const deliveries=await Promise.allSettled(batch.map(async s=>({s,status:await pushSend(vapid,s,"admin-message")})));
+    const gone=deliveries.filter(x=>x.status==="fulfilled"&&[404,410].includes(x.value.status)).map(x=>x.value.s);
+    if(gone.length)await db.batch(gone.map(s=>db.prepare("DELETE FROM edb_community_push_subscriptions WHERE id=? AND session_hash=?").bind(s.id,s.session_hash)));
+    if(candidates.length>12)await db.prepare("UPDATE edb_admin_message_push_jobs SET cursor=?,lease_until='',lease_token='' WHERE message_id=? AND lease_token=?").bind(batch.at(-1).id,job.message_id,lease).run();
+    else await db.prepare("DELETE FROM edb_admin_message_push_jobs WHERE message_id=? AND lease_token=?").bind(job.message_id,lease).run();
+  }catch(e){await db.prepare("UPDATE edb_admin_message_push_jobs SET lease_until='',lease_token='' WHERE message_id=? AND lease_token=?").bind(job.message_id,lease).run().catch(()=>{});throw e;}
+}
+function kickAdminMessagePush(env,waitUntil){
+  if(!env.COMMUNITY_PUSH_VAPID_JWK||typeof waitUntil!=="function")return;
+  waitUntil(drainAdminMessagePush(env).catch(()=>console.warn("Admin message push delivery deferred.")));
+}
+
 async function handleCommunityNotices(request,env,part,waitUntil){
   const user=await authenticateUser(request,env);if(!user)workspaceFail("Sign in to view notifications.",401);
   await ensureWorkspaceSchema(env);
@@ -2346,7 +2608,9 @@ async function handleCommunityNotices(request,env,part,waitUntil){
     available_courses=(directory.results||[]).map(c=>({course_id:c.course_id,name:c.name,enabled:Number(c.enabled)!==0}));
   }
   kickCommunityPush(env,waitUntil);
-  return json({success:true,role:role==="super_admin"?"admin":role,unread,courses,...(available_courses?{available_courses}:{}),push_configured:!!vapid});
+  const private_unread=await adminMessageUnread(env,user.id,["admin","super_admin"].includes(role));
+  kickAdminMessagePush(env,waitUntil);
+  return json({success:true,role:role==="super_admin"?"admin":role,unread,private_unread,courses,...(available_courses?{available_courses}:{}),push_configured:!!vapid});
 }
 
 async function handleCourseCommunity(request,env,courseId,messageId=null,waitUntil=null){
@@ -3958,8 +4222,9 @@ export async function onRequest(context) {
       const secret=String(env.COMMUNITY_PUSH_DRAIN_SECRET||""),given=(request.headers.get("Authorization")||"").match(/^Bearer ([a-f0-9]{64})$/i)?.[1]||"";
       let delta=0;for(let i=0;i<64;i++)delta|=(secret.charCodeAt(i)||0)^(given.charCodeAt(i)||0);
       if(!/^[a-f0-9]{64}$/i.test(secret)||given.length!==64||delta)return json({success:false,error:"Unauthorized."},401);
-      await drainCommunityPush(env);return json({success:true});
+      await drainCommunityPush(env);await drainAdminMessagePush(env);return json({success:true});
     }
+    if(path==="/admin-messages"||path==="/admin-messages/")return await handleAdminMessages(request,env,waitUntil);
     if(path==="/community-notifications"||path==="/community-notifications/subscription")return await handleCommunityNotices(request,env,path.endsWith("/subscription")?"subscription":"",waitUntil);
     const communityRead=path.match(/^\/courses\/([a-f0-9]+)\/community\/read$/i);
     if(communityRead)return await handleCommunityRead(request,env,communityRead[1]);
