@@ -1,7 +1,7 @@
 /* Exam Decode Bangla: static public shell only; all API/auth/quiz data stay online. */
 'use strict';
 const CACHE_PREFIX = 'edb-pwa-static-';
-const CACHE = CACHE_PREFIX + 'v2-mobile-session';
+const CACHE = CACHE_PREFIX + 'v3-community-popup';
 const OFFLINE = '/offline.html';
 
 // Both Cloudflare Pages clean URLs and the original .html links are supported.
@@ -164,7 +164,17 @@ self.addEventListener('notificationclick',event=>{
     if(existing){await existing.focus();return;}
     // Reuse an ordinary dashboard where possible; do not interrupt a quiz or active video.
     const dashboard=windows.find(c=>{try{return new URL(c.url).origin===target.origin&&/^\/(student|teacher|admin)(\.html)?$/.test(new URL(c.url).pathname);}catch{return false;}});
-    if(dashboard){try{const opened=await dashboard.navigate(target.href);if(opened){await opened.focus();return;}}catch{}}
+    if(dashboard){try{
+      await dashboard.focus();
+      const channel=new MessageChannel();
+      let timer;
+      const opened=await new Promise(resolve=>{
+        timer=setTimeout(()=>resolve(false),1000);
+        channel.port1.onmessage=e=>resolve(e.data?.opened===true);
+        try{dashboard.postMessage({type:'EDB_OPEN_COMMUNITY',url:target.pathname},[channel.port2]);}catch{resolve(false);}
+      });
+      clearTimeout(timer);channel.port1.close();if(opened)return;
+    }catch{}}
     await self.clients.openWindow(target.href);
   })());
 });

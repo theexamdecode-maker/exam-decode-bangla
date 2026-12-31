@@ -9,11 +9,18 @@
 <link rel="manifest" href="/manifest.json"><link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
 <style>
 *{box-sizing:border-box}html,body{margin:0;min-height:100%;font:15px/1.5 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#172e4a;background:#eef3f8}a,button{font:inherit}a{color:#235cbe}button{cursor:pointer}button:disabled{opacity:.5;cursor:not-allowed}[hidden]{display:none!important}a:focus-visible,button:focus-visible{outline:3px solid #84b4ff;outline-offset:3px}.top{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:13px 20px;background:#132746;color:white}.top a{color:white;text-decoration:none}.brand{display:flex;align-items:center;gap:10px;font-weight:750}.brand img{width:38px;height:38px;border-radius:8px;background:white}.back{font-size:13px;font-weight:650}.main{max-width:960px;margin:25px auto;padding:0 16px 40px}.head{display:flex;align-items:end;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:0 0 18px}.head h1{margin:0;font-size:clamp(26px,4vw,34px);line-height:1.2}.head p{margin:5px 0 0;color:#64758a}.box{background:#fff;border:1px solid #dbe5f0;border-radius:14px;box-shadow:0 4px 15px #142d4a07;margin:0 0 15px;overflow:hidden}.push-panel{padding:20px;display:flex;align-items:flex-start;justify-content:space-between;gap:18px;flex-wrap:wrap}.push-panel h2{margin:0 0 5px;font-size:18px}.push-panel p{margin:0;color:#64758a;font-size:13px;max-width:580px}.push-panel .state{margin-top:7px;color:#275aa6;font-weight:650;font-size:13px}.actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:1px solid #d6e3f2;border-radius:9px;background:#fff;padding:10px 15px;color:#235cbe;font-weight:700;font-size:13px;text-decoration:none;white-space:nowrap}.btn.primary{background:#2563eb;color:white;border-color:#2563eb}.unread-head{display:flex;align-items:center;justify-content:space-between;gap:10px;border-bottom:1px solid #e3ebf3;padding:15px 20px}.unread-head h2{margin:0;font-size:17px}.total{background:#e9f1ff;color:#2155a6;border-radius:30px;padding:5px 10px;font-size:12px;font-weight:750}.row{display:flex;align-items:center;gap:12px;padding:16px 20px;text-decoration:none!important;color:#193c66;border-bottom:1px solid #e7edf5}.row:hover{background:#f4f8ff}.row:last-child{border-bottom:0}.icon{display:grid;place-items:center;flex:none;background:#eaf2ff;color:#2563eb;width:43px;height:43px;border-radius:12px;font-size:21px}.body{flex:1;min-width:0}.body strong{display:block;font-size:15px;overflow-wrap:anywhere}.body small{color:#657a90}.count{min-width:30px;padding:5px 9px;text-align:center;color:#fff;background:#2563eb;border-radius:30px;font-size:12px;font-weight:750}.arrow{color:#647b98}.empty{padding:40px 20px;text-align:center;color:#64758a}.empty strong{display:block;font-size:17px;color:#203e65;margin:0 0 6px}.feedback{background:#f8fbff;border:1px solid #d9e5f4;border-radius:9px;padding:12px 14px;color:#36547a;margin-bottom:15px;font-size:13px}.feedback.error{background:#fff2f1;border-color:#f5d5d2;color:#a52c26}.public{margin-top:7px;font-size:13px}.login-gate{padding:28px;text-align:center}.login-gate p{color:#64758a}.login-gate h2{margin-top:0}@media(max-width:600px){.top{padding:11px 13px}.brand{font-size:13px}.brand img{width:32px;height:32px}.main{margin:17px auto;padding:0 12px 30px}.push-panel{padding:16px}.unread-head,.row{padding:14px}.head p{font-size:13px}.icon{width:35px;height:35px;font-size:17px}.row{gap:9px}}
+html.edb-community-embedded,html.edb-community-embedded body{height:100%;min-height:0;overflow:hidden}
+html.edb-community-embedded .top{display:none!important}
+html.edb-community-embedded .main{height:100%;overflow-y:auto;max-width:none;margin:0;padding:18px 16px max(24px,env(safe-area-inset-bottom));overscroll-behavior:contain}
+html.edb-community-direct body{background:linear-gradient(155deg,#d4eee9,#e6f1f7 60%,#d3e8eb)}
+.edb-permission-full{display:none}html.edb-community-embedded .edb-permission-full{display:block}
+.directory-label{display:block;font-weight:700;font-size:13px;margin:8px 0 5px}.directory-search{box-sizing:border-box;width:100%;padding:11px 13px;margin-bottom:10px;border:1px solid #c9d9e5;border-radius:8px;font:inherit;color:#17324c;background:white}
 </style>
+<script defer data-edb-popup src="/assets/community-popup.js?v=20261231-community"></script>
 </head>
 <body>
 <header class="top"><a class="brand" href="/"><img src="/assets/exam-decode-logo.webp" alt=""><span>Exam Decode Bangla</span></a><a id="back" class="back" href="/student.html">← Dashboard</a></header>
-<main class="main">
+<main class="main"><p class="edb-permission-full"><a data-edb-full-page href="/community-notifications.html?settings=1" target="_top">Open notification settings separately</a> if your browser blocks permission inside the popup.</p>
 <div class="head"><div><h1>Community alerts</h1><p>Unread messages from your courses</p></div><button id="refresh" class="btn" type="button" hidden>Refresh</button></div>
 <div id="feedback" class="feedback" role="status">Loading notifications…</div>
 <section id="gate" class="box login-gate" hidden><h2>Sign in to see your messages</h2><p>Community notifications are private to your account.</p><a href="/login.html" class="btn primary">Sign in</a></section>
@@ -23,6 +30,7 @@
   <div class="actions"><button id="enable" class="btn primary" type="button" disabled>Enable phone alerts</button><button id="disable" class="btn" type="button" hidden>Turn off on this device</button></div>
 </section>
 <section class="box"><div class="unread-head"><h2>Unread discussions</h2><span id="total" class="total">0 unread</span></div><div id="list"></div></section>
+<section class="box" aria-labelledby="directoryTitle"><div class="unread-head"><h2 id="directoryTitle">Course communities</h2></div><label for="communitySearch" class="directory-label">Find a course</label><input id="communitySearch" class="directory-search" type="search" placeholder="Search your courses"><div id="directory"></div></section>
 <a href="/notifications.html" class="public">View public announcements and exam notifications →</a>
 </div>
 </main>
@@ -32,6 +40,7 @@
 const $=id=>document.getElementById(id),token=sessionStorage.getItem("edb_token");
 const feedback=$("feedback"),list=$("list"),enable=$("enable"),disable=$("disable"),status=$("pushStatus");
 const endpoint="/api/community-notifications",subEndpoint=endpoint+"/subscription",ownerKey="edb_community_push_owner_v1";
+let directory=[];
 let busy=false,pushBusy=false,config=null,registration=null,sub=null,timer,setupStarted=false;
 function feedbackText(text,error=false){feedback.textContent=text;feedback.classList.toggle("error",error);feedback.hidden=!text;}
 function node(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e;}
@@ -44,15 +53,23 @@ async function load(quiet=false){
  if(busy||document.hidden)return;busy=true;$("refresh").disabled=true;
  if(!quiet)feedbackText("Loading notifications…");
  try{
-  const d=await api(endpoint);$("account").hidden=false;$("gate").hidden=true;$("refresh").hidden=false;
+  const d=await api(endpoint+"?directory=1");$("account").hidden=false;$("gate").hidden=true;$("refresh").hidden=false;
   $("back").href=d.role==="admin"?"/admin.html":d.role==="teacher"?"/teacher.html":"/student.html";
   $("total").textContent=Number(d.unread||0)+" unread";list.replaceChildren();
   if(!d.courses?.length){const e=node("div","empty");e.append(node("strong",null,"You're all caught up"),node("span",null,"New discussion messages will appear here."));list.append(e);}
   else for(const c of d.courses){if(!/^[a-f0-9]+$/i.test(c.course_id))continue;const a=node("a","row");a.href="/course-community.html?course_id="+encodeURIComponent(c.course_id);const icon=node("span","icon","✉");icon.setAttribute("aria-hidden","true");const body=node("div","body");body.append(node("strong",null,c.name),node("small",null,"Latest: "+date(c.latest)));a.append(icon,body,node("span","count",String(c.unread)),node("span","arrow","→"));list.append(a);}
+  directory=Array.isArray(d.available_courses)?d.available_courses:[];renderDirectory();
   feedbackText("");if(!setupStarted){setupStarted=true;setupPush();}
  }catch(e){if(e.status===401){gate();return;}feedbackText(e.message,true);}
  finally{busy=false;$("refresh").disabled=false;}
 }
+function renderDirectory(){
+ const q=$("communitySearch").value.trim().toLowerCase(),box=$("directory"),items=directory.filter(c=>String(c.name||"").toLowerCase().includes(q));
+ box.replaceChildren();
+ if(!items.length){const e=node("div","empty");e.append(node("span",null,q?"No matching courses.":"No course communities available."));box.append(e);return;}
+ for(const c of items){if(!/^[a-f0-9]+$/i.test(c.course_id))continue;const a=node("a","row");a.href="/course-community.html?course_id="+encodeURIComponent(c.course_id);const icon=node("span","icon","☏");icon.setAttribute("aria-hidden","true");const content=node("div","body");content.append(node("strong",null,c.name),node("small",null,c.enabled?"Open discussion":"Community paused"));a.append(icon,content,node("span","arrow","→"));box.append(a);}
+}
+$("communitySearch").addEventListener("input",renderDirectory);
 function b64Bytes(text){const v=atob(text.replace(/-/g,"+").replace(/_/g,"/")+"=".repeat((4-text.length%4)%4));return Uint8Array.from(v,c=>c.charCodeAt(0));}
 function b64Encode(data){return btoa(String.fromCharCode(...new Uint8Array(data))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");}
 function sameKey(s){try{return !!s?.options?.applicationServerKey&&b64Encode(s.options.applicationServerKey)===config?.public_key;}catch{return false;}}

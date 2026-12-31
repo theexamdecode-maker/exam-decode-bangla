@@ -128,3 +128,10 @@
   Cache-Control: no-store, max-age=0
 /admin-video-courses.html
   Cache-Control: no-store, max-age=0
+
+/admin-login-activity
+  Cache-Control: no-store, max-age=0
+/admin-login-activity.html
+  Cache-Control: no-store, max-age=0
+/assets/community-popup.js
+  Cache-Control: no-cache, must-revalidate
