@@ -168,7 +168,7 @@ body.edb-dashboard #logoutBtn{display:none}
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="stylesheet" href="/assets/pwa.css">
 <script defer src="/assets/pwa.js?v=20261231-mobile2"></script>
-<script defer data-edb-popup src="/assets/community-popup.js?v=20261231-community"></script>
+<script defer data-edb-popup src="/assets/community-popup.js?v=20261231-messages"></script>
 </head>
 <body class="student-clean">
 <main class="dashboard" id="studentDashboard" data-view="overview">
@@ -409,6 +409,6 @@ async function loadAvailable(){const box=document.getElementById('availableList'
 async function enrolFree(id,button){button.disabled=true;button.textContent='Please wait...';try{const d=await api('/api/student/courses/'+id+'/enrol',{method:'POST'});alert(d.message||'Enrolment successful');await Promise.all([loadEnrolled(),loadAvailable(),loadProgress()]);}catch(e){alert(e.message);button.disabled=false;button.textContent='Enrol Free';}}
 document.getElementById('availableList').addEventListener('click',e=>{const b=e.target.closest('button[data-enrol]');if(b)enrolFree(b.dataset.enrol,b)});document.getElementById('logoutBtn').onclick=async()=>{if(window.EDBSession)return window.EDBSession.signOut();sessionStorage.removeItem('edb_token');try{await fetch('/api/logout',{method:'POST',headers,keepalive:true})}catch{}location.replace('/');};
 </script>
-<script src="/assets/global-chrome.js?v=20261231-community"></script>
+<script src="/assets/global-chrome.js?v=20261231-messages"></script>
 </body>
 </html>

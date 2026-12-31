@@ -17,7 +17,7 @@ html.edb-community-embedded .messages{min-height:0;overflow-y:auto;overscroll-be
 html.edb-community-direct body{background:linear-gradient(155deg,#d4eee9,#e6f1f7 60%,#d3e8eb)}
 @media(max-width:700px){html.edb-community-embedded .chat-head{padding:10px 12px}html.edb-community-embedded .composer{padding-bottom:max(9px,env(safe-area-inset-bottom))}}
 </style>
-<script defer data-edb-popup src="/assets/community-popup.js?v=20261231-community"></script>
+<script defer data-edb-popup src="/assets/community-popup.js?v=20261231-messages"></script>
 </head>
 <body>
 <header class="site-top">
@@ -124,6 +124,6 @@ window.addEventListener("pageshow",()=>{startTimer();if(data)load(before,{quiet:
 document.addEventListener("visibilitychange",()=>{if(!document.hidden&&data&&!writing)load(before,{quiet:true});});
 })();
 </script>
-<script src="/assets/community-alerts.js" defer></script>
+<script src="/assets/community-alerts.js?v=20261231-messages" defer></script>
 </body>
 </html>

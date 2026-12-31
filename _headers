@@ -135,3 +135,14 @@
   Cache-Control: no-store, max-age=0
 /assets/community-popup.js
   Cache-Control: no-cache, must-revalidate
+
+/messages
+  Cache-Control: no-store, max-age=0
+/messages.html
+  Cache-Control: no-store, max-age=0
+/assets/admin-messages.js
+  Cache-Control: no-cache, must-revalidate
+/assets/admin-messages.css
+  Cache-Control: no-cache, must-revalidate
+/assets/community-alerts.js
+  Cache-Control: no-cache, must-revalidate

@@ -15,16 +15,18 @@ html.edb-community-embedded .main{height:100%;overflow-y:auto;max-width:none;mar
 html.edb-community-direct body{background:linear-gradient(155deg,#d4eee9,#e6f1f7 60%,#d3e8eb)}
 .edb-permission-full{display:none}html.edb-community-embedded .edb-permission-full{display:block}
 .directory-label{display:block;font-weight:700;font-size:13px;margin:8px 0 5px}.directory-search{box-sizing:border-box;width:100%;padding:11px 13px;margin-bottom:10px;border:1px solid #c9d9e5;border-radius:8px;font:inherit;color:#17324c;background:white}
+.private-entry{display:flex;align-items:center;gap:10px;padding:17px;background:#e2f4ee;border:1px solid #b0d9cc;border-radius:13px;margin:0 0 14px;color:#0c5d55;text-decoration:none}.private-entry>span:first-child{flex:1;min-width:0}.private-entry strong{font-size:16px;display:block}.private-entry small{display:block;color:#527a71;font-size:12px;margin-top:3px}.private-entry .total{white-space:nowrap;font-size:12px}
 </style>
-<script defer data-edb-popup src="/assets/community-popup.js?v=20261231-community"></script>
+<script defer data-edb-popup src="/assets/community-popup.js?v=20261231-messages"></script>
 </head>
 <body>
 <header class="top"><a class="brand" href="/"><img src="/assets/exam-decode-logo.webp" alt=""><span>Exam Decode Bangla</span></a><a id="back" class="back" href="/student.html">← Dashboard</a></header>
 <main class="main"><p class="edb-permission-full"><a data-edb-full-page href="/community-notifications.html?settings=1" target="_top">Open notification settings separately</a> if your browser blocks permission inside the popup.</p>
-<div class="head"><div><h1>Community alerts</h1><p>Unread messages from your courses</p></div><button id="refresh" class="btn" type="button" hidden>Refresh</button></div>
+<div class="head"><div><h1>Community alerts</h1><p>Messages from Admin and your courses</p></div><button id="refresh" class="btn" type="button" hidden>Refresh</button></div>
 <div id="feedback" class="feedback" role="status">Loading notifications…</div>
 <section id="gate" class="box login-gate" hidden><h2>Sign in to see your messages</h2><p>Community notifications are private to your account.</p><a href="/login.html" class="btn primary">Sign in</a></section>
 <div id="account" hidden>
+<a class="private-entry" href="/messages.html"><span><strong id="privateTitle">Messages with Admin</strong><small id="privateSub">Send or receive private messages and broadcasts.</small></span><span class="total" id="privateUnread">0 unread</span><span aria-hidden="true">→</span></a>
 <section class="box push-panel" aria-labelledby="pushTitle">
   <div><h2 id="pushTitle">Mobile notifications</h2><p>Receive a general alert when a new message arrives. Message contents and names remain private.</p><div class="state" id="pushStatus" role="status">Checking device support…</div></div>
   <div class="actions"><button id="enable" class="btn primary" type="button" disabled>Enable phone alerts</button><button id="disable" class="btn" type="button" hidden>Turn off on this device</button></div>
@@ -55,6 +57,7 @@ async function load(quiet=false){
  try{
   const d=await api(endpoint+"?directory=1");$("account").hidden=false;$("gate").hidden=true;$("refresh").hidden=false;
   $("back").href=d.role==="admin"?"/admin.html":d.role==="teacher"?"/teacher.html":"/student.html";
+  $("privateTitle").textContent=d.role==="admin"?"Admin inbox & broadcasts":"Messages with Admin";$("privateUnread").textContent=Number(d.private_unread||0)+" unread";
   $("total").textContent=Number(d.unread||0)+" unread";list.replaceChildren();
   if(!d.courses?.length){const e=node("div","empty");e.append(node("strong",null,"You're all caught up"),node("span",null,"New discussion messages will appear here."));list.append(e);}
   else for(const c of d.courses){if(!/^[a-f0-9]+$/i.test(c.course_id))continue;const a=node("a","row");a.href="/course-community.html?course_id="+encodeURIComponent(c.course_id);const icon=node("span","icon","✉");icon.setAttribute("aria-hidden","true");const body=node("div","body");body.append(node("strong",null,c.name),node("small",null,"Latest: "+date(c.latest)));a.append(icon,body,node("span","count",String(c.unread)),node("span","arrow","→"));list.append(a);}

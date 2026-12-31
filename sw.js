@@ -1,7 +1,7 @@
 /* Exam Decode Bangla: static public shell only; all API/auth/quiz data stay online. */
 'use strict';
 const CACHE_PREFIX = 'edb-pwa-static-';
-const CACHE = CACHE_PREFIX + 'v3-community-popup';
+const CACHE = CACHE_PREFIX + 'v4-admin-messages';
 const OFFLINE = '/offline.html';
 
 // Both Cloudflare Pages clean URLs and the original .html links are supported.
@@ -146,21 +146,23 @@ self.addEventListener('fetch', event => {
 // Community Web Push: encrypted generic alerts; never cache protected chat data.
 self.addEventListener('push',event=>{
   let data=null;try{data=event.data?.json();}catch{}
-  if(data?.type!=='community')return;
+  if(!['community','admin-message'].includes(data?.type))return;
+  const privateMessage=data.type==='admin-message';
   event.waitUntil(self.registration.showNotification('Exam Decode Bangla',{
-    body:'New message in your course community. Open the app to read it.',
-    icon:'/icons/icon-192.png',badge:'/icons/icon-192.png',tag:'edb-community',
+    body:privateMessage?'You have a new private message. Open the app to read it.':'New message in your course community. Open the app to read it.',
+    icon:'/icons/icon-192.png',badge:'/icons/icon-192.png',tag:privateMessage?'edb-admin-msg':'edb-community',
     // Request an alert rather than a silent notification; the OS retains final control.
-    silent:false,vibrate:[200,120,200],renotify:true,data:{type:'community'}
+    silent:false,vibrate:[200,120,200],renotify:true,data:{type:data.type}
   }));
 });
 self.addEventListener('notificationclick',event=>{
-  if(event.notification.data?.type!=='community')return;
+  const type=event.notification.data?.type;if(!['community','admin-message'].includes(type))return;
   event.notification.close();
   event.waitUntil((async()=>{
-    const target=new URL('/community-notifications.html',self.location.origin);
+    const path=type==='admin-message'?'/messages':'/community-notifications';
+    const target=new URL(path+'.html',self.location.origin);
     const windows=await self.clients.matchAll({type:'window',includeUncontrolled:true});
-    const existing=windows.find(c=>{try{return new URL(c.url).origin===target.origin&&/^\/(community-notifications|community-notifications\.html)$/.test(new URL(c.url).pathname);}catch{return false;}});
+    const existing=windows.find(c=>{try{return new URL(c.url).origin===target.origin&&[path,path+'.html'].includes(new URL(c.url).pathname);}catch{return false;}});
     if(existing){await existing.focus();return;}
     // Reuse an ordinary dashboard where possible; do not interrupt a quiz or active video.
     const dashboard=windows.find(c=>{try{return new URL(c.url).origin===target.origin&&/^\/(student|teacher|admin)(\.html)?$/.test(new URL(c.url).pathname);}catch{return false;}});

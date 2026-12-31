@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#073d42">
+<title>Messages | Exam Decode Bangla</title>
+<link rel="manifest" href="/manifest.json">
+<script src="/assets/edb-session-20261231.js"></script>
+<link rel="stylesheet" href="/assets/admin-messages.css?v=20261231-messages">
+<script defer data-edb-popup src="/assets/community-popup.js?v=20261231-messages"></script>
+<script defer src="/assets/admin-messages.js?v=20261231-messages"></script>
+</head>
+<body>
+<header class="site-head"><a href="/" class="brand"><img src="/assets/exam-decode-logo.webp" alt=""><strong>Exam Decode Bangla</strong></a><a id="dashboard" href="/student.html">← Dashboard</a></header>
+<main class="msg-app" id="app" aria-label="Private messages">
+ <header class="msg-top"><div><h1 id="pageTitle">Messages</h1><p id="pageSubtitle">Private communication with Exam Decode Bangla</p></div><a href="/community-notifications.html" class="secondary">Community &amp; alerts</a></header>
+ <p id="appStatus" class="notice" role="status">Checking your message access…</p>
+ <nav class="tabs" id="adminTabs" aria-label="Message sections" hidden>
+  <button data-tab="inbox" type="button" aria-pressed="true">Inbox <span class="unread-badge" id="inboxBadge" hidden></span></button>
+  <button data-tab="people" type="button" aria-pressed="false">New message</button>
+  <button data-tab="broadcast" type="button" aria-pressed="false">Broadcast</button>
+ </nav>
+ <section id="conversationArea" class="conversation-area" hidden>
+  <aside class="people-pane" id="peoplePane" hidden>
+   <form class="search-form" id="searchForm"><label for="search" id="searchLabel">Search conversations</label><div class="search-row"><input id="search" type="search" maxlength="150" autocomplete="off" placeholder="Name, email or mobile"><button class="secondary" type="submit">Search</button></div></form>
+   <div class="people-status"><span id="listStatus" aria-live="polite">Loading…</span><button class="text-button" id="listRefresh" type="button" aria-label="Refresh recipients">Refresh</button></div>
+   <div class="people-list" id="peopleList"></div>
+   <div class="list-pagination" id="listPager" hidden><button type="button" id="listPrev" class="secondary">Previous</button><span id="listPage"></span><button type="button" id="listNext" class="secondary">Next</button></div>
+  </aside>
+  <section id="chatPane" class="chat-pane" aria-labelledby="chatTitle">
+   <div class="chat-empty" id="emptyThread"><strong>Select a conversation</strong><span>Choose someone from your inbox or search for a new recipient.</span></div>
+   <div class="chat-content" id="chatContent" hidden>
+    <header class="thread-head"><button type="button" id="backToList" class="secondary mobile-back" hidden>← List</button><div class="thread-person"><h2 id="chatTitle">Admin</h2><p id="chatMeta">Private conversation</p></div><button type="button" id="threadRefresh" class="secondary">Refresh</button></header>
+    <div class="thread-tools"><button type="button" class="text-button" id="older" hidden>↑ Earlier messages</button><p class="thread-status" id="threadStatus" role="status">Loading messages…</p></div>
+    <div class="timeline" id="timeline" aria-label="Conversation" tabindex="0"></div>
+    <form class="composer" id="composer">
+     <label for="message" id="messageLabel">Write a message</label>
+     <div class="compose-row"><textarea id="message" rows="2" maxlength="4000" placeholder="Type your message…" required></textarea><button type="submit" class="primary" id="send">Send</button></div>
+     <div class="compose-meta"><span id="privateHint">Only you and Admin can see this conversation.</span><span id="characterCount">0 / 4000</span></div>
+    </form>
+   </div>
+  </section>
+ </section>
+ <section id="broadcastArea" class="broadcast-area" hidden>
+  <form id="broadcastForm" class="broadcast-composer">
+   <h2>Send a broadcast</h2>
+   <p>Send the same message privately to all eligible accounts in the selected audience. Replies arrive in your Admin inbox.</p>
+   <fieldset><legend>Recipients</legend>
+    <label class="audience-choice"><input type="radio" name="audience" value="students" checked><span><strong>All students</strong><small id="studentCount">Checking…</small></span></label>
+    <label class="audience-choice"><input type="radio" name="audience" value="teachers"><span><strong>All teachers</strong><small id="teacherCount">Checking…</small></span></label>
+    <label class="audience-choice"><input type="radio" name="audience" value="everyone"><span><strong>Everyone</strong><small id="everyoneCount">Checking…</small></span></label>
+   </fieldset>
+   <label for="broadcastMessage">Message</label><textarea id="broadcastMessage" rows="5" maxlength="4000" placeholder="Write an announcement or important update…" required></textarea>
+   <div class="broadcast-action"><span id="broadcastCount">0 / 4000</span><button type="submit" class="primary" id="broadcastSend" disabled>Send broadcast</button></div>
+   <p id="broadcastStatus" class="notice" role="status" hidden></p>
+  </form>
+  <section class="broadcast-history"><header><div><h2>Broadcast history</h2><p>Recipient and read counts</p></div><button class="secondary" id="historyRefresh" type="button">Refresh</button></header><p id="historyStatus" role="status">Loading…</p><div id="historyList" class="history-list"></div><div class="list-pagination" id="historyPager" hidden><button type="button" class="secondary" id="historyPrev">Previous</button><span id="historyPage"></span><button type="button" class="secondary" id="historyNext">Next</button></div></section>
+ </section>
+</main>
+</body>
+</html>
