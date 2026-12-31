@@ -20,12 +20,31 @@
   const bar=document.createElement('div');bar.className='edb-mobile-bar';bar.innerHTML='<a href="/">Exam Decode Bangla</a><a href="/community-notifications.html" data-edb-community-bell aria-label="Community notifications">🔔 <span data-edb-unread hidden></span></a><button type="button" aria-controls="edb-nav" aria-expanded="false">☰ Menu</button>';bar.querySelector('button').onclick=()=>{const open=nav.classList.toggle('open');bar.querySelector('button').setAttribute('aria-expanded',String(open))};
   document.body.prepend(bar,nav,shell);
   if(token){const alerts=document.createElement("script");alerts.src="/assets/community-alerts.js";document.head.append(alerts);}
-  nav.querySelector('.edb-signout').onclick=async()=>{try{await fetch('/api/logout',{method:'POST',headers:{Authorization:'Bearer '+token}})}catch{}sessionStorage.removeItem('edb_token');location.replace('/login.html')};
+  nav.querySelector('.edb-signout').onclick=async()=>{
+    if(window.EDBSession)return window.EDBSession.signOut();
+    const active=sessionStorage.getItem('edb_token');sessionStorage.removeItem('edb_token');
+    try{if(active)await fetch('/api/logout',{method:'POST',headers:{Authorization:'Bearer '+active},keepalive:true})}catch{}
+    location.replace('/');
+  };
   if(admin&&token)fetch('/api/me',{headers:{Authorization:'Bearer '+token}}).then(r=>r.ok?r.json():null).then(d=>{if(d?.user?.role==='super_admin')nav.querySelector('#edb-super-link').hidden=false}).catch(()=>{});
  } else if(!auth){
   const publicNav=document.querySelector('.site-header nav');if(publicNav&&!publicNav.querySelector('a[href="/current-affairs.html"]')){const a=document.createElement('a');a.href='/current-affairs.html';a.textContent='Current Affairs';const notices=publicNav.querySelector('a[href="/notifications.html"]');if(notices)publicNav.insertBefore(a,notices);else publicNav.append(a);}
   document.querySelectorAll('.site-header nav a').forEach(a=>{if(current(a.getAttribute('href')||'')){a.classList.add('active');a.setAttribute('aria-current','page')}});
-  if(token){fetch('/api/me',{headers:{Authorization:'Bearer '+token}}).then(r=>r.ok?r.json():null).then(d=>{if(!d?.user)return;const a=document.querySelector('.header-actions a[href="/login.html"]');if(a){a.href=['admin','super_admin'].includes(d.user.role)?'/admin.html':d.user.role==='teacher'?'/teacher.html':'/student.html';a.textContent='Dashboard'}}).catch(()=>{})}
+  const accountLink=document.querySelector('.header-actions a[href="/login.html"]');
+  let accountRender=0;
+  async function refreshAccountLink(){
+    if(!accountLink)return;
+    const render=++accountRender,active=sessionStorage.getItem('edb_token');
+    accountLink.href='/login.html';accountLink.textContent='Login';
+    if(!active)return;
+    try{
+      const user=window.EDBSession?await window.EDBSession.getUser(active):await fetch('/api/me',{headers:{Authorization:'Bearer '+active},cache:'no-store'}).then(async r=>r.ok?(await r.json()).user:null);
+      if(render!==accountRender||sessionStorage.getItem('edb_token')!==active||!user)return;
+      accountLink.href=['admin','super_admin'].includes(user.role)?'/admin.html':user.role==='teacher'?'/teacher.html':'/student.html';accountLink.textContent='Dashboard';
+    }catch{}
+  }
+  refreshAccountLink();
+  window.addEventListener('pageshow',event=>{if(event.persisted)refreshAccountLink();});
   // Only display actual published announcements from the configured API.
   Promise.all([fetch('/api/public/notifications').then(r=>r.ok?r.json():{}).catch(()=>({})),fetch('/api/public/site-settings').then(r=>r.ok?r.json():{}).catch(()=>({}))]).then(([n,s])=>{
     const entries=[];

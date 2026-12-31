@@ -84,6 +84,13 @@
     // Each deploy is checked for updates; waiting workers activate after older
     // tabs/apps close. No forced reloads during quizzes or payments.
     navigator.serviceWorker.register('/sw.js', { scope: '/', updateViaCache: 'none' })
+      .then(registration=>{
+        let last=0;
+        function check(){if(Date.now()-last>60000){last=Date.now();registration.update().catch(()=>{});}}
+        check();
+        document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')check();});
+        window.addEventListener('pageshow',event=>{if(event.persisted)check();});
+      })
       .catch(error => console.warn('EDB PWA registration unavailable:', error));
   }
 })();
