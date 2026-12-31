@@ -1,28 +1,94 @@
-<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Payment History | Exam Decode Bangla</title><style>body{font-family:Arial,sans-serif;background:#f6f9fc;color:#17365d}.wrap{max-width:900px;margin:30px auto;padding:18px}.item{background:#fff;border:1px solid #e3ebf2;border-radius:10px;padding:18px;margin:12px 0}.status{font-weight:700;text-transform:capitalize}.muted{color:#667085}.reason{color:#b42318}</style><style id="edb-responsive-safety">
-/* EDB RESPONSIVE SAFETY */
-*,*::before,*::after{box-sizing:border-box}
-html,body{width:100%;max-width:100%;min-width:320px;overflow-x:hidden}
-img,video,iframe{max-width:100%;height:auto}
-button,input,select,textarea{max-width:100%;min-width:0}
-@media(max-width:760px){
-  body{font-size:14px}
-  header,.top,.dash-header{flex-wrap:wrap;gap:10px}
-  main,.container,.admin,.dashboard,.wrap{width:100%;max-width:100%;margin-left:auto;margin-right:auto;padding-left:14px;padding-right:14px}
-  .grid{grid-template-columns:minmax(0,1fr)!important}
-  table{display:block;max-width:100%;overflow-x:auto}
-  .panel,.card,.auth-card{max-width:100%;padding:18px}
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Payments & Invoices | Exam Decode Bangla</title>
+<link rel="stylesheet" href="/assets/global-chrome.css"><link rel="stylesheet" href="/assets/upgrade.css">
+<meta name="theme-color" content="#07556e"><link rel="manifest" href="/manifest.json"><link rel="apple-touch-icon" href="/icons/apple-touch-icon.png"><link rel="stylesheet" href="/assets/pwa.css"><script defer src="/assets/pwa.js"></script>
+<style>
+body{margin:0;background:#f3f7fb;color:#172f4d;font:15px/1.5 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}.payment-history{max-width:1100px!important;margin:0 auto;padding:24px 22px 40px!important}.payment-history *{box-sizing:border-box}.payment-history [hidden]{display:none!important}.ph-back{font-weight:650;font-size:13px;text-decoration:none;color:#2764ad}.ph-header{display:flex;justify-content:space-between;align-items:flex-end;flex-wrap:wrap;gap:12px;margin:13px 0 20px}.ph-header h1{margin:0!important;font-size:clamp(26px,4vw,34px)!important;line-height:1.2;letter-spacing:-.03em;color:#133052}.ph-header p{margin:5px 0 0;color:#61738a}.ph-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:0 0 20px}.ph-stat{display:flex;flex-direction:column;gap:7px;background:#fff;border:1px solid #dce6f0;border-radius:13px;padding:16px 19px;min-width:0;box-shadow:0 3px 16px #17365d07}.ph-stat span{color:#63758a;font-weight:650;font-size:12px}.ph-stat strong{font-size:clamp(19px,2.7vw,27px);line-height:1.25;color:#173e68;overflow-wrap:anywhere}.ph-stat:first-child{border-left:4px solid #2476dc}.ph-stat:nth-child(2){border-left:4px solid #119473}.ph-stat:nth-child(3){border-left:4px solid #a47723}.ph-toolbar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:15px}.ph-tabs{display:inline-flex;gap:4px;background:#e8eef7;padding:4px;border-radius:11px}.ph-tabs button{border:0;background:transparent;color:#526983;padding:10px 14px;cursor:pointer;border-radius:8px;font-weight:650;font-size:13px;white-space:nowrap}.ph-tabs button.active{background:white;color:#1f58b4;box-shadow:0 2px 6px #17365d13}.ph-filters{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.ph-input,.ph-select{background:white;border:1px solid #cfdde9;color:#17365d;padding:10px 12px;border-radius:8px;min-width:0;font:inherit;font-size:13px;max-width:100%}.ph-input{width:240px}.ph-select{min-width:128px}.ph-button{display:inline-flex;align-items:center;justify-content:center;background:#fff;color:#245db5!important;border:1px solid #cedbeb;border-radius:9px;padding:9px 13px;text-decoration:none!important;font:650 13px/1.4 system-ui,sans-serif;cursor:pointer;white-space:nowrap}.ph-button.primary{background:#2563eb;color:white!important;border-color:#2563eb}.ph-feedback{font-size:13px;color:#536c88;margin:5px 0 12px}.ph-feedback.error{color:#a52b28}.ph-list{display:grid;gap:12px}.ph-card{border:1px solid #dce6f0;background:white;border-radius:13px;padding:17px 18px;box-shadow:0 3px 12px #17365d06;min-width:0}.ph-card-top{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}.ph-card h2{font:750 16px/1.4 system-ui,sans-serif;color:#18385b;margin:0;overflow-wrap:anywhere}.ph-date{font-size:12px;color:#697c91;margin:5px 0 0}.ph-status{border-radius:999px;padding:4px 9px;background:#eaf0f8;color:#51667f;font-size:11px;font-weight:750;white-space:nowrap}.ph-status.approved{background:#dcf6e9;color:#137a54}.ph-status.pending{background:#fff1d9;color:#95610e}.ph-status.rejected{background:#fde9e8;color:#a83832}.ph-status.refunded,.ph-status.partially_refunded{background:#e9e4ff;color:#6544a6}.ph-details{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;padding:12px 0;margin:12px 0;border-block:1px solid #eaf0f5}.ph-details div{min-width:0}.ph-details span{display:block;color:#718399;font-size:11px;font-weight:650}.ph-details strong{display:block;color:#18385b;font-size:16px;margin-top:3px;overflow-wrap:anywhere}.ph-details .discount{color:#137b5c}.ph-bottom{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}.ph-ref{font-size:12px;line-height:1.5;min-width:0;color:#60748b;overflow-wrap:anywhere;flex:1}.ph-reason{color:#b42318;font-size:13px;margin:9px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}.ph-empty{background:#fff;border:1px solid #dce6f0;border-radius:13px;text-align:center;padding:38px 15px;color:#61748a}.ph-empty strong{display:block;margin-bottom:4px;color:#203f64;font-size:16px}.ph-invoice-courses{color:#63758a;font-size:13px;margin:6px 0;overflow-wrap:anywhere}.ph-invoice-id{font-size:11px;color:#718399;overflow-wrap:anywhere;font-family:ui-monospace,monospace}.ph-link{color:#245db5;font-weight:650}.payment-history :focus-visible{outline:3px solid #8bb6ff;outline-offset:3px}@media(max-width:640px){.payment-history{padding:15px 12px 30px!important}.ph-stats{gap:7px}.ph-stat{padding:11px 9px}.ph-stat span{font-size:10px}.ph-stat strong{font-size:16px}.ph-input{flex:1;width:145px}.ph-filters{width:100%}.ph-select{min-width:103px}.ph-card{padding:14px}.ph-details{gap:7px}.ph-details strong{font-size:14px}.ph-button{padding:9px 11px}}
+</style>
+</head>
+<body>
+<main class="payment-history">
+  <a class="ph-back" href="/student.html">← Student dashboard</a>
+  <div class="ph-header"><div><h1>Payments & Invoices</h1><p>Track course payments and download your fee receipts.</p></div><button type="button" class="ph-button" id="refresh">Refresh</button></div>
+  <div class="ph-stats" id="stats" hidden>
+    <div class="ph-stat"><span>Verified payments</span><strong id="paidTotal">₹0.00</strong></div>
+    <div class="ph-stat"><span>Fee receipts</span><strong id="invoiceCount">0</strong></div>
+    <div class="ph-stat"><span>Pending payments</span><strong id="pendingCount">0</strong></div>
+  </div>
+  <div class="ph-toolbar" id="tools" hidden>
+    <div class="ph-tabs" aria-label="Payment sections"><button id="allTab" class="active" aria-pressed="true" type="button">All payments</button><button id="invoiceTab" aria-pressed="false" type="button">Invoices</button></div>
+    <div class="ph-filters"><input class="ph-input" id="search" type="search" aria-label="Search by course or reference" placeholder="Search course or reference"><select class="ph-select" id="filter" aria-label="Filter payment status"><option value="">All statuses</option><option value="approved">Paid</option><option value="pending">Pending</option><option value="rejected">Rejected</option><option value="refunded">Refund recorded</option></select></div>
+  </div>
+  <p class="ph-feedback" id="feedback" role="status">Loading payment history…</p>
+  <div id="list" class="ph-list" aria-live="polite"></div>
+</main>
+<script>
+(()=>{
+"use strict";
+const $=id=>document.getElementById(id),token=sessionStorage.getItem("edb_token");
+const fmt=new Intl.NumberFormat("en-IN",{style:"currency",currency:"INR",minimumFractionDigits:2,maximumFractionDigits:2});
+const money=n=>fmt.format(Number(n)||0),number=n=>Number(n)||0;
+let payments=[],mode=new URLSearchParams(location.search).get("view")==="invoices"?"invoices":"payments",loading=false;
+function node(tag,cls,text){const el=document.createElement(tag);if(cls)el.className=cls;if(text!=null)el.textContent=text;return el;}
+function label(status){return ({approved:"Paid",pending:"Pending",rejected:"Rejected",refunded:"Refund recorded",partially_refunded:"Partial refund recorded"})[status]||"Unknown";}
+function badge(status){return node("span","ph-status "+String(status).replace(/[^a-z_]/g,""),label(status));}
+function date(value){if(!value)return "Date unavailable";if(/^\d{4}-\d{2}-\d{2}$/.test(value)){const d=new Date(value+"T00:00:00Z");return Number.isNaN(d.getTime())?value:d.toLocaleDateString("en-IN",{day:"2-digit",month:"short",year:"numeric",timeZone:"UTC"});}const s=String(value),d=new Date(s.includes("T")?s:s.replace(" ","T")+"Z");return Number.isNaN(d.getTime())?s:d.toLocaleDateString("en-IN",{day:"2-digit",month:"short",year:"numeric",timeZone:"Asia/Kolkata"});}
+function detail(title,value,cls){const box=node("div");box.append(node("span",null,title),node("strong",cls,value));return box;}
+function invoiceLink(id){const a=node("a","ph-button primary","View invoice →");a.href="/student-invoice.html?payment="+encodeURIComponent(id);return a;}
+function groupInvoices(){
+ const grouped=new Map();
+ for(const p of payments){
+   if(!p.invoice_available||!p.invoice_number||!p.invoice_payment_id)continue;
+   if(!grouped.has(p.invoice_number))grouped.set(p.invoice_number,{number:p.invoice_number,id:p.invoice_payment_id,rows:[]});
+   grouped.get(p.invoice_number).rows.push(p);
+ }
+ return [...grouped.values()];
 }
-</style>  <link rel="stylesheet" href="/assets/global-chrome.css">
-<link rel="stylesheet" href="/assets/upgrade.css">
-<meta name="theme-color" content="#07556e">
-<!-- Exam Decode Bangla PWA -->
-<link rel="manifest" href="/manifest.json">
-<link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png">
-<link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Exam Decode Bangla">
-<meta name="apple-mobile-web-app-status-bar-style" content="default">
-<link rel="stylesheet" href="/assets/pwa.css">
-<script defer src="/assets/pwa.js"></script>
-</head><body><main class="wrap"><p><a href="/student.html">← Back to Dashboard</a></p><h1>Payment History</h1><div id="list" class="muted">Loading...</div></main><script>const token=sessionStorage.getItem('edb_token');if(!token)location.href='/login.html';function esc(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}(async()=>{const box=document.getElementById('list');try{const r=await fetch('/api/student/payments',{headers:{Authorization:'Bearer '+token}});const d=await r.json();if(!r.ok||!d.success)throw new Error(d.error||'Unable to load payment history.');box.innerHTML=(d.payments||[]).length?d.payments.map(p=>`<article class="item"><h3>${esc(p.course_name)}</h3><p>Amount: ₹${Number(p.amount)} | UTR: ${esc(p.utr_number)}</p><p>Submitted: ${esc(p.submitted_at)} | Status: <span class="status">${esc(p.status)}</span></p>${p.rejection_reason?`<p class="reason">Reason: ${esc(p.rejection_reason)}</p>`:''}</article>`).join(''):'<p>No payment records found.</p>';}catch(e){box.textContent=e.message;}})();</script>  <script src="/assets/global-chrome.js"></script>
+function renderPayment(p){
+ const card=node("article","ph-card"),top=node("div","ph-card-top"),heading=node("div"),details=node("div","ph-details"),bottom=node("div","ph-bottom");
+ heading.append(node("h2",null,p.course_name||"Course"),node("p","ph-date",date(p.payment_date||p.submitted_at)+" · "+(p.method||"UPI")));
+ top.append(heading,badge(p.status));const valid=p.gross_amount!=null&&p.discount_amount!=null;
+ details.append(detail("Recorded fee",valid?money(p.gross_amount):"—"),detail("Discount",valid?money(p.discount_amount):"—","discount"),detail("Recorded payment",money(p.amount)));
+ bottom.append(node("div","ph-ref",(p.manual?"Ledger reference: ":"Transaction reference: ")+(p.utr_number||"—")));
+ if(p.invoice_available)bottom.append(invoiceLink(p.invoice_payment_id));
+ else if(p.status==="approved"||p.status==="refunded")bottom.append(node("span","ph-feedback","Invoice needs review"));
+ card.append(top,details,bottom);if(p.rejection_reason)card.append(node("p","ph-reason",p.rejection_reason));
+ return card;
+}
+function renderInvoice(g){
+ const rows=g.rows,refunded=rows.filter(p=>p.status==="refunded"),paid=rows.filter(p=>p.status==="approved"),status=refunded.length?(paid.length?"partially_refunded":"refunded"):"approved";
+ const card=node("article","ph-card"),top=node("div","ph-card-top"),heading=node("div"),details=node("div","ph-details"),bottom=node("div","ph-bottom");
+ heading.append(node("h2",null,rows.length===1?(rows[0].course_name||"Course"):"Combined fee receipt · "+rows.length+" courses"),node("div","ph-invoice-id",g.number));
+ if(rows.length>1)heading.append(node("p","ph-invoice-courses",rows.map(p=>p.course_name).join(" · ")));
+ top.append(heading,badge(status));
+ details.append(detail("Recorded fee",money(rows.reduce((a,p)=>a+number(p.gross_amount),0))),detail("Discount",money(rows.reduce((a,p)=>a+number(p.discount_amount),0)),"discount"),detail("Currently paid",money(paid.reduce((a,p)=>a+number(p.amount),0))));
+ bottom.append(node("div","ph-ref",date(rows[0].payment_date||rows[0].submitted_at)+(refunded.length?" · Refund status recorded":" · Verified payment receipt")),invoiceLink(g.id));
+ card.append(top,details,bottom);return card;
+}
+function matches(p,q){return [p.course_name,p.utr_number,p.invoice_number,p.method].some(v=>String(v||"").toLowerCase().includes(q));}
+function render(){
+ const q=$("search").value.trim().toLowerCase(),f=$("filter").value,groups=groupInvoices(),list=$("list");list.replaceChildren();
+ $("stats").hidden=false;$("tools").hidden=false;$("paidTotal").textContent=money(payments.filter(p=>p.status==="approved").reduce((a,p)=>a+number(p.amount),0));
+ $("invoiceCount").textContent=String(groups.length);$("pendingCount").textContent=String(payments.filter(p=>p.status==="pending").length);
+ for(const [id,active] of [["allTab",mode==="payments"],["invoiceTab",mode==="invoices"]]){$(id).classList.toggle("active",active);$(id).setAttribute("aria-pressed",String(active));}
+ const shown=mode==="invoices"?groups.filter(g=>g.rows.some(p=>(!f||p.status===f)&&matches(p,q))):payments.filter(p=>(!f||p.status===f)&&matches(p,q));
+ for(const p of shown)list.append(mode==="invoices"?renderInvoice(p):renderPayment(p));
+ $("feedback").classList.remove("error");$("feedback").textContent=shown.length+" "+(mode==="invoices"?"invoice(s)":"payment record(s)");
+ if(!shown.length){const empty=node("div","ph-empty");empty.append(node("strong",null,mode==="invoices"?"No invoices found":"No payments found"),node("span",null,mode==="invoices"?"Invoices appear after payment verification.":"Your recorded course payments will appear here."));list.append(empty);}
+}
+function switchMode(value){mode=value;$("filter").value="";const url=new URL(location.href);if(mode==="invoices")url.searchParams.set("view","invoices");else url.searchParams.delete("view");history.replaceState(null,"",url);render();}
+async function load(){
+ if(loading)return;loading=true;$("refresh").disabled=true;$("feedback").textContent="Loading payment history…";$("feedback").classList.remove("error");
+ try{const r=await fetch("/api/student/payments",{cache:"no-store",headers:{Authorization:"Bearer "+token}});if(r.status===401){location.replace("/login.html");return;}const d=await r.json();if(!r.ok||!d.success)throw Error(d.error||"Unable to load payment history.");payments=Array.isArray(d.payments)?d.payments:[];render();}
+ catch(e){$("feedback").textContent=e.message;$("feedback").classList.add("error");}
+ finally{loading=false;$("refresh").disabled=false;}
+}
+$("refresh").onclick=load;$("allTab").onclick=()=>switchMode("payments");$("invoiceTab").onclick=()=>switchMode("invoices");$("search").oninput=render;$("filter").onchange=render;
+if(!token){location.replace("/login.html");return;}load();
+})();
+</script>
+<script src="/assets/global-chrome.js"></script>
 </body></html>
