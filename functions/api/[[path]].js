@@ -2317,11 +2317,14 @@ async function handleGetCourseCatalog(request, env) {
       CASE WHEN EXISTS (
         SELECT 1 FROM enrollments e WHERE e.course_id=c.id AND e.student_id=? AND e.status='active'
       ) THEN 1 ELSE 0 END AS is_enrolled,
+      CASE WHEN EXISTS (SELECT 1 FROM enrollments e WHERE e.course_id=c.id AND e.student_id=? AND e.status='inactive')
+        AND NOT EXISTS (SELECT 1 FROM enrollments e WHERE e.course_id=c.id AND e.student_id=? AND e.status='active')
+        THEN 1 ELSE 0 END AS access_removed,
       (SELECT CASE WHEN COALESCE(w.refunded,0)=1 THEN 'refunded' ELSE p.status END
        FROM payment_requests p LEFT JOIN edb_workspace_payments w ON w.payment_id=p.id
        WHERE p.course_id=c.id AND p.student_id=? AND COALESCE(w.hidden,0)=0 ORDER BY p.submitted_at DESC LIMIT 1) AS payment_status
     FROM courses c WHERE c.status='published' ORDER BY c.created_at DESC
-  `).bind(user.id,user.id).all();
+  `).bind(user.id,user.id,user.id,user.id).all();
   return json({ success:true, courses:result.results||[] });
 }
 
@@ -2335,8 +2338,17 @@ async function handleFreeCourseEnrolment(request, env, courseId) {
   const existing=await env.DB.prepare("SELECT id FROM enrollments WHERE student_id=? AND course_id=? AND status='active' LIMIT 1").bind(user.id,courseId).first();
   if(existing) return json({success:true,message:"You are already enrolled.",already_enrolled:true});
   const now = new Date().toISOString();
-  await env.DB.prepare("INSERT INTO enrollments (id,student_id,course_id,status,access_type,approved_at,approved_by) VALUES (?,?,?,'active','lifetime',?,?)")
-    .bind(randomHex(16),user.id,courseId,now,user.id).run();
+  // Recheck inside the insert: a removed enrollment must be restored by an admin,
+  // and repeated free enrollment requests must not insert duplicate active rows.
+  const added=await env.DB.prepare(`INSERT INTO enrollments (id,student_id,course_id,status,access_type,approved_at,approved_by)
+    SELECT ?,?,?,'active','lifetime',?,? WHERE NOT EXISTS
+      (SELECT 1 FROM enrollments WHERE student_id=? AND course_id=? AND status IN ('active','inactive'))`)
+    .bind(randomHex(16),user.id,courseId,now,user.id,user.id,courseId).run();
+  if(!added.meta?.changes){
+    const active=await env.DB.prepare("SELECT id FROM enrollments WHERE student_id=? AND course_id=? AND status='active' LIMIT 1").bind(user.id,courseId).first();
+    if(active)return json({success:true,message:"You are already enrolled.",already_enrolled:true});
+    return json({success:false,error:"Your access to this course was removed. Please contact the administrator to restore it."},409);
+  }
   return json({success:true,message:"Free course enrolment successful.",course_id:courseId},201);
 }
 
@@ -2359,6 +2371,8 @@ async function handleSubmitCoursePayment(request, env) {
   if(!course.qr_image_url) return json({success:false,error:"Payment QR is not available yet. Please contact support."},409);
   const enrolled=await env.DB.prepare("SELECT id FROM enrollments WHERE student_id=? AND course_id=? AND status='active' LIMIT 1").bind(user.id,courseId).first();
   if(enrolled) return json({success:false,error:"You are already enrolled in this course."},409);
+  const removed=await env.DB.prepare("SELECT id FROM enrollments WHERE student_id=? AND course_id=? AND status='inactive' LIMIT 1").bind(user.id,courseId).first();
+  if(removed)return json({success:false,error:"Your access to this course was removed. Contact the administrator before making any further payment."},409);
   const duplicate=await env.DB.prepare("SELECT id FROM payment_requests WHERE upper(utr_number)=? LIMIT 1").bind(utr).first();
   if(duplicate) return json({success:false,error:"This UTR / transaction reference has already been submitted."},409);
   await ensureWorkspaceSchema(env);
@@ -2951,7 +2965,9 @@ async function workspaceStudents(env) {
     COALESCE(w.disabled,0) AS disabled,COALESCE(w.claimable,0) AS claimable,
     COALESCE(w.primary_course_id,
       (SELECT e.course_id FROM enrollments e WHERE e.student_id=u.id AND e.status='active' ORDER BY e.approved_at DESC,e.id DESC LIMIT 1),
-      (SELECT p.course_id FROM payment_requests p WHERE p.student_id=u.id ORDER BY p.submitted_at DESC,p.id DESC LIMIT 1)
+      (SELECT p.course_id FROM payment_requests p WHERE p.student_id=u.id
+        AND NOT EXISTS (SELECT 1 FROM enrollments e WHERE e.student_id=u.id AND e.course_id=p.course_id AND e.status='inactive')
+        ORDER BY p.submitted_at DESC,p.id DESC LIMIT 1)
     ) AS courseId,
     (SELECT COUNT(*) FROM enrollments e WHERE e.student_id=u.id AND e.status='active') AS active_courses,
     (SELECT COUNT(*) FROM test_attempts a WHERE a.student_id=u.id AND a.status='submitted') AS completed_tests,
@@ -3347,7 +3363,7 @@ async function workspaceDeletePayment(env,actor,id) {
 async function handleAdminCourseEnrollment(request, env, courseId) {
   const auth = await requireStudentAdmin(request, env);
   if (auth.error) return auth.error;
-  if (!["GET", "POST"].includes(request.method))
+  if (!["GET", "POST", "DELETE"].includes(request.method))
     return json({success:false,error:"Method not allowed."},405);
   await ensureWorkspaceSchema(env);
   try {
@@ -3386,10 +3402,33 @@ async function handleAdminCourseEnrollment(request, env, courseId) {
           approved_at:s.approved_at}))});
     }
 
-    if (archived) workspaceFail("Archived courses cannot accept enrollments.",409);
     const body = await workspaceBody(request);
     const studentId = workspaceId(body.studentId,"student");
     const student = await workspaceUser(env,studentId,"student");
+    if (request.method === "DELETE") {
+      const now = new Date().toISOString();
+      const active = "EXISTS (SELECT 1 FROM enrollments WHERE student_id=? AND course_id=? AND status='active')";
+      // Atomic and idempotent. Revoke duplicate active rows too; keep the
+      // original enrollment metadata, paid invoices, account and lesson progress.
+      const result = await env.DB.batch([
+        env.DB.prepare(`INSERT INTO edb_workspace_audit (id,actor_id,action,resource,record_id,created_at)
+          SELECT ?,?,'manual_remove','course_enrollment',?,? WHERE ${active}`)
+          .bind(randomHex(16),auth.user.id,courseId+":"+studentId,now,studentId,courseId),
+        env.DB.prepare("UPDATE enrollments SET status='inactive' WHERE student_id=? AND course_id=? AND status='active'")
+          .bind(studentId,courseId),
+        // Do not let the removed course remain the student's primary dashboard assignment.
+        // Any other active courses remain authoritative.
+        env.DB.prepare(`UPDATE edb_workspace_users SET primary_course_id=NULL
+          WHERE user_id=? AND primary_course_id=?
+          AND NOT EXISTS (SELECT 1 FROM enrollments WHERE student_id=? AND course_id=? AND status='active')
+          AND EXISTS (SELECT 1 FROM enrollments WHERE student_id=? AND course_id=? AND status='inactive')`)
+          .bind(studentId,courseId,studentId,courseId,studentId,courseId)
+      ]);
+      const removed = Number(result[1]?.meta?.changes||0);
+      return json({success:true,removed:removed>0,already_removed:removed===0,
+        message:removed?"Student removed from this course. Account, other courses and payment history are unchanged.":"Student is not actively enrolled in this course."});
+    }
+    if (archived) workspaceFail("Archived courses cannot accept enrollments.",409);
     if (student.disabled || !["active","pending"].includes(student.status))
       workspaceFail("This student account is inactive.",409);
     const now = new Date().toISOString();
