@@ -3,6 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="/assets/edb-session-20261231.js"></script>
+
 <meta name="theme-color" content="#071820">
 <title>Login | Exam Decode Bangla</title>
 <style>
@@ -142,7 +144,7 @@ button:disabled {cursor:wait;opacity:.65}
 <meta name="apple-mobile-web-app-title" content="Exam Decode Bangla">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="stylesheet" href="/assets/pwa.css">
-<script defer src="/assets/pwa.js"></script>
+<script defer src="/assets/pwa.js?v=20261231-mobile2"></script>
 </head>
 <body>
 <header class="site-header">
@@ -386,13 +388,13 @@ button:disabled {cursor:wait;opacity:.65}
     try {
       const result = await post("/login", {identifier:$("loginIdentifier").value.trim(),password:$("loginPassword").value});
       if (!result.token || !result.user) throw new Error("Invalid login response. Please try again.");
-      sessionStorage.setItem("edb_token",result.token);
+      if(window.EDBSession)window.EDBSession.setToken(result.token);else sessionStorage.setItem("edb_token",result.token);
       $("loginPassword").value = "";
       const role = result.user.role;
-      const destination = role === "super_admin" || role === "admin" ? "/admin.html" : role === "teacher" ? "/teacher.html" : "/student.html";
+      const destination = window.EDBSession?.dashboard(role) || (role === "super_admin" || role === "admin" ? "/admin.html" : role === "teacher" ? "/teacher.html" : "/student.html");
       message("loginMessage","Login successful. Opening your dashboard…","success");
       redirecting = true;
-      setTimeout(() => location.replace(destination), 650);
+      location.replace(destination);
     } catch (error) { message("loginMessage",error.message); }
     finally { if (!redirecting) working(loginForm,false); }
   });
@@ -453,6 +455,15 @@ button:disabled {cursor:wait;opacity:.65}
                   requestedMode === "login" ? "login" :
                   requestedMode === "signup" || location.hash === "#signup" || /\/register(?:\.html)?\/?$/.test(location.pathname) ? "signup" : "login";
   setMode(initial,{focus:false});
+  function resetLoginOnRestore(){
+    $("loginPassword").value="";
+    if(busy){working(loginForm,false);}
+    message("loginMessage","");
+  }
+  window.addEventListener("pageshow",event=>{if(event.persisted)resetLoginOnRestore();});
+  if(initial==="login"&&query.has("reason")){
+    message("loginMessage",query.get("reason")==="expired"?"Your session has expired. Please sign in again.":"Please sign in to open your account.","info");
+  }
 })();
 </script>
 </body>

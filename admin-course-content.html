@@ -1,5 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<script src="/assets/edb-session-20261231.js"></script>
+
 <title>Course Content | Exam Decode Bangla</title>
 <link rel="stylesheet" href="/assets/global-chrome.css"><link rel="stylesheet" href="/assets/upgrade.css"><link rel="stylesheet" href="/assets/course-material-preview.css"><script src="/assets/course-material-preview.js"></script>
 <style>
@@ -117,4 +119,4 @@ async function viewItem(kind,item){
 $("checkDrive").onclick=async()=>{const button=$("checkDrive");button.disabled=true;msg("message","Checking Google Drive…");try{const d=await request("/api/admin/course-drive/check");msg("message",d.message)}catch(err){msg("message",err.message,true)}finally{button.disabled=false}};
 $("closePreview").onclick=()=>$("preview").close();$("preview").addEventListener("close",()=>{$("previewBody").replaceChildren()});
 (async()=>{if(!token){location.replace("/login.html");return}if(!course){$("folders").textContent="Select a course from Manage Course.";return}try{await load()}catch(err){$("folders").textContent=err.message;msg("message",err.message,true)}})();
-</script><script src="/assets/global-chrome.js"></script></body></html>
+</script><script src="/assets/global-chrome.js?v=20261231-mobile2"></script></body></html>

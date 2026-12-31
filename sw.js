@@ -1,7 +1,7 @@
 /* Exam Decode Bangla: static public shell only; all API/auth/quiz data stay online. */
 'use strict';
 const CACHE_PREFIX = 'edb-pwa-static-';
-const CACHE = CACHE_PREFIX + 'v1';
+const CACHE = CACHE_PREFIX + 'v2-mobile-session';
 const OFFLINE = '/offline.html';
 
 // Both Cloudflare Pages clean URLs and the original .html links are supported.

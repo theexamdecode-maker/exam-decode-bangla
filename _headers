@@ -8,3 +8,123 @@
   Cache-Control: no-cache, must-revalidate
 /assets/pwa.css
   Cache-Control: no-cache, must-revalidate
+/student
+  Cache-Control: no-store, max-age=0
+/student.html
+  Cache-Control: no-store, max-age=0
+/admin
+  Cache-Control: no-store, max-age=0
+/admin.html
+  Cache-Control: no-store, max-age=0
+/teacher
+  Cache-Control: no-store, max-age=0
+/teacher.html
+  Cache-Control: no-store, max-age=0
+/course-player
+  Cache-Control: no-store, max-age=0
+/course-player.html
+  Cache-Control: no-store, max-age=0
+/course-community
+  Cache-Control: no-store, max-age=0
+/course-community.html
+  Cache-Control: no-store, max-age=0
+/community-notifications
+  Cache-Control: no-store, max-age=0
+/community-notifications.html
+  Cache-Control: no-store, max-age=0
+/payments
+  Cache-Control: no-store, max-age=0
+/payments.html
+  Cache-Control: no-store, max-age=0
+/payment
+  Cache-Control: no-store, max-age=0
+/payment.html
+  Cache-Control: no-store, max-age=0
+/student-invoice
+  Cache-Control: no-store, max-age=0
+/student-invoice.html
+  Cache-Control: no-store, max-age=0
+/developer
+  Cache-Control: no-store, max-age=0
+/developer.html
+  Cache-Control: no-store, max-age=0
+/admin-courses
+  Cache-Control: no-store, max-age=0
+/admin-courses.html
+  Cache-Control: no-store, max-age=0
+/admin-course-content
+  Cache-Control: no-store, max-age=0
+/admin-course-content.html
+  Cache-Control: no-store, max-age=0
+/admin-course-students
+  Cache-Control: no-store, max-age=0
+/admin-course-students.html
+  Cache-Control: no-store, max-age=0
+/admin-current-affairs-quiz
+  Cache-Control: no-store, max-age=0
+/admin-current-affairs-quiz.html
+  Cache-Control: no-store, max-age=0
+/admin-current-affairs
+  Cache-Control: no-store, max-age=0
+/admin-current-affairs.html
+  Cache-Control: no-store, max-age=0
+/admin-mock-test-editor
+  Cache-Control: no-store, max-age=0
+/admin-mock-test-editor.html
+  Cache-Control: no-store, max-age=0
+/admin-mock-tests
+  Cache-Control: no-store, max-age=0
+/admin-mock-tests.html
+  Cache-Control: no-store, max-age=0
+/admin-payments
+  Cache-Control: no-store, max-age=0
+/admin-payments.html
+  Cache-Control: no-store, max-age=0
+/admin-students
+  Cache-Control: no-store, max-age=0
+/admin-students.html
+  Cache-Control: no-store, max-age=0
+/mock-test
+  Cache-Control: no-store, max-age=0
+/mock-test.html
+  Cache-Control: no-store, max-age=0
+/current-affairs-quiz
+  Cache-Control: no-store, max-age=0
+/current-affairs-quiz.html
+  Cache-Control: no-store, max-age=0
+/notifications
+  Cache-Control: no-store, max-age=0
+/notifications.html
+  Cache-Control: no-store, max-age=0
+/login
+  Cache-Control: no-store, max-age=0
+/login.html
+  Cache-Control: no-store, max-age=0
+/register
+  Cache-Control: no-store, max-age=0
+/register.html
+  Cache-Control: no-store, max-age=0
+/assets/global-chrome.js
+  Cache-Control: no-cache, must-revalidate
+/assets/edb-session-20261231.js
+  Cache-Control: no-cache, must-revalidate
+/assets/course-material-preview.js
+  Cache-Control: no-cache, must-revalidate
+/assets/course-material-preview.css
+  Cache-Control: no-cache, must-revalidate
+/assets/course-content-protection.js
+  Cache-Control: no-cache, must-revalidate
+/assets/course-content-protection.css
+  Cache-Control: no-cache, must-revalidate
+/assets/course-ocean-theme.css
+  Cache-Control: no-cache, must-revalidate
+/
+  Cache-Control: no-cache, must-revalidate
+/index
+  Cache-Control: no-cache, must-revalidate
+/index.html
+  Cache-Control: no-cache, must-revalidate
+/admin-video-courses
+  Cache-Control: no-store, max-age=0
+/admin-video-courses.html
+  Cache-Control: no-store, max-age=0

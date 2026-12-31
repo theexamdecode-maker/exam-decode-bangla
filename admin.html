@@ -3,6 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="/assets/edb-session-20261231.js"></script>
+
 <meta name="color-scheme" content="light">
 <title>Admin Workspace | Exam Decode Bangla</title>
 <style>
@@ -576,7 +578,7 @@ $("globalSearch").addEventListener("keydown",e=>{if(e.key==="Escape")$("searchRe
 document.addEventListener("click",e=>{if(!e.target.closest(".searchbox,.search-results"))$("searchResults").hidden=true});
 $("menu").onclick=()=>{$("sidebar").classList.toggle("open");$("shade").classList.toggle("open")};
 $("shade").onclick=()=>{$("sidebar").classList.remove("open");$("shade").classList.remove("open")};
-async function signOut(){if(!DEMO_MODE){try{await fetch("/api/logout",{method:"POST",headers:{Authorization:"Bearer "+token}})}catch(e){}sessionStorage.removeItem("edb_token");location.href="/login.html";return}$("app").hidden=true;$("gate").hidden=false;$("gateText").textContent="You have left the demo workspace. Your sample records are still saved in this browser.";$("loginLink").hidden=false;$("loginLink").href="#";$("loginLink").textContent="Reopen demo";$("loginLink").onclick=e=>{e.preventDefault();showApp()}}
+async function signOut(){if(!DEMO_MODE){if(window.EDBSession)return window.EDBSession.signOut();sessionStorage.removeItem("edb_token");try{await fetch("/api/logout",{method:"POST",headers:{Authorization:"Bearer "+token},keepalive:true})}catch(e){}location.replace("/");return}$("app").hidden=true;$("gate").hidden=false;$("gateText").textContent="You have left the demo workspace. Your sample records are still saved in this browser.";$("loginLink").hidden=false;$("loginLink").href="#";$("loginLink").textContent="Reopen demo";$("loginLink").onclick=e=>{e.preventDefault();showApp()}}
 $("logout").onclick=()=>confirm(DEMO_MODE?"Leave demo?":"Sign out?","Your saved records will remain available.",signOut);
 async function request(url,options={}){const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),10000);try{const res=await fetch(url,{...options,credentials:"same-origin",cache:"no-store",signal:controller.signal,headers:{"Accept":"application/json",...(options.body?{"Content-Type":"application/json"}:{}),"Authorization":"Bearer "+token}});if(res.status===401){sessionStorage.removeItem("edb_token");$("app").hidden=true;$("gate").hidden=false;$("gateText").textContent="Session expired. Please sign in again.";$("loginLink").hidden=false;throw Error("Session expired.");}if(!res.ok){let msg;try{const j=await res.json();msg=j.error||j.message}catch(e){}const error=Error(typeof msg==="string"?msg:"API returned status "+res.status);error.status=res.status;throw error}if(res.status===204)return null;const ct=res.headers.get("content-type")||"";if(!ct.includes("json"))throw Error("Expected a JSON API response.");return await res.json()}catch(e){if(e.name==="AbortError")throw Error("API request timed out.");throw e}finally{clearTimeout(timer)}}
 async function loadList(k){try{const response=await request("/api/admin/"+k);const rows=Array.isArray(response)?response:response?.[k]??response?.items??response?.data;if(!Array.isArray(rows))throw Error("Invalid list response.");if(rows.some(r=>!r||typeof r!=="object"||r.id===undefined))throw Error("Records require stable IDs.");data[k]=rows;delete liveErrors[k]}catch(e){data[k]=[];liveErrors[k]=headingFor(k)+": "+e.message+" Confirm the server endpoint and response format."}}

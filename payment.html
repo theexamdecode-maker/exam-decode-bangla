@@ -3,6 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="/assets/edb-session-20261231.js"></script>
+
   <title>Course Payment | Exam Decode Bangla</title>
   <style>
     *{box-sizing:border-box}body{margin:0;background:#f5f9fc;font-family:Arial,sans-serif;color:#17365d}
@@ -38,7 +40,7 @@ button,input,select,textarea{max-width:100%;min-width:0}
 <meta name="apple-mobile-web-app-title" content="Exam Decode Bangla">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="stylesheet" href="/assets/pwa.css">
-<script defer src="/assets/pwa.js"></script>
+<script defer src="/assets/pwa.js?v=20261231-mobile2"></script>
 </head>
 <body>
 <main class="wrap">
@@ -64,7 +66,7 @@ button,input,select,textarea{max-width:100%;min-width:0}
 </main>
 <script>
 const token=sessionStorage.getItem('edb_token');
-if(!token) location.href='/login.html';
+if(!token) location.replace('/login.html?reason=required');
 const headers={'Authorization':'Bearer '+token};
 const id=new URLSearchParams(location.search).get('course_id');
 let course;
@@ -136,6 +138,6 @@ document.getElementById('paymentForm').addEventListener('submit',async e=>{
   finally{btn.disabled=false;btn.textContent='Submit Payment Details';}
 });
 </script>
-  <script src="/assets/global-chrome.js"></script>
+  <script src="/assets/global-chrome.js?v=20261231-mobile2"></script>
 </body>
 </html>
