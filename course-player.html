@@ -214,7 +214,14 @@ body.edb-video-open,html.edb-video-open{overflow:hidden!important;overscroll-beh
 #edbVideoDialog .vp-drive-popout-mask{
  position:absolute;z-index:5;top:0;right:0;width:56px;height:56px;
  background:#141414;border-radius:0 0 0 8px;
+ display:grid;place-items:center;padding:2px;
  pointer-events:auto;touch-action:manipulation;user-select:none;cursor:default;
+}
+#edbVideoDialog .vp-drive-popout-logo{
+ display:block!important;width:52px!important;height:52px!important;aspect-ratio:1/1;
+ max-width:100%!important;max-height:100%!important;object-fit:contain!important;
+ border-radius:50%!important;border:0;background:transparent;padding:0;margin:0;
+ pointer-events:none;user-select:none;-webkit-user-drag:none;
 }
 #edbVideoDialog .vp-message{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:12px;max-width:560px;padding:15px;color:#d7e6f6;font:400 14px/1.6 system-ui,sans-serif;overflow:auto}
 #edbVideoDialog .vp-foot{display:flex;flex-direction:column;gap:8px;flex:none;padding:10px 16px;background:#12263b;border-top:1px solid #304252}
@@ -610,6 +617,12 @@ async function mountLesson(i){
         // The Exam Decode Bangla Fullscreen button expands the whole stage.
         const mask=document.createElement('div');mask.className='vp-drive-popout-mask';
         mask.setAttribute('aria-hidden','true');
+        // Reuse the existing site logo, with a square 1:1 circular crop.
+        // The opaque shield below it still covers the Drive pop-out hit area.
+        const logo=document.createElement('img');logo.className='vp-drive-popout-logo';
+        logo.src='/assets/exam-decode-logo.webp';logo.alt='';logo.draggable=false;
+        logo.setAttribute('width','52');logo.setAttribute('height','52');
+        mask.appendChild(logo);
         mask.addEventListener('click',event=>{event.preventDefault();event.stopPropagation();});
         mask.addEventListener('contextmenu',event=>event.preventDefault());
         vpMedia.replaceChildren(iframe,mask);
