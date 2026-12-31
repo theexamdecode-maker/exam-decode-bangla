@@ -1,18 +1,19 @@
 /* Shared same-origin community modal. Existing pages remain directly accessible.
-   Only two allowlisted community routes can be loaded in the frame. */
+   Only allowlisted messaging and community routes can be loaded in the frame. */
 (() => {
   "use strict";
   if(window.EDBCommunityPopup)return;
   const origin=location.origin,marker="edbCommunityPopupV1";
   const route=path=>path.replace(/\/+$/,"").replace(/\.html$/i,"")||"/";
   const here=route(location.pathname);
-  const embedded=window.parent!==window&&new URLSearchParams(location.search).get("edb_popup")==="1"&&["/course-community","/community-notifications"].includes(here);
+  const embedded=window.parent!==window&&new URLSearchParams(location.search).get("edb_popup")==="1"&&["/course-community","/community-notifications","/messages"].includes(here);
   function target(raw){
     try{
       const u=new URL(raw,origin);
       if(u.origin!==origin||u.username||u.password)return null;
       const path=route(u.pathname);
       if(path==="/community-notifications")return "/community-notifications.html";
+      if(path==="/messages")return "/messages.html";
       if(path!=="/course-community")return null;
       const course=u.searchParams.get("course_id");
       return /^[a-f0-9]{1,128}$/i.test(course||"")?"/course-community.html?course_id="+encodeURIComponent(course):null;
@@ -41,7 +42,7 @@
     window.EDBCommunityPopup=Object.freeze({embedded:true,read(){window.parent.postMessage({type:"EDB_COMMUNITY_READ"},origin);}});
     return;
   }
-  if(["/course-community","/community-notifications"].includes(here))document.documentElement.classList.add("edb-community-direct");
+  if(["/course-community","/community-notifications","/messages"].includes(here))document.documentElement.classList.add("edb-community-direct");
   const token=()=>{try{return sessionStorage.getItem("edb_token");}catch{return null;}};
   let dialog,frame,slot,closeButton,backButton,alertsButton,title,stack=[],returnFocus=null,active=false,ownedHistory=false,closing=false;
   const create=(tag,cls,text)=>{const el=document.createElement(tag);if(cls)el.className=cls;if(text!=null)el.textContent=text;return el;};
@@ -101,11 +102,11 @@
   }
   function render(){
     if(!active||!stack.length)return;
-    const url=stack.at(-1),chat=url.startsWith("/course-community");
-    title.textContent=chat?"Course community":"Community alerts";
-    alertsButton.hidden=!chat;backButton.hidden=stack.length<=1;
+    const url=stack.at(-1),chat=url.startsWith("/course-community"),messages=url.startsWith("/messages");
+    title.textContent=chat?"Course community":messages?"Messages":"Community alerts";
+    alertsButton.hidden=!chat&&!messages;backButton.hidden=stack.length<=1;
     // Replace the entire frame to stop polling and avoid nested frame history.
-    const next=create("iframe");next.title=chat?"Course community discussion":"Community alerts";next.referrerPolicy="same-origin";
+    const next=create("iframe");next.title=chat?"Course community discussion":messages?"Private messages":"Community alerts";next.referrerPolicy="same-origin";
     const u=new URL(url,origin);u.searchParams.set("edb_popup","1");next.src=u.href;
     frame=next;
     next.addEventListener("load",()=>{
@@ -175,8 +176,8 @@
   });
   // On signed-in pages without the workspace bell, offer a small direct entry.
   function addEntry(){
-    if(!token()||["/login","/register","/course-community","/community-notifications"].includes(here)||document.querySelector("[data-edb-community-bell]"))return;
-    const a=create("a","edb-community-entry","Community");a.href="/community-notifications.html";a.setAttribute("data-edb-community-bell","");a.setAttribute("aria-label","Open community alerts");document.body.append(a);
+    if(!token()||["/login","/register","/course-community","/community-notifications","/messages"].includes(here)||document.querySelector("[data-edb-community-bell]"))return;
+    const a=create("a","edb-community-entry","Community");a.href="/community-notifications.html";a.setAttribute("data-edb-community-bell","");a.setAttribute("aria-label","Open community and messages");document.body.append(a);
     const badge=create("span");badge.setAttribute("data-edb-unread","");badge.hidden=true;a.append(badge);
     if(!document.querySelector('script[src*="/assets/community-alerts.js"]')){const script=create("script");script.src="/assets/community-alerts.js";document.head.append(script);}
   }

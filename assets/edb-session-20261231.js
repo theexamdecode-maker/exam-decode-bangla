@@ -5,7 +5,7 @@
   const KEY="edb_token";
   const path=location.pathname.replace(/\/+$/,"").replace(/\.html$/i,"")||"/";
   const isAuth=path==="/login"||path==="/register";
-  const isProtected=/^\/(?:admin(?:-[a-z0-9-]+)?|developer|student|teacher|course-player|course-community|community-notifications|payment|payments|student-invoice)$/.test(path);
+  const isProtected=/^\/(?:admin(?:-[a-z0-9-]+)?|developer|student|teacher|course-player|course-community|community-notifications|messages|payment|payments|student-invoice)$/.test(path);
   const optionalPrivate=["/mock-test","/current-affairs-quiz","/notifications"].includes(path);
   function token(){try{return sessionStorage.getItem(KEY)||"";}catch{return "";}}
   const originalToken=token();
