@@ -220,7 +220,7 @@ async function submitQuiz(e){
 }
 let dirty=false,loading=false,saving=false;
 /* Bulk import is a local editor operation, not a new API or a Drive upload. */
-const BULK_LIMIT=256000;
+const BULK_LIMIT=256000, QUIZ_MIN_QUESTIONS=5, QUIZ_MAX_QUESTIONS=30;
 const bulkHeaders=["question","option_a","option_b","option_c","option_d","correct","explanation"];
 function parseBulkRows(text,delimiter){
  const rows=[];let row=[],field="",quoted=false,closed=false;
@@ -278,7 +278,7 @@ function parseBulkQuestions(raw){
    return {text:r[index.question],options:["option_a","option_b","option_c","option_d"].map(k=>r[index[k]]),correct:r[index.correct],explanation:index.explanation<0?"":r[index.explanation]};
   });
  }
- if(source.length<5||source.length>10)throw Error("Import 5–10 questions for one date. Found "+source.length+".");
+ if(source.length<QUIZ_MIN_QUESTIONS||source.length>QUIZ_MAX_QUESTIONS)throw Error("Import "+QUIZ_MIN_QUESTIONS+"–"+QUIZ_MAX_QUESTIONS+" questions for one date. Found "+source.length+".");
  const clean=(value,max,label,required=true)=>{
   if(typeof value==="number"&&Number.isFinite(value))value=String(value);
   if(value==null&&!required)value="";
@@ -311,13 +311,13 @@ function parseBulkQuestions(raw){
 function bulkMessage(text,error=false){msg("bulkMsg",text,error);$("bulkMsg").classList.toggle("success",!!text&&!error)}
 function resetBulk(){if(!$("bulkText"))return;$("bulkFile").value="";$("bulkText").value="";$("bulkDate").textContent=dateLabel(activeDate);bulkMessage("")}
 function downloadBulkTemplate(){
- const text="\uFEFF"+bulkHeaders.join(",")+"\r\n"+Array.from({length:5},()=>",,,,,,").join("\r\n")+"\r\n";
+ const text="\uFEFF"+bulkHeaders.join(",")+"\r\n"+Array.from({length:QUIZ_MIN_QUESTIONS},()=>",,,,,,").join("\r\n")+"\r\n";
  const url=URL.createObjectURL(new Blob([text],{type:"text/csv;charset=utf-8"}));
  const a=el("a");a.href=url;a.download="daily-quiz-template.csv";document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
 function fillBulkTemplate(){
  if($("bulkText").value.trim()&&!confirm("Replace the text currently in the bulk input?"))return;
- $("bulkText").value=JSON.stringify(Array.from({length:5},()=>({question:"",options:["","","",""],correct:"A",explanation:""})),null,2);
+ $("bulkText").value=JSON.stringify(Array.from({length:QUIZ_MIN_QUESTIONS},()=>({question:"",options:["","","",""],correct:"A",explanation:""})),null,2);
  $("bulkFile").value="";bulkMessage("Fill in the JSON template, then click Import questions.");$("bulkText").focus();
 }
 async function readBulkFile(){
@@ -352,11 +352,11 @@ function editorQuestion(q={}){
  const g=el("div",null,"quiz-opt-grid");for(let i=0;i<4;i++){const l=el("label","Option "+String.fromCharCode(65+i)),e=el("input");e.className="qOption";e.value=q.options?.[i]||"";e.maxLength=350;e.required=true;l.append(e);g.append(l)}f.append(g);
  const l=el("label","Correct answer"),sel=el("select");sel.className="qCorrect";sel.required=true;sel.add(new Option("Choose correct option",""));for(let i=0;i<4;i++)sel.add(new Option("Option "+String.fromCharCode(65+i),String(i)));sel.value=Number.isInteger(q.correct)?String(q.correct):"";l.append(sel);f.append(l);
  input("Explanation (optional)","textarea","qExplanation",q.explanation,1800);
- f.append(btn("Remove question",()=>{if($("editQuestions").children.length>5){f.remove();dirty=true;updateEditorCount()}},"quiz-danger"));
+ f.append(btn("Remove question",()=>{if($("editQuestions").children.length>QUIZ_MIN_QUESTIONS){f.remove();dirty=true;updateEditorCount()}},"quiz-danger"));
  return f;
 }
-function updateEditorCount(){const rows=[...$("editQuestions").children];rows.forEach((f,i)=>{f.querySelector("legend").textContent="Question "+(i+1);f.querySelector("button").disabled=rows.length<=5});$("questionCount").textContent=rows.length+" / 10 questions";$("addQuestion").disabled=rows.length>=10}
-function editorSet(q){revision=q?.revision||0;$("editTitle").value=q?.title||"Daily Current Affairs Quiz";$("editStatus").textContent=q?.status==="published"?"Published":"Draft";$("editStatus").classList.toggle("draft",q?.status!=="published");$("editQuestions").replaceChildren();for(const item of q?.questions||Array.from({length:5},()=>({})))$("editQuestions").append(editorQuestion(item));updateEditorCount();dirty=false;msg("saveMsg","");resetBulk();visible("editor",true);}
+function updateEditorCount(){const rows=[...$("editQuestions").children];rows.forEach((f,i)=>{f.querySelector("legend").textContent="Question "+(i+1);f.querySelector("button").disabled=rows.length<=QUIZ_MIN_QUESTIONS});$("questionCount").textContent=rows.length+" / "+QUIZ_MAX_QUESTIONS+" questions";$("addQuestion").disabled=rows.length>=QUIZ_MAX_QUESTIONS}
+function editorSet(q){revision=q?.revision||0;$("editTitle").value=q?.title||"Daily Current Affairs Quiz";$("editStatus").textContent=q?.status==="published"?"Published":"Draft";$("editStatus").classList.toggle("draft",q?.status!=="published");$("editQuestions").replaceChildren();for(const item of q?.questions||Array.from({length:QUIZ_MIN_QUESTIONS},()=>({})))$("editQuestions").append(editorQuestion(item));updateEditorCount();dirty=false;msg("saveMsg","");resetBulk();visible("editor",true);}
 async function loadEditor(d){
  if(loading||saving)return;
  if(!/^\d{4}-\d{2}-\d{2}$/.test(d)||d<"2000-01-01"||d>"2100-12-31"){msg("editorMsg","Choose a valid date.",true);return}
@@ -370,6 +370,7 @@ async function saveEditor(e){
  e.preventDefault();if(saving||loading)return;if($("editDate").value!==activeDate){msg("saveMsg","Load the selected date before saving.",true);return}
  const status=e.submitter?.value==="published"?"published":"draft";
  const questions=[...$("editQuestions").children].map(f=>({text:f.querySelector(".qText").value.trim(),options:[...f.querySelectorAll(".qOption")].map(x=>x.value.trim()),correct:f.querySelector(".qCorrect").value===""?-1:Number(f.querySelector(".qCorrect").value),explanation:f.querySelector(".qExplanation").value.trim()}));
+ if(questions.length<QUIZ_MIN_QUESTIONS||questions.length>QUIZ_MAX_QUESTIONS){msg("saveMsg","Add between "+QUIZ_MIN_QUESTIONS+" and "+QUIZ_MAX_QUESTIONS+" questions.",true);return}
  for(let i=0;i<questions.length;i++){const q=questions[i];if(!q.text||q.options.some(x=>!x)||new Set(q.options.map(x=>x.toLowerCase())).size!==4||q.correct<0){msg("saveMsg","Complete question "+(i+1)+" with four distinct options and the correct answer.",true);return}}
  const title=$("editTitle").value.trim();if(!title){msg("saveMsg","Enter a quiz title.",true);return}
  saving=true;const date=activeDate;const controls=[$("editDate"),$("loadDate"),...$("editor").querySelectorAll("button,input,textarea,select")],wasDisabled=controls.map(n=>n.disabled);controls.forEach(n=>n.disabled=true);msg("saveMsg","Saving to Google Drive…");
@@ -388,7 +389,7 @@ if(admin){
   $("bulkClear").onclick=()=>{if($("bulkText").value.trim()&&!confirm("Clear bulk input? The imported question fields will remain unchanged."))return;resetBulk()};
  }
  $("editDate").onchange=()=>{if($("editDate").value!==activeDate)msg("editorMsg","Click Load date to switch the editor.");};
- $("addQuestion").onclick=()=>{if($("editQuestions").children.length<10){$("editQuestions").append(editorQuestion());dirty=true;updateEditorCount()}};
+ $("addQuestion").onclick=()=>{if($("editQuestions").children.length<QUIZ_MAX_QUESTIONS){$("editQuestions").append(editorQuestion());dirty=true;updateEditorCount()}};
  $("editor").onsubmit=saveEditor;loadEditor(today());window.addEventListener("beforeunload",e=>{if(dirty||$("bulkText")?.value.trim()){e.preventDefault();e.returnValue=""}});
 }else{
  setupSteppers();
