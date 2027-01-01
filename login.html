@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <script src="/assets/edb-session-20261231.js"></script>
+<link rel="stylesheet" href="/assets/edb-login-gate-20270101.css">
 
 <meta name="theme-color" content="#071820">
 <title>Login | Exam Decode Bangla</title>
@@ -262,6 +263,7 @@ button:disabled {cursor:wait;opacity:.65}
   </section>
 </main>
 <footer class="site-footer"><span>© <span id="year">2026</span> Exam Decode Bangla</span><a href="/contact.html">Need help? Contact us</a></footer>
+<script src="/assets/edb-login-gate-20270101.js"></script>
 <script>
 (function () {
   "use strict";
@@ -269,7 +271,7 @@ button:disabled {cursor:wait;opacity:.65}
   const card = $("authCard");
   const loginPane = $("loginPane"), signupPane = $("signupPane");
   const loginForm = $("loginForm"), registerForm = $("registerForm"), verifyForm = $("verifyForm");
-  let busy = false, focusTimer, resendTimer, resendUntil = 0;
+  let busy = false, focusTimer, resendTimer, resendUntil = 0, loginAttempt = 0;
   $("year").textContent = new Date().getFullYear();
   const brandImage = $("brandImage");
   function logoFallback() { brandImage.hidden = true; $("logoFallback").hidden = false; }
@@ -337,12 +339,12 @@ button:disabled {cursor:wait;opacity:.65}
     const timeout = setTimeout(() => controller.abort(), 25000);
     try {
       const response = await fetch("/api" + path, {
-        method:"POST", credentials:"same-origin",
+        method:"POST", credentials:"same-origin", cache:"no-store",
         headers:{"Content-Type":"application/json","Accept":"application/json"},
         body:JSON.stringify(data), signal:controller.signal
       });
       const result = await response.json().catch(() => ({}));
-      if (!response.ok || result.success === false) throw new Error(result.error || ("Request failed (" + response.status + "). Please try again."));
+      if (!response.ok || result.success === false) throw Object.assign(new Error(result.error || ("Request failed (" + response.status + "). Please try again.")), {status:response.status});
       return result;
     } catch (error) {
       if (error.name === "AbortError") throw new Error("Request timed out. Please try again.");
@@ -379,24 +381,56 @@ button:disabled {cursor:wait;opacity:.65}
     if (!seconds) clearInterval(resendTimer);
   }
 
+  // Animation is only a presentation layer. The existing API still decides
+  // whether the user has a valid session, and supplies the role and token.
+  async function finishLoginGate(flow, outcome) {
+    if (!flow) return;
+    try { await flow.finish(outcome); }
+    catch { try { flow.cancel(); } catch {} }
+  }
+
   loginForm.addEventListener("submit", async event => {
     event.preventDefault();
     if (busy || !loginForm.reportValidity()) return;
+    const attempt = ++loginAttempt;
+    clearTimeout(focusTimer);
     working(loginForm, true, "Signing in…");
     message("loginMessage", "", "info");
-    let redirecting = false;
+    hidePassword("loginPassword");
+    let redirecting = false, flow = null, verified = false;
+    try { flow = window.EDBLoginGate?.begin() || null; } catch {}
     try {
       const result = await post("/login", {identifier:$("loginIdentifier").value.trim(),password:$("loginPassword").value});
-      if (!result.token || !result.user) throw new Error("Invalid login response. Please try again.");
-      if(window.EDBSession)window.EDBSession.setToken(result.token);else sessionStorage.setItem("edb_token",result.token);
+      if (attempt !== loginAttempt) return;
+      if (result.success !== true || typeof result.token !== "string" || !result.token || !result.user) {
+        throw new Error("Invalid login response. Please try again.");
+      }
+      verified = true;
       $("loginPassword").value = "";
       const role = result.user.role;
       const destination = window.EDBSession?.dashboard(role) || (role === "super_admin" || role === "admin" ? "/admin.html" : role === "teacher" ? "/teacher.html" : "/student.html");
       message("loginMessage","Login successful. Opening your dashboard…","success");
+      await finishLoginGate(flow,{kind:"allowed"});
+      // Do not navigate or save a token for a stale request after Back/restore.
+      if (attempt !== loginAttempt) return;
+      if(window.EDBSession)window.EDBSession.setToken(result.token);else sessionStorage.setItem("edb_token",result.token);
       redirecting = true;
       location.replace(destination);
-    } catch (error) { message("loginMessage",error.message); }
-    finally { if (!redirecting) working(loginForm,false); }
+    } catch (error) {
+      if (attempt !== loginAttempt) return;
+      const text = error?.message || "Unable to sign in. Please try again.";
+      message("loginMessage",text);
+      if (!verified) await finishLoginGate(flow,{
+        kind:[400,401,403,429].includes(error?.status)?"denied":"unavailable",
+        message:text
+      });
+    }
+    finally {
+      if (attempt === loginAttempt && !redirecting) {
+        working(loginForm,false);
+        try { $("loginPassword").focus({preventScroll:true}); } catch {}
+      }
+    }
   });
 
   registerForm.addEventListener("submit", async event => {
@@ -455,7 +489,13 @@ button:disabled {cursor:wait;opacity:.65}
                   requestedMode === "login" ? "login" :
                   requestedMode === "signup" || location.hash === "#signup" || /\/register(?:\.html)?\/?$/.test(location.pathname) ? "signup" : "login";
   setMode(initial,{focus:false});
+  window.addEventListener("pagehide",()=>{
+    ++loginAttempt;
+    try { window.EDBLoginGate?.cancel(); } catch {}
+  });
   function resetLoginOnRestore(){
+    ++loginAttempt;
+    try { window.EDBLoginGate?.cancel(); } catch {}
     $("loginPassword").value="";
     if(busy){working(loginForm,false);}
     message("loginMessage","");
