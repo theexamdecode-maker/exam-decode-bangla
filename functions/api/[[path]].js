@@ -2684,32 +2684,77 @@ function messagingSafeEqual(a,b){
   if(typeof a!=="string"||typeof b!=="string"||a.length!==b.length)return false;
   let x=0;for(let i=0;i<a.length;i++)x|=a.charCodeAt(i)^b.charCodeAt(i);return x===0;
 }
+// Validate the deployment without printing its URL, ID, secret or credentials.
+function messagingConnectorConfig(env){
+  const urlRaw=env.GOOGLE_MESSAGING_DRIVE_SCRIPT_URL;
+  if(typeof urlRaw!=="string"||!urlRaw.trim()){
+    workspaceFail("MSG-01 — GOOGLE_MESSAGING_DRIVE_SCRIPT_URL is missing from this deployment. Add it to Production Variables and Secrets, then create a new deployment.",503);
+  }
+  // Tolerate accidental surrounding quotes/whitespace from a copied setting.
+  let value=urlRaw.trim();
+  if((value.startsWith('"')&&value.endsWith('"'))||(value.startsWith("'")&&value.endsWith("'")))value=value.slice(1,-1).trim();
+  let u;try{u=new URL(value);}catch{
+    workspaceFail("MSG-02 — URL value is not a valid full URL. Copy Web app URL from Apps Script > Manage deployments; paste its value, not the variable name.",503);
+  }
+  if(u.hostname==="script.googleusercontent.com"){
+    workspaceFail("MSG-03 — Copied a temporary googleusercontent response URL. Use the original script.google.com Web app URL ending /exec.",503);
+  }
+  if(u.protocol!=="https:"||u.hostname!=="script.google.com"||u.username||u.password||u.port){
+    workspaceFail("MSG-04 — URL must use https://script.google.com. Check that you copied the new Messaging web-app deployment, not a Drive folder or script editor URL.",503);
+  }
+  if(/\/dev\/?$/.test(u.pathname)){
+    workspaceFail("MSG-05 — URL ends with /dev. Copy the deployed Web app /exec URL, not the test deployment.",503);
+  }
+  // Both personal Google accounts and Google Workspace organization-specific
+  // deployment URLs are legitimate on script.google.com. No arbitrary host,
+  // credentials, query parameters or redirects are accepted.
+  const path=u.pathname.replace(/\/$/,"");
+  const normal=/^\/macros\/s\/[A-Za-z0-9_-]+\/exec$/;
+  const workspace=/^\/a\/macros\/[A-Za-z0-9.-]+\/s\/[A-Za-z0-9_-]+\/exec$/;
+  if(!normal.test(path)&&!workspace.test(path)){
+    workspaceFail("MSG-06 — The script.google.com URL is not a deployed web app path. Open Apps Script > Deploy > Manage deployments and copy the URL ending /exec.",503);
+  }
+  if(u.search||u.hash){
+    workspaceFail("MSG-07 — URL contains a query or fragment. Copy the original clean /exec Web app URL from Manage deployments.",503);
+  }
+  u.pathname=path;
+  const rawSecret=env.GOOGLE_MESSAGING_DRIVE_SCRIPT_SECRET;
+  if(typeof rawSecret!=="string"||!rawSecret.trim()){
+    workspaceFail("MSG-08 — GOOGLE_MESSAGING_DRIVE_SCRIPT_SECRET is missing from this deployment. Add the new Messaging project secret to Production and redeploy.",503);
+  }
+  let secret=rawSecret.trim();
+  if((secret.startsWith('"')&&secret.endsWith('"'))||(secret.startsWith("'")&&secret.endsWith("'")))secret=secret.slice(1,-1).trim();
+  if(!/^[a-f0-9]{64}$/.test(secret)){
+    workspaceFail("MSG-09 — Secret format invalid. Copy the 64-character VALUE of MESSAGING_DRIVE_SECRET from the same Apps Script project's Script Properties. Never share the value.",503);
+  }
+  return {u,secret};
+}
 async function callMessagingDrive(env,action,data={}){
-  let u;const secret=String(env.GOOGLE_MESSAGING_DRIVE_SCRIPT_SECRET||"");
-  try{u=new URL(String(env.GOOGLE_MESSAGING_DRIVE_SCRIPT_URL||""));}catch{}
-  if(!u||u.protocol!=="https:"||u.hostname!=="script.google.com"||u.username||u.password||u.port||u.search||u.hash||!/^\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(u.pathname))workspaceFail("Messaging Drive Web App /exec URL is not configured.",503);
-  if(!/^[a-f0-9]{64}$/.test(secret))workspaceFail("Messaging Drive connector secret is not configured.",503);
+  const {u,secret}=messagingConnectorConfig(env);
   const timestamp=Math.floor(Date.now()/1000),nonce=randomHex(16),payload=JSON.stringify({action,data});
   if(new TextEncoder().encode(payload).length>1800000)workspaceFail("Messaging request is too large. Use a smaller batch.",413);
   const signature=await messagingHmac(secret,MD_BRIDGE_VERSION+"\n"+timestamp+"\n"+nonce+"\n"+payload);
   let response;
   try{
     response=await fetch(u.href,{method:"POST",headers:{"Content-Type":"application/json","Cache-Control":"no-store"},body:JSON.stringify({version:MD_BRIDGE_VERSION,timestamp,nonce,payload,signature}),redirect:"manual",signal:AbortSignal.timeout(25000)});
-    let current=u.href;
-    // Apps Script ContentService redirects to a one-time result URL. Never
-    // forward the signed body or credentials to any other host.
-    for(let hop=0;[301,302,303,307,308].includes(response.status);hop++){
-      if(hop>=4)workspaceFail("Messaging Drive returned too many redirects.",502);
-      const target=response.headers.get("Location");let next;
-      try{if(target)next=new URL(target,current);}catch{}
-      if(next?.hostname==="accounts.google.com")workspaceFail("Messaging Drive Web App requires sign-in. Deploy as Me with Anyone access and signed authentication.",503);
-      if(!next||next.protocol!=="https:"||next.hostname!=="script.googleusercontent.com"||next.username||next.password||next.port||(hop===0&&![301,302,303].includes(response.status)))workspaceFail("Unexpected messaging Drive redirect. Verify your Web App URL.",502);
-      current=next.href;response=await fetch(current,{method:"GET",headers:{"Accept":"application/json","Cache-Control":"no-store"},redirect:"manual",signal:AbortSignal.timeout(25000)});
-    }
-  }catch(e){if(e.workspaceStatus)throw e;workspaceFail("Messaging Drive connection timed out or failed. Retry shortly.",503);}
-  if(!response.ok)workspaceFail("Messaging Drive returned an HTTP error. Check Apps Script Executions.",503);
+  }catch{workspaceFail("MSG-10 — Cloudflare could not reach the Apps Script Web app POST endpoint. Check the deployment, permissions and connection.",503);}
+  let current=u.href;
+  // One-time ContentService response URL. Never forward signed POST data.
+  for(let hop=0;[301,302,303,307,308].includes(response.status);hop++){
+    if(hop>=4)workspaceFail("MSG-11 — Messaging Drive returned too many redirects.",502);
+    const target=response.headers.get("Location");let next;
+    try{if(target)next=new URL(target,current);}catch{}
+    if(next?.hostname==="accounts.google.com")workspaceFail("MSG-12 — Apps Script requires sign-in. Deploy as Me with Anyone access and signed authentication.",503);
+    if(!next||next.protocol!=="https:"||next.hostname!=="script.googleusercontent.com"||next.username||next.password||next.port||(hop===0&&![301,302,303].includes(response.status)))workspaceFail("MSG-13 — Unexpected Messaging Drive redirect. Verify the Web app URL and access settings.",502);
+    current=next.href;
+    try{response=await fetch(current,{method:"GET",headers:{"Accept":"application/json","Cache-Control":"no-store"},redirect:"manual",signal:AbortSignal.timeout(25000)});}
+    catch{workspaceFail("MSG-14 — Cloudflare could not retrieve the one-time Apps Script response. Retry and check Apps Script Executions.",503);}
+  }
+  if(!response.ok)workspaceFail("MSG-15 — Apps Script returned HTTP "+response.status+". Check the new Messaging Apps Script project > Executions.",503);
   const outer=await response.json().catch(()=>null);
-  if(!outer||outer.nonce!==nonce||typeof outer.response!=="string"||!messagingSafeEqual(outer.signature,await messagingHmac(secret,MD_BRIDGE_VERSION+"\nresponse\n"+nonce+"\n"+outer.response)))workspaceFail("Messaging Drive authentication failed. Verify the same project secret and deployment.",503);
+  if(!outer)workspaceFail("MSG-16 — Apps Script returned a non-JSON response. Check Web app access and whether the correct Code.gs was deployed.",503);
+  if(outer.error==="Unauthorized connector request.")workspaceFail("MSG-17 — Apps Script rejected the signed request. Re-copy the MESSAGING_DRIVE_SECRET VALUE from this same project into the matching Cloudflare Production secret and redeploy.",503);
+  if(outer.nonce!==nonce||typeof outer.response!=="string"||!messagingSafeEqual(outer.signature,await messagingHmac(secret,MD_BRIDGE_VERSION+"\nresponse\n"+nonce+"\n"+outer.response)))workspaceFail("MSG-18 — Signed response authentication failed. Verify that the Web app URL and secret both belong to the same Messaging Apps Script deployment.",503);
   let result;try{result=JSON.parse(outer.response);}catch{workspaceFail("Messaging Drive returned invalid data.",502);}
   if(result.success!==true)workspaceFail(typeof result.error==="string"?result.error:"Messaging Drive operation failed.",[400,403,404,409,413,429,503].includes(result.status)?result.status:503);
   return result.data||{};
