@@ -146,3 +146,8 @@
   Cache-Control: no-cache, must-revalidate
 /assets/community-alerts.js
   Cache-Control: no-cache, must-revalidate
+
+/admin-messaging-drive
+  Cache-Control: no-store, max-age=0
+/admin-messaging-drive.html
+  Cache-Control: no-store, max-age=0

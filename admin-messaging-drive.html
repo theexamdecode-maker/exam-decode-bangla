@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Messaging Storage | Exam Decode Bangla</title>
+<script src="/assets/edb-session-20261231.js"></script>
+<link rel="stylesheet" href="/assets/global-chrome.css">
+<style>
+*{box-sizing:border-box}[hidden]{display:none!important}body{margin:0;background:#f0f6f5;color:#153d43;font:15px/1.5 system-ui,sans-serif}a{color:#08746f}main{max-width:1080px;margin:auto;padding:28px clamp(14px,4vw,44px)}h1{font-size:clamp(26px,4vw,38px);margin:12px 0 6px;letter-spacing:-.8px}h2{font-size:19px;margin:0 0 12px}p{margin:0 0 12px}.muted{color:#567177}.panel{border:1px solid #d7e6e1;box-shadow:0 3px 12px #17483f08;background:white;padding:22px;border-radius:15px;margin:18px 0}.summary{display:grid;grid-template-columns:1fr 1fr;gap:12px}.metric{padding:18px;border:1px solid #deebe6;background:#f6fbf9;border-radius:11px}.metric span{display:block;font-size:13px;color:#526e71}.metric strong{display:block;font-size:22px;margin-top:6px;overflow-wrap:anywhere}.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:17px}button,.button{font:650 14px system-ui,sans-serif;padding:11px 17px;min-height:44px;border:1px solid #bcd2cf;border-radius:9px;background:white;color:#155b58;text-decoration:none;cursor:pointer}button.primary{background:#08746f;color:white;border-color:#08746f}button:disabled{opacity:.5;cursor:not-allowed}button:focus-visible,a:focus-visible{outline:3px solid #74cec0;outline-offset:3px}.status{padding:13px;border-radius:9px;background:#eef7f3;color:#245e52;overflow-wrap:anywhere}.status.error{background:#fff2f2;color:#993637}.table{width:100%;border-collapse:collapse;margin:14px 0 0}th,td{padding:11px 8px;border-bottom:1px solid #e5eeea;text-align:left}th{font-size:12px;color:#5f7678;text-transform:uppercase}th:last-child,td:last-child{text-align:right;font-variant-numeric:tabular-nums}progress{width:100%;height:14px;accent-color:#08746f}.steps{padding-left:22px;color:#4b686c}.steps li{margin:7px 0}code{font-size:13px;overflow-wrap:anywhere}.hint{font-size:13px;color:#587171}@media(max-width:560px){main{padding-top:18px}.panel{padding:15px}.summary{gap:7px}.metric{padding:12px}.metric strong{font-size:17px}.actions button{flex:1 1 100%}}
+</style>
+</head>
+<body>
+<main>
+<a href="/developer.html">← Developer Panel</a>
+<h1>Messaging Storage</h1>
+<p class="muted">Community, private messaging and broadcasts · Google Drive migration</p>
+<section class="panel">
+<h2>Connection &amp; storage status</h2>
+<p class="status" id="status" role="status" aria-live="polite">Checking Super Admin access and Drive connection…</p>
+<div id="details" hidden>
+ <div class="summary"><div class="metric"><span>Website storage mode</span><strong id="mode">–</strong></div><div class="metric"><span>Drive migration</span><strong id="state">–</strong></div></div>
+ <div class="actions"><a class="button" id="folder" target="_blank" rel="noopener noreferrer" hidden>Open private Drive folder ↗</a></div>
+ <div id="progressArea" hidden>
+ <h2 style="margin-top:24px">Migration progress</h2><progress id="progress" value="0" max="100"></progress>
+ <p id="progressLabel" class="hint" aria-live="polite"></p>
+ <table class="table"><thead><tr><th>Records</th><th>Copied / Source</th></tr></thead><tbody id="rows"></tbody></table>
+ </div>
+</div>
+<div class="actions"><button id="refresh">Test Google Drive Connection</button><button class="primary" id="start" hidden>Start / Resume migration</button><button id="pause" hidden>Pause after current batch</button></div>
+</section>
+<section class="panel">
+<h2>Switch storage safely</h2>
+<ol class="steps">
+<li>Configure the new Apps Script URL and matching secret in Cloudflare Production; deploy the updated website.</li>
+<li>Set <code>MESSAGING_STORAGE=migrating</code> and redeploy. Chat is temporarily paused.</li>
+<li>Test the connection, then start or resume. Wait for all record totals to match and the Drive status to be "Ready".</li>
+<li>Set <code>MESSAGING_STORAGE=drive</code> and redeploy. Verify old and new messages in the website.</li>
+</ol>
+<p class="hint">D1 history is retained as an untouched backup. Do not switch back to D1 after sending new Drive messages: new messages are not mirrored. Keep the Google Drive folder private; never edit its records manually.</p>
+</section>
+</main>
+<script>
+(()=>{
+"use strict";
+const $=id=>document.getElementById(id), labels={CourseSettings:"Course community settings",CourseMessages:"Course discussions",CourseReads:"Community read receipts",PrivateMessages:"Private messages & broadcasts",Recipients:"Recipient / read receipts",Subscriptions:"Push subscriptions"};
+let latest=null,busy=false,stop=false,allowed=false;
+const token=()=>window.EDBSession?.token()||sessionStorage.getItem("edb_token");
+async function api(body){
+ const t=token();if(!t){location.replace("/login.html");throw Error("Please sign in again.");}
+ const r=await fetch("/api/admin/messaging-drive",{method:body?"POST":"GET",cache:"no-store",headers:{Authorization:"Bearer "+t,...(body?{"Content-Type":"application/json"}:{})},...(body?{body:JSON.stringify(body)}:{})});
+ const d=await r.json().catch(()=>null);
+ if(r.status===401){location.replace("/login.html");throw Error("Please sign in again.");}
+ if(r.status===403){allowed=false;throw Error("Only Super Admin can access messaging migration.");}
+ if(!r.ok||!d?.success)throw Error(d?.error||"Connection failed ("+r.status+").");
+ allowed=true;return d;
+}
+function status(text,error=false){$("status").textContent=text;$("status").classList.toggle("error",error);}
+function controls(){
+ $("refresh").disabled=busy;
+ $("start").hidden=!allowed||!latest||latest.mode!=="migrating"||!["empty","copying"].includes(latest.drive.state);
+ $("start").disabled=busy;$("pause").hidden=!busy||!stopButton;$("pause").disabled=stop;
+}
+let stopButton=false;
+function render(result){
+ latest=result;const d=result.drive;
+ $("details").hidden=false;$("mode").textContent=({d1:"D1 (original)",migrating:"Paused / migrating",drive:"Google Drive"})[result.mode]||result.mode;
+ $("state").textContent=({empty:"Not started",copying:"Copying records",ready:"Ready · verified"})[d.state]||d.state;
+ const folder=$("folder");folder.hidden=!/^[A-Za-z0-9_-]{10,128}$/.test(d.folder_id||"");if(!folder.hidden)folder.href="https://drive.google.com/drive/folders/"+d.folder_id;
+ $("progressArea").hidden=!d.expected;$("rows").replaceChildren();
+ if(d.expected){let count=0,total=0;for(const [name,label] of Object.entries(labels)){const n=Number(d.next?.[name]||0),max=Number(d.expected[name]||0);count+=n;total+=max;const tr=document.createElement("tr"),a=document.createElement("td"),b=document.createElement("td");a.textContent=label;b.textContent=n.toLocaleString("en-IN")+" / "+max.toLocaleString("en-IN");tr.append(a,b);$("rows").append(tr);}
+ $("progress").value=total?count/total*100:d.state==="ready"?100:0;$("progressLabel").textContent=count.toLocaleString("en-IN")+" of "+total.toLocaleString("en-IN")+" source records copied.";}
+ controls();
+}
+function message(){
+ if(latest.mode==="drive"&&latest.drive.state==="ready")return "Google Drive messaging is active. The old D1 copy has not been deleted.";
+ if(latest.drive.state==="ready")return "History copied and record totals verified. Change MESSAGING_STORAGE to drive in Cloudflare Production and redeploy.";
+ if(latest.mode==="migrating")return "Messaging is paused. Start or resume the migration.";
+ if(latest.mode==="drive")return "Drive is not ready. Set migrating and complete verification before using Drive.";
+ return "Connection successful. Messaging is still using D1. Set migrating and redeploy when ready.";
+}
+async function refresh(){
+ if(busy)return;busy=true;controls();status("Testing signed connection…");
+ try{render(await api());status(message());}catch(e){latest=null;$("details").hidden=true;status(e.message,true);}finally{busy=false;controls();}
+}
+async function migrate(){
+ if(busy||!latest||latest.mode!=="migrating")return;
+ if(!confirm("Copy D1 messaging records into the private Google Drive store? The old D1 records will remain unchanged."))return;
+ busy=true;stop=false;stopButton=true;controls();
+ try{
+  render(await api({action:"start"}));
+  for(const table of Object.keys(labels)){
+   while(!stop&&latest.drive.next[table]<latest.drive.expected[table]){
+    status("Copying "+labels[table]+"…");
+    render(await api({action:"batch",table,offset:latest.drive.next[table]}));
+   }
+   if(stop)break;
+  }
+  if(!stop){status("Verifying source and destination record totals…");render(await api({action:"finish"}));status(message());}
+  else status("Paused. Use Start / Resume migration to continue safely.");
+ }catch(e){status(e.message+" Test the connection, then resume. Do not switch to Drive until Ready.",true);}
+ finally{busy=false;stopButton=false;stop=false;controls();}
+}
+$("refresh").onclick=refresh;$("start").onclick=migrate;$("pause").onclick=()=>{stop=true;controls();status("Pausing after this batch…");};
+refresh();
+})();
+</script>
+<script src="/assets/global-chrome.js?v=20261231-mobile2"></script>
+</body>
+</html>

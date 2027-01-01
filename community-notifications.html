@@ -125,7 +125,7 @@ disable.onclick=async()=>{
 $("refresh").onclick=()=>load();
 if(!token){gate();return;}
 load();
-const startTimer=()=>{if(!timer)timer=setInterval(()=>load(true),30000);};startTimer();
+const startTimer=()=>{if(!timer)timer=setInterval(()=>load(true),60000);};startTimer();
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)load(true);});
 window.addEventListener("pagehide",()=>{clearInterval(timer);timer=null;});
 window.addEventListener("pageshow",()=>{load(true);startTimer();});

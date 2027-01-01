@@ -110,7 +110,8 @@ async function write(operation,success,reset=false){
  finally{writing=false;setButtons();}
 }
 async function removeMessage(id){if(!confirm("Delete this message from the course discussion?"))return;await write(()=>api(path+"/messages/"+encodeURIComponent(id),"DELETE"),"Message deleted.");}
-ui.form.addEventListener("submit",e=>{e.preventDefault();const message=ui.input.value.trim();if(!message||!data?.can_post)return;write(()=>api(path,"POST",{message}),"Message sent.",true);});
+let pendingSend=null;
+ui.form.addEventListener("submit",e=>{e.preventDefault();const message=ui.input.value.trim();if(!message||!data?.can_post||writing||loading)return;if(!pendingSend||pendingSend.text!==message)pendingSend={text:message,id:crypto.randomUUID()};const ref=pendingSend;write(async()=>{await api(path,"POST",{message,request_id:ref.id});if(pendingSend===ref)pendingSend=null;},"Message sent.",true);});
 ui.input.addEventListener("input",()=>{$("count").textContent=ui.input.value.length+" / 2000";setButtons();});
 ui.older.onclick=()=>{if(data?.has_older&&data.messages.length)load(data.messages[0].id,{forceBottom:true});};
 ui.latest.onclick=()=>load(null,{forceBottom:true});ui.refresh.onclick=()=>load(before);
@@ -118,7 +119,7 @@ ui.toggle.onclick=()=>{if(!data?.can_manage)return;const enabled=!data.enabled;i
 if(!token){location.replace("/login.html");return;}
 if(!/^[a-f0-9]+$/i.test(courseId||"")){hideAccess("Choose a course from your dashboard.");return;}
 load(null,{forceBottom:true});
-const startTimer=()=>{if(!timer)timer=setInterval(()=>{if(!document.hidden&&before===null&&data&&!writing)load(null,{quiet:true});},10000);};startTimer();
+const startTimer=()=>{if(!timer)timer=setInterval(()=>{if(!document.hidden&&before===null&&data&&!writing)load(null,{quiet:true});},25000);};startTimer();
 window.addEventListener("pagehide",()=>{clearInterval(timer);timer=null;});
 window.addEventListener("pageshow",()=>{startTimer();if(data)load(before,{quiet:true});});
 document.addEventListener("visibilitychange",()=>{if(!document.hidden&&data&&!writing)load(before,{quiet:true});});
