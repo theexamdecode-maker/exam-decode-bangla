@@ -179,7 +179,7 @@ async function init(){
   $("conversationArea").classList.add(admin?"admin":"member");$("adminTabs").hidden=!admin;$("conversationArea").hidden=false;notice("appStatus","");updateBadge(d.unread);
   if(admin){$("peoplePane").hidden=false;showTab("inbox");}
   else{$("peoplePane").hidden=true;$("emptyThread").hidden=true;$("chatContent").hidden=false;$("chatTitle").textContent="Exam Decode Bangla · Admin";$("chatMeta").textContent="Private conversation";$("messageLabel").textContent="Message Admin";$("privateHint").textContent="Your replies, including to broadcasts, are private to Admin.";setComposer(true);loadThread({forceBottom:true});}
-  timer=setInterval(poll,15000);
+  timer=setInterval(poll,25000);
  }catch(e){if(!gate(e))notice("appStatus",e.message+" Refresh the page to retry.",true);}
 }
 document.querySelectorAll("[data-tab]").forEach(b=>b.addEventListener("click",()=>showTab(b.dataset.tab)));
@@ -194,6 +194,6 @@ $("broadcastForm").addEventListener("submit",sendBroadcast);$("historyRefresh").
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)poll();});
 window.addEventListener("edb-session-ended",wipe);
 window.addEventListener("pagehide",()=>{clearInterval(timer);timer=null;});
-window.addEventListener("pageshow",e=>{if(e.persisted){if(!currentToken())gate({status:401});else if(started&&!stopped){if(!timer)timer=setInterval(poll,15000);poll();}}});
+window.addEventListener("pageshow",e=>{if(e.persisted){if(!currentToken())gate({status:401});else if(started&&!stopped){if(!timer)timer=setInterval(poll,25000);poll();}}});
 init();
 })();
