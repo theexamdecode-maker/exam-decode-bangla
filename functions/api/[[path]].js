@@ -2662,6 +2662,309 @@ async function handleCourseCommunity(request,env,courseId,messageId=null,waitUnt
   return json({success:true},201);
 }
 
+// Opt-in Google Drive messaging storage. D1 remains authoritative for
+// authentication, current memberships, account eligibility and live sessions.
+// No messaging table read/write is performed in Drive mode.
+const MD_BRIDGE_VERSION="edb-messaging-v1";
+function messagingMode(env){
+  const mode=String(env.MESSAGING_STORAGE||"d1").trim().toLowerCase();
+  if(!["d1","migrating","drive"].includes(mode))workspaceFail("Invalid MESSAGING_STORAGE configuration.",503);
+  return mode;
+}
+function messagingRouteMode(env){
+  const mode=messagingMode(env);
+  if(mode==="migrating")workspaceFail("Messaging is temporarily paused while history is being moved to Google Drive.",503);
+  return mode;
+}
+async function messagingHmac(secret,text){
+  const enc=new TextEncoder(),key=await crypto.subtle.importKey("raw",enc.encode(secret),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
+  return Array.from(new Uint8Array(await crypto.subtle.sign("HMAC",key,enc.encode(text))),b=>b.toString(16).padStart(2,"0")).join("");
+}
+function messagingSafeEqual(a,b){
+  if(typeof a!=="string"||typeof b!=="string"||a.length!==b.length)return false;
+  let x=0;for(let i=0;i<a.length;i++)x|=a.charCodeAt(i)^b.charCodeAt(i);return x===0;
+}
+async function callMessagingDrive(env,action,data={}){
+  let u;const secret=String(env.GOOGLE_MESSAGING_DRIVE_SCRIPT_SECRET||"");
+  try{u=new URL(String(env.GOOGLE_MESSAGING_DRIVE_SCRIPT_URL||""));}catch{}
+  if(!u||u.protocol!=="https:"||u.hostname!=="script.google.com"||u.username||u.password||u.port||u.search||u.hash||!/^\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(u.pathname))workspaceFail("Messaging Drive Web App /exec URL is not configured.",503);
+  if(!/^[a-f0-9]{64}$/.test(secret))workspaceFail("Messaging Drive connector secret is not configured.",503);
+  const timestamp=Math.floor(Date.now()/1000),nonce=randomHex(16),payload=JSON.stringify({action,data});
+  if(new TextEncoder().encode(payload).length>1800000)workspaceFail("Messaging request is too large. Use a smaller batch.",413);
+  const signature=await messagingHmac(secret,MD_BRIDGE_VERSION+"\n"+timestamp+"\n"+nonce+"\n"+payload);
+  let response;
+  try{
+    response=await fetch(u.href,{method:"POST",headers:{"Content-Type":"application/json","Cache-Control":"no-store"},body:JSON.stringify({version:MD_BRIDGE_VERSION,timestamp,nonce,payload,signature}),redirect:"manual",signal:AbortSignal.timeout(25000)});
+    let current=u.href;
+    // Apps Script ContentService redirects to a one-time result URL. Never
+    // forward the signed body or credentials to any other host.
+    for(let hop=0;[301,302,303,307,308].includes(response.status);hop++){
+      if(hop>=4)workspaceFail("Messaging Drive returned too many redirects.",502);
+      const target=response.headers.get("Location");let next;
+      try{if(target)next=new URL(target,current);}catch{}
+      if(next?.hostname==="accounts.google.com")workspaceFail("Messaging Drive Web App requires sign-in. Deploy as Me with Anyone access and signed authentication.",503);
+      if(!next||next.protocol!=="https:"||next.hostname!=="script.googleusercontent.com"||next.username||next.password||next.port||(hop===0&&![301,302,303].includes(response.status)))workspaceFail("Unexpected messaging Drive redirect. Verify your Web App URL.",502);
+      current=next.href;response=await fetch(current,{method:"GET",headers:{"Accept":"application/json","Cache-Control":"no-store"},redirect:"manual",signal:AbortSignal.timeout(25000)});
+    }
+  }catch(e){if(e.workspaceStatus)throw e;workspaceFail("Messaging Drive connection timed out or failed. Retry shortly.",503);}
+  if(!response.ok)workspaceFail("Messaging Drive returned an HTTP error. Check Apps Script Executions.",503);
+  const outer=await response.json().catch(()=>null);
+  if(!outer||outer.nonce!==nonce||typeof outer.response!=="string"||!messagingSafeEqual(outer.signature,await messagingHmac(secret,MD_BRIDGE_VERSION+"\nresponse\n"+nonce+"\n"+outer.response)))workspaceFail("Messaging Drive authentication failed. Verify the same project secret and deployment.",503);
+  let result;try{result=JSON.parse(outer.response);}catch{workspaceFail("Messaging Drive returned invalid data.",502);}
+  if(result.success!==true)workspaceFail(typeof result.error==="string"?result.error:"Messaging Drive operation failed.",[400,403,404,409,413,429,503].includes(result.status)?result.status:503);
+  return result.data||{};
+}
+function messagingActor(auth){return {id:auth.user.id,name:String(auth.user.name||"Account").slice(0,150),role:auth.admin||auth.isAdmin?"admin":auth.role};}
+async function driveMessageAuth(request,env){
+  const user=await authenticateUser(request,env);if(!user)workspaceFail("Please sign in to use Messages.",401);
+  await ensureWorkspaceSchema(env);
+  const role=await workspaceEffectiveRole(env,user),meta=await workspaceUserMeta(env,user.id);
+  if(!["admin","super_admin","student","teacher"].includes(role)||meta?.hidden||meta?.disabled)workspaceFail("Message access unavailable.",403);
+  return {user,role,admin:["admin","super_admin"].includes(role)};
+}
+async function driveMessagePeer(env,id){
+  if(typeof id!=="string"||! /^[A-Za-z0-9_-]{1,128}$/.test(id))workspaceFail("Choose a valid recipient.");
+  const row=await env.DB.prepare(`SELECT u.id,u.name,u.email,u.phone,${adminMessageRoleSQL()} AS effective_role,
+    CASE WHEN ${adminMessageActiveSQL()} AND ${adminMessageRoleSQL()} IN ('student','teacher') THEN 1 ELSE 0 END AS can_message
+    FROM users u LEFT JOIN edb_workspace_users wu ON wu.user_id=u.id WHERE u.id=?`).bind(id).first();
+  if(row&&["student","teacher"].includes(row.effective_role))return adminMessageAccount(row);
+  const known=await callMessagingDrive(env,"privateKnown",{user:{role:"admin"},peer:id});
+  if(!known.known)workspaceFail("Account not found or not a student/teacher.",404);
+  return {id,name:row?.name||known.name,email:row?.email||"",phone:workspaceDisplayPhone(row?.phone),role:row?.effective_role||known.role,can_message:false};
+}
+async function driveCourseAuth(request,env,courseId){
+  // This is intentionally a D1 authorization query only: no course-message tables.
+  const user=await authenticateUser(request,env);if(!user)workspaceFail("Sign in to use the course community.",401);
+  await ensureWorkspaceSchema(env);
+  const role=await workspaceEffectiveRole(env,user),isAdmin=["admin","super_admin"].includes(role);
+  const course=await env.DB.prepare(`SELECT c.id,c.name,c.status,w.teacher_id,COALESCE(w.archived,0) AS archived
+    FROM courses c LEFT JOIN edb_workspace_courses w ON w.course_id=c.id WHERE c.id=?`).bind(courseId).first();
+  if(!course)workspaceFail("Course unavailable.",404);
+  const meta=await workspaceUserMeta(env,user.id);
+  if(meta?.disabled||meta?.hidden)workspaceFail("Course access is unavailable for this account.",403);
+  if(!isAdmin){
+    if(course.archived)workspaceFail("Course unavailable.",403);
+    if(role==="teacher"){if(course.teacher_id!==user.id)workspaceFail("This discussion is for assigned course members only.",403);}
+    else if(role==="student"){
+      if(course.status!=="published")workspaceFail("Course unavailable.",403);
+      if(!await env.DB.prepare("SELECT 1 AS active FROM enrollments WHERE course_id=? AND student_id=? AND status='active' LIMIT 1").bind(courseId,user.id).first())workspaceFail("You need an active enrollment in this course.",403);
+    }else workspaceFail("This discussion is for course members only.",403);
+  }
+  return {user,role:isAdmin?"admin":role,isAdmin,course:{id:course.id,name:course.name}};
+}
+async function handleDriveCourseCommunity(request,env,courseId,messageId,waitUntil){
+  const a=await driveCourseAuth(request,env,courseId),base={user:messagingActor(a),course:a.course};
+  if(messageId!==null){
+    if(request.method!=="DELETE")return json({success:false,error:"Method not allowed."},405);
+    return json({success:true,...await callMessagingDrive(env,"courseDelete",{...base,id:communityCursor(messageId)})});
+  }
+  if(request.method==="GET"){
+    const result=await callMessagingDrive(env,"courseGet",{...base,before:communityCursor(new URL(request.url).searchParams.get("before"))});
+    kickMessagingDrivePush(env,waitUntil,"community");return json({success:true,...result});
+  }
+  if(!["POST","PUT"].includes(request.method))return json({success:false,error:"Method not allowed."},405);
+  const body=await workspaceBody(request);
+  if(request.method==="PUT"){
+    if(!a.isAdmin)workspaceFail("Administrator permission required.",403);if(typeof body.enabled!=="boolean")workspaceFail("Select an enabled or paused state.");
+    return json({success:true,...await callMessagingDrive(env,"courseSet",{...base,enabled:body.enabled})});
+  }
+  const text=typeof body.message==="string"?body.message.trim():"";
+  if(!text||text.length>2000||/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(text))workspaceFail("Enter a message of 1–2,000 characters.");
+  const requestId=body.request_id;if(requestId!==undefined&&(typeof requestId!=="string"||! /^[A-Za-z0-9_-]{16,80}$/.test(requestId)))workspaceFail("Invalid send reference.");
+  const result=await callMessagingDrive(env,"courseSend",{...base,message:text,request_id:requestId||null});
+  kickMessagingDrivePush(env,waitUntil,"community");return json({success:true,...result},result.replay?200:201);
+}
+async function handleDriveCommunityRead(request,env,id){
+  if(request.method!=="PUT")return json({success:false,error:"Method not allowed."},405);
+  const a=await driveCourseAuth(request,env,id),data=await workspaceBody(request),through=communityCursor(String(data.through_id||""));
+  if(!through)workspaceFail("Invalid read receipt.");
+  return json({success:true,...await callMessagingDrive(env,"courseRead",{user:messagingActor(a),course:a.course,through_id:through})});
+}
+async function driveMessageRecipients(env,kind,participant,audience){
+  const role=adminMessageRoleSQL(),active=adminMessageActiveSQL(),joined="FROM users u LEFT JOIN edb_workspace_users wu ON wu.user_id=u.id";
+  let query,bindings;
+  if(kind==="direct"){query=`${active} AND ${role} IN ('student','teacher') AND u.id=?`;bindings=[participant];}
+  else if(kind==="broadcast"){query=`${active} AND ${role} IN ('student','teacher') AND (?='everyone' OR (?='students' AND ${role}='student') OR (?='teachers' AND ${role}='teacher'))`;bindings=[audience,audience,audience];}
+  else{query=`${active} AND u.role IN ('admin','super_admin')`;bindings=[];}
+  const res=await env.DB.prepare("SELECT u.id "+joined+" WHERE "+query+" ORDER BY u.id LIMIT 10001").bind(...bindings).all();
+  const ids=(res.results||[]).map(r=>r.id);
+  if(ids.length>10000)workspaceFail("Audience exceeds the safe broadcast batch size. Contact support before sending.",413);
+  return ids;
+}
+async function handleDrivePrivateMessages(request,env,waitUntil){
+  const a=await driveMessageAuth(request,env),db=env.DB,user=messagingActor(a);
+  if(request.method==="GET"){
+    const p=new URL(request.url).searchParams,view=p.get("view")||(a.admin?"inbox":"thread");
+    if(view==="unread"){const data=await callMessagingDrive(env,"privateUnread",{user});kickMessagingDrivePush(env,waitUntil,"admin-message");return json({success:true,...data});}
+    if(view==="thread"){
+      const supplied=p.get("peer");if(!a.admin&&supplied!==null)workspaceFail("You can only access your own conversation.",403);
+      const peer=a.admin?await driveMessagePeer(env,supplied):null;
+      const data=await callMessagingDrive(env,"privateThread",{user,peer:peer?.id||null,before:communityCursor(p.get("before"))});
+      kickMessagingDrivePush(env,waitUntil,"admin-message");return json({success:true,...data,peer});
+    }
+    if(!a.admin)workspaceFail("Administrator permission required.",403);
+    const page=adminMessagePage(p),limit=25,q=adminMessageSearch(p),offset=(page-1)*limit,role=adminMessageRoleSQL(),active=adminMessageActiveSQL(),join="FROM users u LEFT JOIN edb_workspace_users wu ON wu.user_id=u.id";
+    if(view==="audience"){
+      const r=await db.prepare(`SELECT COALESCE(SUM(CASE WHEN ${role}='student' THEN 1 ELSE 0 END),0) AS students,
+        COALESCE(SUM(CASE WHEN ${role}='teacher' THEN 1 ELSE 0 END),0) AS teachers ${join} WHERE ${active}`).first();
+      return json({success:true,students:Number(r?.students||0),teachers:Number(r?.teachers||0)});
+    }
+    const searchSQL="(instr(lower(COALESCE(u.name,'')),?)>0 OR instr(lower(COALESCE(u.email,'')),?)>0 OR instr(CASE WHEN u.phone LIKE 'edb-unassigned:%' THEN '' ELSE COALESCE(u.phone,'') END,?)>0 OR instr(lower(u.id),?)>0)";
+    if(view==="people"){
+      if(q.length<2)return json({success:true,people:[],page,limit,total:0});
+      const where=`${join} WHERE ${active} AND ${role} IN ('student','teacher') AND ${searchSQL}`;
+      const args=[q,q,q,q],count=await db.prepare("SELECT COUNT(*) AS n "+where).bind(...args).first();
+      const rows=await db.prepare(`SELECT u.id,u.name,u.email,u.phone,${role} AS effective_role,1 AS can_message ${where} ORDER BY u.name COLLATE NOCASE,u.id LIMIT ? OFFSET ?`).bind(...args,limit,offset).all();
+      return json({success:true,people:(rows.results||[]).map(adminMessageAccount),page,limit,total:Number(count?.n||0)});
+    }
+    if(view==="inbox"){
+      let filter=null;
+      if(q){const rows=await db.prepare("SELECT u.id "+join+" WHERE "+searchSQL+" ORDER BY u.id LIMIT 10001").bind(q,q,q,q).all();filter=(rows.results||[]).map(r=>r.id);if(filter.length>10000)workspaceFail("Search is too broad. Enter a more specific name.",400);}
+      const d=await callMessagingDrive(env,"privateInbox",{user,filter,page});
+      const ids=(d.people||[]).map(r=>r.id);
+      const current=ids.length?await db.prepare(`SELECT u.id,u.name,u.email,u.phone,${role} AS effective_role,
+        CASE WHEN ${active} AND ${role} IN ('student','teacher') THEN 1 ELSE 0 END AS can_message ${join} WHERE u.id IN (${ids.map(()=>"?").join(",")})`).bind(...ids).all():{results:[]};
+      const map=new Map((current.results||[]).map(r=>[r.id,adminMessageAccount(r)]));
+      const people=(d.people||[]).map(r=>({...r,...(map.get(r.id)||{id:r.id,name:r.name||"Removed account",email:"",phone:"",role:"unknown",can_message:false})}));
+      kickMessagingDrivePush(env,waitUntil,"admin-message");return json({success:true,...d,people});
+    }
+    if(view==="broadcasts")return json({success:true,...await callMessagingDrive(env,"privateBroadcasts",{user,page})});
+    workspaceFail("Unknown message view.");
+  }
+  if(request.method==="PUT"){
+    const data=await workspaceBody(request),through=communityCursor(String(data.through_id||""));if(!through)workspaceFail("Invalid read receipt.");
+    let peer=null;
+    if(a.admin)peer=(await driveMessagePeer(env,data.peer)).id;else if(data.peer!==undefined)workspaceFail("You can only read your own messages.",403);
+    return json({success:true,...await callMessagingDrive(env,"privateReceipt",{user,peer,through_id:through})});
+  }
+  if(request.method!=="POST")return json({success:false,error:"Method not allowed."},405);
+  const d=await workspaceBody(request),body=typeof d.message==="string"?d.message.trim():"";
+  if(!body||body.length>4000||/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(body))workspaceFail("Write a message of 1–4,000 characters.");
+  if(typeof d.request_id!=="string"||! /^[A-Za-z0-9_-]{16,80}$/.test(d.request_id))workspaceFail("Missing or invalid send reference.");
+  let kind,participant=null,audience=null;
+  if(a.admin){
+    if(d.kind==="direct"&&typeof d.peer==="string"&&/^[A-Za-z0-9_-]{1,128}$/.test(d.peer)&&d.audience===undefined){kind="direct";participant=d.peer;}
+    else if(d.kind==="broadcast"&&["students","teachers","everyone"].includes(d.audience)&&d.peer===undefined){kind="broadcast";audience=d.audience;}
+    else workspaceFail("Choose a message recipient or broadcast audience.");
+  }else{
+    if(d.kind!=="inbound"||d.peer!==undefined||d.audience!==undefined)workspaceFail("You may only send messages to Admin.",403);
+    kind="inbound";participant=a.user.id;
+  }
+  const recipient_ids=await driveMessageRecipients(env,kind,participant,audience);
+  if(kind==="direct"&&!recipient_ids.length)await driveMessagePeer(env,participant);
+  const result=await callMessagingDrive(env,"privateSend",{user,kind,participant_id:participant,audience,message:body,request_id:d.request_id,recipient_ids});
+  kickMessagingDrivePush(env,waitUntil,"admin-message");return json({success:true,...result},result.replay?200:201);
+}
+async function handleDriveCommunityNotices(request,env,part,waitUntil){
+  const a=await driveMessageAuth(request,env),user=messagingActor(a),db=env.DB,vapid=await communityVapid(env);
+  if(part==="subscription"){
+    if(request.method==="GET")return json({success:true,push_configured:!!vapid,public_key:vapid?.publicKey||null,account_id:user.id});
+    if(!["POST","DELETE"].includes(request.method))return json({success:false,error:"Method not allowed."},405);
+    const body=await workspaceBody(request),endpoint=pushEndpoint(body.endpoint);if(!endpoint)workspaceFail("Unsupported browser push endpoint.");
+    if(request.method==="DELETE")return json({success:true,...await callMessagingDrive(env,"subscriptionDelete",{user,endpoint})});
+    if(!vapid)workspaceFail("Mobile push is not configured yet. In-app alerts still work.",503);
+    const p256dh=body?.keys?.p256dh,auth=body?.keys?.auth;
+    try{const pub=pushUnB64(p256dh,65);if(pub[0]!==4)throw Error("Invalid");pushUnB64(auth,16);await crypto.subtle.importKey("raw",pub,{name:"ECDH",namedCurve:"P-256"},false,[]);}catch{workspaceFail("Invalid browser subscription keys.");}
+    if(body.public_key!==vapid.publicKey)workspaceFail("Push configuration changed. Refresh and enable alerts again.",409);
+    const token=(request.headers.get("Authorization")||"").match(/^Bearer\s+([a-f0-9]{64})$/i)?.[1],sessionHash=await sha256(token);
+    const sessions=await db.prepare("SELECT token_hash FROM sessions WHERE user_id=? AND expires_at>?").bind(user.id,new Date().toISOString()).all();
+    const valid_hashes=(sessions.results||[]).map(s=>s.token_hash);
+    await callMessagingDrive(env,"subscriptionSave",{user,subscription:{endpoint,p256dh,auth,vapid_public:vapid.publicKey,session_hash:sessionHash},valid_hashes});
+    return json({success:true,account_id:user.id});
+  }
+  if(request.method!=="GET")return json({success:false,error:"Method not allowed."},405);
+  const directory=await db.prepare(`SELECT c.id AS course_id,c.name FROM courses c LEFT JOIN edb_workspace_courses w ON w.course_id=c.id
+    WHERE COALESCE(w.archived,0)=0 AND (?='admin' OR (?='teacher' AND w.teacher_id=?)
+      OR (?='student' AND c.status='published' AND EXISTS(SELECT 1 FROM enrollments e WHERE e.course_id=c.id AND e.student_id=? AND e.status='active')))
+    ORDER BY c.name COLLATE NOCASE,c.id`).bind(user.role,user.role,user.id,user.role,user.id).all();
+  const result=await callMessagingDrive(env,"notices",{user,courses:directory.results||[],directory:new URL(request.url).searchParams.get("directory")==="1"});
+  // One claim per poll; both types have their own queues. Actual push is optional.
+  kickMessagingDrivePush(env,waitUntil,"community");kickMessagingDrivePush(env,waitUntil,"admin-message");
+  return json({success:true,...result,push_configured:!!vapid});
+}
+async function messagingPushAllowed(env,job,s){
+  // Every device is re-authorized against the current D1 account, session and
+  // enrollment immediately before delivery. Drive never grants access.
+  const db=env.DB,role=adminMessageRoleSQL(),active=adminMessageActiveSQL(),now=new Date().toISOString();
+  if(job.kind==="community"){
+    const row=await db.prepare(`SELECT 1 AS eligible FROM users u JOIN sessions se ON se.user_id=u.id
+      LEFT JOIN edb_workspace_users wu ON wu.user_id=u.id
+      JOIN courses c ON c.id=? LEFT JOIN edb_workspace_courses w ON w.course_id=c.id
+      WHERE u.id=? AND se.token_hash=? AND se.expires_at>? AND ${active} AND COALESCE(w.archived,0)=0
+      AND (u.role IN ('admin','super_admin') OR (${role}='teacher' AND w.teacher_id=u.id)
+       OR (${role}='student' AND c.status='published' AND EXISTS(SELECT 1 FROM enrollments e WHERE e.course_id=c.id AND e.student_id=u.id AND e.status='active'))) LIMIT 1`).bind(job.course_id,s.user_id,s.session_hash,now).first();
+    return !!row;
+  }
+  const row=await db.prepare(`SELECT 1 AS eligible FROM users u JOIN sessions se ON se.user_id=u.id LEFT JOIN edb_workspace_users wu ON wu.user_id=u.id
+    WHERE u.id=? AND se.token_hash=? AND se.expires_at>? AND ${active} AND (${job.message_kind==="inbound"?"u.role IN ('admin','super_admin')":role+" IN ('student','teacher')"}) LIMIT 1`).bind(s.user_id,s.session_hash,now).first();
+  return !!row;
+}
+async function drainMessagingDrivePush(env,kind){
+  const vapid=await communityVapid(env);if(!vapid)return;
+  const data=await callMessagingDrive(env,"pushClaim",{kind,public_key:vapid.publicKey,lease:randomHex(16)}),job=data.job;
+  if(!job)return;
+  const candidates=job.subscriptions||[],gone=[];
+  const deliveries=await Promise.allSettled(candidates.map(async s=>{
+    if(!await messagingPushAllowed(env,job,s))return;
+    const status=await pushSend(vapid,s,kind);if([404,410].includes(status))gone.push({id:s.id,session_hash:s.session_hash});
+  }));
+  // A bounded, best-effort batch. The message remains stored regardless of push.
+  await callMessagingDrive(env,"pushFinish",{kind,id:job.id,lease:job.lease,cursor:job.cursor,more:job.more,gone});
+}
+let messagingKickTimes=new WeakMap();
+function kickMessagingDrivePush(env,waitUntil,kind){
+  if(!env.COMMUNITY_PUSH_VAPID_JWK||typeof waitUntil!=="function")return;
+  // Coalesce repeated polls within a worker instance, not a hard delivery guarantee.
+  const db=env.DB,clock=messagingKickTimes.get(db)||{};
+  if(Date.now()-(clock[kind]||0)<8000)return;bracketClock();
+  function bracketClock(){clock[kind]=Date.now();messagingKickTimes.set(db,clock);}
+  waitUntil(drainMessagingDrivePush(env,kind).catch(()=>console.warn("Messaging Drive notification delivery deferred.")));
+}
+// Read-only export of the old D1 message data. Freeze the legacy routes before
+// exporting; the source remains intact. No passwords/session tokens are exported.
+const MESSAGING_MIGRATION_TABLES={
+  CourseSettings:{table:"edb_course_community_settings",cols:"course_id,enabled",sort:"course_id"},
+  CourseMessages:{table:"edb_course_community_messages",cols:"id,course_id,author_id,author_name,author_role,message,created_at",sort:"id"},
+  CourseReads:{table:"edb_community_reads",cols:"user_id,course_id,last_read_id",sort:"course_id,user_id"},
+  PrivateMessages:{table:"edb_admin_messages",cols:"id,request_id,sender_id,sender_name,sender_role,kind,participant_id,audience,body,created_at,admin_read_at",sort:"id"},
+  Recipients:{table:"edb_admin_message_recipients",cols:"message_id,user_id,read_at",sort:"message_id,user_id"},
+  Subscriptions:{table:"edb_community_push_subscriptions",cols:"id,endpoint,user_id,session_hash,p256dh,auth,vapid_public,registered_at",sort:"id"}
+};
+async function messagingMigrationCounts(env){
+  await ensureCommunityNoticeSchema(env);await ensureAdminMessageSchema(env);
+  const pairs=await Promise.all(Object.entries(MESSAGING_MIGRATION_TABLES).map(async([key,t])=>[key,Number((await env.DB.prepare("SELECT COUNT(*) AS n FROM "+t.table).first())?.n||0)]));
+  return Object.fromEntries(pairs);
+}
+async function handleMessagingMigration(request,env){
+  const auth=await requireSuperAdmin(request,env);if(auth.error)return auth.error;
+  const mode=messagingMode(env);
+  if(request.method==="GET"){
+    const drive=await callMessagingDrive(env,"status",{});return json({success:true,mode,drive});
+  }
+  if(request.method!=="POST")return json({success:false,error:"Method not allowed."},405);
+  if(mode!=="migrating")workspaceFail("Set MESSAGING_STORAGE=migrating in Cloudflare Production and redeploy before copying history.",409);
+  const d=await workspaceBody(request);
+  if(d.action==="start"){
+    const expected=await messagingMigrationCounts(env);return json({success:true,mode,drive:await callMessagingDrive(env,"migrationStart",{expected})});
+  }
+  if(d.action==="batch"){
+    const table=MESSAGING_MIGRATION_TABLES[d.table],offset=Number(d.offset);
+    if(!table||!Number.isSafeInteger(offset)||offset<0)workspaceFail("Invalid migration batch.");
+    const result=await env.DB.prepare("SELECT "+table.cols+" FROM "+table.table+" ORDER BY "+table.sort+" LIMIT 100 OFFSET ?").bind(offset).all();
+    const rows=result.results||[];if(!rows.length)workspaceFail("No rows at this migration offset.",409);
+    return json({success:true,mode,drive:await callMessagingDrive(env,"migrationBatch",{table:d.table,offset,rows})});
+  }
+  if(d.action==="finish"){
+    const expected=await messagingMigrationCounts(env),sequences={};
+    try{const seq=await env.DB.prepare("SELECT name,seq FROM sqlite_sequence WHERE name IN ('edb_course_community_messages','edb_admin_messages','edb_community_push_subscriptions')").all();
+      const names={edb_course_community_messages:"CourseMessages",edb_admin_messages:"PrivateMessages",edb_community_push_subscriptions:"Subscriptions"};
+      for(const r of seq.results||[])sequences[names[r.name]]=Number(r.seq)||0;
+    }catch{}
+    return json({success:true,mode,drive:await callMessagingDrive(env,"migrationFinish",{expected,sequences})});
+  }
+  workspaceFail("Unknown migration action.");
+}
+
 async function handleStudentCourseContent(request, env, courseId) {
   const user = await authenticateUser(request, env);
   if (!user) return json({ success: false, error: "Please login to access course lessons." }, 401);
@@ -4222,14 +4525,15 @@ export async function onRequest(context) {
       const secret=String(env.COMMUNITY_PUSH_DRAIN_SECRET||""),given=(request.headers.get("Authorization")||"").match(/^Bearer ([a-f0-9]{64})$/i)?.[1]||"";
       let delta=0;for(let i=0;i<64;i++)delta|=(secret.charCodeAt(i)||0)^(given.charCodeAt(i)||0);
       if(!/^[a-f0-9]{64}$/i.test(secret)||given.length!==64||delta)return json({success:false,error:"Unauthorized."},401);
-      await drainCommunityPush(env);await drainAdminMessagePush(env);return json({success:true});
+      if(messagingRouteMode(env)==="drive"){await drainMessagingDrivePush(env,"community");await drainMessagingDrivePush(env,"admin-message");}else{await drainCommunityPush(env);await drainAdminMessagePush(env);}return json({success:true});
     }
-    if(path==="/admin-messages"||path==="/admin-messages/")return await handleAdminMessages(request,env,waitUntil);
-    if(path==="/community-notifications"||path==="/community-notifications/subscription")return await handleCommunityNotices(request,env,path.endsWith("/subscription")?"subscription":"",waitUntil);
+    if(path==="/admin/messaging-drive")return await handleMessagingMigration(request,env);
+    if(path==="/admin-messages"||path==="/admin-messages/")return messagingRouteMode(env)==="drive"?await handleDrivePrivateMessages(request,env,waitUntil):await handleAdminMessages(request,env,waitUntil);
+    if(path==="/community-notifications"||path==="/community-notifications/subscription")return messagingRouteMode(env)==="drive"?await handleDriveCommunityNotices(request,env,path.endsWith("/subscription")?"subscription":"",waitUntil):await handleCommunityNotices(request,env,path.endsWith("/subscription")?"subscription":"",waitUntil);
     const communityRead=path.match(/^\/courses\/([a-f0-9]+)\/community\/read$/i);
-    if(communityRead)return await handleCommunityRead(request,env,communityRead[1]);
+    if(communityRead)return messagingRouteMode(env)==="drive"?await handleDriveCommunityRead(request,env,communityRead[1]):await handleCommunityRead(request,env,communityRead[1]);
     const courseCommunity=path.match(/^\/courses\/([a-f0-9]+)\/community(?:\/messages\/([0-9]+))?$/i);
-    if(courseCommunity)return await handleCourseCommunity(request,env,courseCommunity[1],courseCommunity[2]||null,waitUntil);
+    if(courseCommunity)return messagingRouteMode(env)==="drive"?await handleDriveCourseCommunity(request,env,courseCommunity[1],courseCommunity[2]||null,waitUntil):await handleCourseCommunity(request,env,courseCommunity[1],courseCommunity[2]||null,waitUntil);
     const studentCourseContent = path.match(/^\/student\/courses\/([a-f0-9]+)\/content$/i);
     if (studentCourseContent && request.method === "GET") return await handleStudentCourseContent(request, env, studentCourseContent[1]);
 
