@@ -8,7 +8,7 @@
  <link rel="stylesheet" href="/assets/styles.css">
  <link rel="stylesheet" href="/assets/global-chrome.css">
  <link rel="stylesheet" href="/assets/upgrade.css">
- <link rel="stylesheet" href="/assets/current-affairs.css?v=20261229-ocean">
+ <link rel="stylesheet" href="/assets/current-affairs-dates.css?v=20270101">
 <meta name="theme-color" content="#07556e">
 <!-- Exam Decode Bangla PWA -->
 <link rel="manifest" href="/manifest.json">
@@ -54,13 +54,32 @@
    <button class="ca-btn primary" type="submit">Search</button>
    <button class="ca-btn ca-clear" id="caClear" type="button" disabled>Reset</button>
   </form>
-  <div class="ca-results-head">
-   <div><h2 id="caResultsTitle">Latest updates</h2><p id="caCount" aria-live="polite"></p></div>
-   <span class="ca-sort">Latest first</span>
+  <div class="ca-date-layout">
+   <aside class="ca-date-sidebar" aria-label="Browse current affairs by date">
+    <div class="ca-date-nav">
+     <h2>Browse by date</h2>
+     <div class="ca-date-buttons">
+      <button type="button" class="ca-day-option" id="caDateToday" aria-pressed="false"><span>Today</span><time id="caNavToday"></time></button>
+      <button type="button" class="ca-day-option" id="caDateYesterday" aria-pressed="false"><span>Yesterday</span><time id="caNavYesterday"></time></button>
+      <button type="button" class="ca-day-option ca-more-option" id="caDateMore" aria-expanded="false" aria-controls="caDatePicker"><span>More <span class="ca-more-chevron" aria-hidden="true">⌄</span></span><span id="caMoreLabel">Older dates</span></button>
+     </div>
+     <form id="caDatePicker" class="ca-date-picker" hidden>
+      <label for="caOlderDate">Select an older date</label>
+      <input type="date" id="caOlderDate" required>
+      <button class="ca-btn primary" type="submit">Show date</button>
+     </form>
+    </div>
+   </aside>
+   <div class="ca-date-content">
+      <div class="ca-results-head">
+       <div><h2 id="caResultsTitle">Latest updates</h2><p id="caCount" aria-live="polite"></p></div>
+       <span class="ca-sort">Latest first</span>
+      </div>
+      <div id="caStatus" class="ca-status" role="status" aria-live="polite">Loading current affairs…</div>
+      <div id="caResults" class="ca-results" aria-busy="true"></div>
+      <div class="ca-pager" id="caPager" hidden><button id="caPrev" class="ca-btn" type="button" disabled>← Previous</button><span id="caPageLabel" aria-live="polite"></span><button id="caNext" class="ca-btn" type="button" disabled>Next →</button></div>
+   </div>
   </div>
-  <div id="caStatus" class="ca-status" role="status" aria-live="polite">Loading current affairs…</div>
-  <div id="caResults" class="ca-results" aria-busy="true"></div>
-  <div class="ca-pager" id="caPager" hidden><button id="caPrev" class="ca-btn" type="button" disabled>← Previous</button><span id="caPageLabel" aria-live="polite"></span><button id="caNext" class="ca-btn" type="button" disabled>Next →</button></div>
  </section>
  <article class="ca-detail" id="caDetail" hidden>
   <div class="ca-detail-top"><a id="caBack" href="/current-affairs.html" class="ca-back">← All current affairs</a> <a href="/current-affairs-quiz.html" class="ca-btn">Daily quiz →</a></div>
@@ -75,6 +94,6 @@
 <footer class="page-footer"><span>© <span id="year"></span> Exam Decode Bangla. All Rights Reserved.</span><span class="footer-links"><a href="/index.html">Home</a><a href="/contact.html">Contact</a></span></footer>
 <script src="/assets/site.js"></script>
 <script src="/assets/global-chrome.js"></script>
-<script src="/assets/current-affairs.js?v=20261229"></script>
+<script src="/assets/current-affairs-dates.js?v=20270101"></script>
 </body>
 </html>
