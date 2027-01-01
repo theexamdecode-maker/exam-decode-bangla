@@ -3211,9 +3211,26 @@ async function handleStudentPaymentHistory(request, env) {
 }
 async function handleStudentInvoice(request,env,paymentId){
   if(request.method!=="GET")return json({success:false,error:"Method not allowed."},405);
-  const user=await studentInvoiceAccount(request,env),ledger=await studentInvoiceLedger(env,user.id),row=ledger.owned.get(paymentId);
-  // Own approved or refund-recorded rows only; same 404 for missing, pending,
-  // hidden and someone else's payment (no identifier probing).
+  const user=await studentInvoiceAccount(request,env);
+  return await buildPaymentInvoice(env,user,paymentId);
+}
+
+// Administrators read the exact same ledger-derived receipt as its owner.
+// Authorize before looking up a payment; never trust a client-supplied student ID.
+async function handleAdminInvoice(request,env,paymentId){
+  if(request.method!=="GET")return json({success:false,error:"Method not allowed."},405);
+  const auth=await requireStudentAdmin(request,env);
+  if(auth.error)return auth.error;
+  await ensureWorkspaceSchema(env);
+  const owner=await env.DB.prepare(`SELECT u.id,u.name,u.email FROM payment_requests p
+    JOIN users u ON u.id=p.student_id WHERE p.id=?`).bind(paymentId).first();
+  if(!owner)workspaceFail("Invoice not available for this payment.",404);
+  return await buildPaymentInvoice(env,owner,paymentId);
+}
+async function buildPaymentInvoice(env,user,paymentId){
+  const ledger=await studentInvoiceLedger(env,user.id),row=ledger.owned.get(paymentId);
+  // Same eligibility for both roles: approved or refund-recorded rows only.
+  // Student access still uses the authenticated student's own ledger.
   if(!row||!studentInvoiceSettled(row))workspaceFail("Invoice not available for this payment.",404);
   const group=studentInvoiceGroup(ledger,row),settled=group.filter(studentInvoiceSettled),items=settled.map(studentInvoiceLine);
   const gross=items.reduce((s,r)=>s+r.gross_paise,0),discount=items.reduce((s,r)=>s+r.discount_paise,0),
@@ -4555,6 +4572,8 @@ export async function onRequest(context) {
     if (path === "/student/payments" && request.method === "GET") return await handleStudentPaymentHistory(request, env);
     const invoicePath=path.match(/^\/student\/payments\/([A-Za-z0-9_-]{1,128})\/invoice$/);
     if(invoicePath)return await handleStudentInvoice(request,env,invoicePath[1]);
+    const adminInvoicePath=path.match(/^\/admin\/payments\/([A-Za-z0-9_-]{1,128})\/invoice\/?$/);
+    if(adminInvoicePath)return await handleAdminInvoice(request,env,adminInvoicePath[1]);
 
     if (path === "/admin/payments" && request.method === "GET") return await handleAdminPaymentList(request, env);
     const paymentReview = path.match(/^\/admin\/payments\/([a-f0-9]+)\/(approve|reject)$/i);
