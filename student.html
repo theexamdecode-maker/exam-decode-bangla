@@ -169,6 +169,32 @@ body.edb-dashboard #logoutBtn{display:none}
 <link rel="stylesheet" href="/assets/pwa.css">
 <script defer src="/assets/pwa.js?v=20261231-mobile2"></script>
 <script defer data-edb-popup src="/assets/community-popup.js?v=20261231-messages"></script>
+<style id="edb-upcoming-dashboard-style">
+/* Upcoming course releases — metadata only, no playable file links. */
+.edb-upcoming-card{display:grid;gap:5px;min-width:0;border:1px solid #d4e4df;background:#f7fcfa;border-radius:12px;padding:13px;overflow-wrap:anywhere}
+.edb-upcoming-head{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
+.edb-upcoming-kind{font-size:12px;color:#416865;font-weight:650}
+.edb-upcoming-badge{display:inline-flex;align-items:center;gap:4px;background:#fff1d4;color:#80521b;font-size:11px;line-height:1.35;font-weight:750;padding:4px 8px;border-radius:20px;white-space:nowrap}
+.edb-upcoming-title{font-weight:750;line-height:1.4;color:#183f3c;font-size:15px}
+.edb-upcoming-meta{font-size:12px;color:#516e69;line-height:1.5}
+.edb-upcoming-date{font-size:13px;font-weight:660;color:#31534e;line-height:1.5}
+.edb-upcoming-clock{font-size:12px;font-weight:750;color:#80521b;font-variant-numeric:tabular-nums;line-height:1.4}
+.edb-upcoming-card.release-reached{border-color:#89bdae}
+.edb-upcoming-card.release-reached .edb-upcoming-clock{color:#0a7761}
+
+#studentDashboard #upcoming-section{margin:0 0 30px}
+#studentDashboard:not([data-view="overview"]):not([data-view="my-courses"]) #upcoming-section{display:none!important}
+#studentDashboard #upcoming-section .section-heading h2{display:block!important}
+#studentDashboard #upcoming-section .section-heading{justify-content:space-between!important}
+#studentDashboard #upcomingList{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,254px),1fr));gap:12px}
+#studentDashboard .edb-upcoming-card{border-left:3px solid #e7b95b}
+#studentDashboard .edb-upcoming-card.release-reached{border-left-color:#38a68b}
+#studentDashboard .upcoming-course-link{font-size:12px;text-decoration:none;color:#08786c;font-weight:750;justify-self:start;margin-top:5px}
+#studentDashboard .upcoming-course-link:hover{text-decoration:underline}
+#studentDashboard #upcomingCount{font-size:12px;color:#516e69;background:#e8f3ee;padding:5px 9px;border-radius:14px;font-weight:700}
+#studentDashboard #upcomingError{font-size:13px;color:#80521b;margin:5px 0}
+#studentDashboard #upcomingMore{background:#e8f3ee;color:#0a665e;border:1px solid #c3e2d9;padding:8px 14px;border-radius:9px;font-weight:700;cursor:pointer;margin-top:12px}
+</style>
 </head>
 <body class="student-clean">
 <main class="dashboard" id="studentDashboard" data-view="overview">
@@ -202,6 +228,12 @@ body.edb-dashboard #logoutBtn{display:none}
   <p id="latestMockResult" hidden></p>
   <p class="progress-note">Lesson progress is based on lessons you mark complete.</p>
   <p id="progressStatus" role="status">Loading progress…</p>
+ </section>
+ <section id="upcoming-section" aria-labelledby="upcoming-heading" hidden>
+  <div class="section-heading"><h2 id="upcoming-heading">Upcoming content</h2><span id="upcomingCount"></span></div>
+  <div id="upcomingList"></div>
+  <p id="upcomingError" role="status" hidden></p>
+  <button type="button" id="upcomingMore" hidden>Show all upcoming content</button>
  </section>
  <section id="my-courses" aria-label="Enrolled courses">
   <div class="section-heading">
@@ -271,6 +303,82 @@ function renderCourseImages(box,courses){
 
 let progressData=null;
 let progressLoadFailed=false;
+let upcomingServerTime=Date.now(),upcomingClockStart=performance.now();
+function syncUpcomingClock(serverNow){
+  upcomingServerTime=Number.isFinite(serverNow)?serverNow:Date.now();
+  upcomingClockStart=performance.now();
+}
+function upcomingRemaining(iso){
+  return Date.parse(iso)-(upcomingServerTime+performance.now()-upcomingClockStart);
+}
+function upcomingDate(iso){
+  return new Intl.DateTimeFormat('en-IN',{timeZone:'Asia/Kolkata',day:'numeric',month:'short',year:'numeric',hour:'numeric',minute:'2-digit',hour12:true}).format(new Date(iso))+' IST';
+}
+function upcomingCountdown(ms){
+  if(!(ms>0))return 'Release time reached';
+  const seconds=Math.ceil(ms/1000),days=Math.floor(seconds/86400),hours=Math.floor(seconds%86400/3600),minutes=Math.floor(seconds%3600/60);
+  if(days)return 'Opens in '+days+'d '+hours+'h '+minutes+'m';
+  if(hours)return 'Opens in '+hours+'h '+minutes+'m';
+  return 'Opens in '+minutes+'m '+String(seconds%60).padStart(2,'0')+'s';
+}
+function paintUpcomingCountdowns(){
+  document.querySelectorAll('[data-upcoming-at]').forEach(el=>{
+    const remaining=upcomingRemaining(el.dataset.upcomingAt);
+    const text=upcomingCountdown(remaining);
+    if(el.textContent!==text)el.textContent=text;
+    el.closest('.edb-upcoming-card')?.classList.toggle('release-reached',remaining<=0);
+  });
+}
+function upcomingValid(item){
+  return item&&['video','material'].includes(item.kind)&&typeof item.title==='string'&&Number.isFinite(Date.parse(item.publish_at));
+}
+function upcomingNode(tag,cls,text){
+  const n=document.createElement(tag);if(cls)n.className=cls;if(text!=null)n.textContent=text;return n;
+}
+function upcomingCard(item,withCourse=false){
+  const card=upcomingNode('article','edb-upcoming-card');
+  const head=upcomingNode('div','edb-upcoming-head');
+  head.append(upcomingNode('span','edb-upcoming-kind',item.kind==='video'?'Video lesson':'PDF / Notes'),upcomingNode('span','edb-upcoming-badge','🔒 Upcoming'));
+  const title=upcomingNode('strong','edb-upcoming-title',item.title);
+  card.append(head,title);
+  if(withCourse)card.append(upcomingNode('div','edb-upcoming-meta',[item.course_name,item.module_title].filter(Boolean).join(' · ')));
+  const date=upcomingNode('time','edb-upcoming-date',upcomingDate(item.publish_at));date.dateTime=item.publish_at;card.append(date);
+  const countdown=upcomingNode('div','edb-upcoming-clock');countdown.dataset.upcomingAt=item.publish_at;card.append(countdown);
+  return card;
+}
+let upcomingItems=[],upcomingExpanded=false;
+function renderUpcoming(){
+ const section=document.getElementById('upcoming-section'),list=document.getElementById('upcomingList'),more=document.getElementById('upcomingMore');
+ list.replaceChildren();section.hidden=!upcomingItems.length;
+ document.getElementById('upcomingCount').textContent=upcomingItems.length+' scheduled';
+ const visible=upcomingExpanded?upcomingItems:upcomingItems.slice(0,6);
+ for(const item of visible){
+  const card=upcomingCard(item,true);
+  const link=upcomingNode('a','upcoming-course-link','Open course →');
+  link.href='/course-player.html?course_id='+encodeURIComponent(item.course_id)+'&v=20270102-upcoming';
+  card.append(link);list.append(card);
+ }
+ more.hidden=upcomingItems.length<=6;
+ more.textContent=upcomingExpanded?'Show fewer':'Show all '+upcomingItems.length+' upcoming items';
+ paintUpcomingCountdowns();
+}
+async function loadUpcoming(){
+ const error=document.getElementById('upcomingError');
+ try{
+  const data=await api('/api/student/upcoming-content',{cache:'no-store'});
+  if(!Array.isArray(data.upcoming))throw Error('Invalid upcoming content response');
+  syncUpcomingClock(data.server_now);
+  upcomingItems=data.upcoming.filter(item=>upcomingValid(item)&&typeof item.course_id==='string').sort((a,b)=>Date.parse(a.publish_at)-Date.parse(b.publish_at));
+  error.hidden=true;renderUpcoming();
+ }catch(e){
+  upcomingItems=[];renderUpcoming();
+  error.textContent='Could not load upcoming content. Refresh to try again.';
+  error.hidden=false;document.getElementById('upcoming-section').hidden=false;
+  document.getElementById('upcomingCount').textContent='';
+ }
+}
+document.getElementById('upcomingMore').onclick=()=>{upcomingExpanded=!upcomingExpanded;renderUpcoming()};
+window.setInterval(paintUpcomingCountdowns,1000);
 function countNumber(value){return Math.max(0,Math.floor(Number(value)||0));}
 function completion(total,done){
  total=countNumber(total);done=Math.min(total,countNumber(done));
@@ -395,7 +503,7 @@ async function init(){
   document.getElementById('profileName').textContent=me.user.name||'Not provided';
   document.getElementById('profileEmail').textContent=me.user.email||'Not provided';
   document.getElementById('profilePhone').textContent=me.user.phone||'Not provided';
-  await Promise.all([loadEnrolled(),loadAvailable(),loadProgress()]);
+  await Promise.all([loadEnrolled(),loadAvailable(),loadProgress(),loadUpcoming()]);
  }catch(e){
   const message='<p class="notice">'+esc(e.message)+'</p>';
   document.getElementById('enrolledList').innerHTML=message;
@@ -404,9 +512,9 @@ async function init(){
   document.getElementById('progressStatus').textContent='Learning progress is unavailable.';
  }
 }
-async function loadEnrolled(){const box=document.getElementById('enrolledList');try{const d=await api('/api/student/courses');const courses=Array.isArray(d.courses)?d.courses:[];const heroLink=document.getElementById('heroCourseLink');heroLink.href=courses.length?'#my-courses':'#available-courses';heroLink.textContent=courses.length?'Continue learning →':'Browse courses →';box.innerHTML=courses.length?courses.map(c=>`<article class="course-item"><span class="pill">Enrolled</span><h3>${esc(c.name)}</h3><p>Access: ${esc(c.access_type||'lifetime')}</p><div class="course-progress" data-course-progress="${esc(c.id)}">Loading progress…</div><a class="course-button" href="/course-player.html?course_id=${encodeURIComponent(c.id)}&amp;v=20261231-mobile2">Open Course →</a> <a class="course-button community-course-button" href="/course-community.html?course_id=${encodeURIComponent(c.id)}">Community</a></article>`).join(''):'<p class="notice">No enrolled courses yet. <a href="#available-courses">Browse available courses →</a></p>';renderCourseImages(box,courses);renderCourseProgress();}catch(e){box.innerHTML='<p class="notice">'+esc(e.message)+'</p>';}}
-async function loadAvailable(){const box=document.getElementById('availableList');try{const d=await api('/api/student/course-catalog');const courses=Array.isArray(d.courses)?d.courses:[];box.innerHTML=courses.length?courses.map(c=>{const enrolled=Number(c.is_enrolled)===1;const removed=!enrolled&&Number(c.access_removed)===1;const pending=c.payment_status==='pending';const rejected=c.payment_status==='rejected';const fee=Number(c.fee||0);let action=enrolled?`<a class="course-button" href="/course-player.html?course_id=${encodeURIComponent(c.id)}&amp;v=20261231-mobile2">Open Course →</a>`:removed?'<span class="pill payment-pending">Access removed · Contact admin</span>':fee===0?`<button class="course-button" data-enrol="${esc(c.id)}">Enrol Free</button>`:pending?'<span class="pill payment-pending">Payment Pending</span>':rejected?`<a class="course-button" href="/payment.html?course_id=${encodeURIComponent(c.id)}">Resubmit Payment</a>`:`<a class="course-button" href="/payment.html?course_id=${encodeURIComponent(c.id)}">Buy Now</a>`;return `<article class="course-item"><h3>${esc(c.name)}</h3><p>${esc(c.description||'Course access and learning materials.')}</p><p class="fee">${fee===0?'FREE':'Course Fee: ₹'+fee}</p>${action}</article>`}).join(''):'<p class="notice">No published courses are available right now.</p>';renderCourseImages(box,courses);}catch(e){box.innerHTML='<p class="notice">'+esc(e.message)+'</p>';}}
-async function enrolFree(id,button){button.disabled=true;button.textContent='Please wait...';try{const d=await api('/api/student/courses/'+id+'/enrol',{method:'POST'});alert(d.message||'Enrolment successful');await Promise.all([loadEnrolled(),loadAvailable(),loadProgress()]);}catch(e){alert(e.message);button.disabled=false;button.textContent='Enrol Free';}}
+async function loadEnrolled(){const box=document.getElementById('enrolledList');try{const d=await api('/api/student/courses');const courses=Array.isArray(d.courses)?d.courses:[];const heroLink=document.getElementById('heroCourseLink');heroLink.href=courses.length?'#my-courses':'#available-courses';heroLink.textContent=courses.length?'Continue learning →':'Browse courses →';box.innerHTML=courses.length?courses.map(c=>`<article class="course-item"><span class="pill">Enrolled</span><h3>${esc(c.name)}</h3><p>Access: ${esc(c.access_type||'lifetime')}</p><div class="course-progress" data-course-progress="${esc(c.id)}">Loading progress…</div><a class="course-button" href="/course-player.html?course_id=${encodeURIComponent(c.id)}&amp;v=20270102-upcoming">Open Course →</a> <a class="course-button community-course-button" href="/course-community.html?course_id=${encodeURIComponent(c.id)}">Community</a></article>`).join(''):'<p class="notice">No enrolled courses yet. <a href="#available-courses">Browse available courses →</a></p>';renderCourseImages(box,courses);renderCourseProgress();}catch(e){box.innerHTML='<p class="notice">'+esc(e.message)+'</p>';}}
+async function loadAvailable(){const box=document.getElementById('availableList');try{const d=await api('/api/student/course-catalog');const courses=Array.isArray(d.courses)?d.courses:[];box.innerHTML=courses.length?courses.map(c=>{const enrolled=Number(c.is_enrolled)===1;const removed=!enrolled&&Number(c.access_removed)===1;const pending=c.payment_status==='pending';const rejected=c.payment_status==='rejected';const fee=Number(c.fee||0);let action=enrolled?`<a class="course-button" href="/course-player.html?course_id=${encodeURIComponent(c.id)}&amp;v=20270102-upcoming">Open Course →</a>`:removed?'<span class="pill payment-pending">Access removed · Contact admin</span>':fee===0?`<button class="course-button" data-enrol="${esc(c.id)}">Enrol Free</button>`:pending?'<span class="pill payment-pending">Payment Pending</span>':rejected?`<a class="course-button" href="/payment.html?course_id=${encodeURIComponent(c.id)}">Resubmit Payment</a>`:`<a class="course-button" href="/payment.html?course_id=${encodeURIComponent(c.id)}">Buy Now</a>`;return `<article class="course-item"><h3>${esc(c.name)}</h3><p>${esc(c.description||'Course access and learning materials.')}</p><p class="fee">${fee===0?'FREE':'Course Fee: ₹'+fee}</p>${action}</article>`}).join(''):'<p class="notice">No published courses are available right now.</p>';renderCourseImages(box,courses);}catch(e){box.innerHTML='<p class="notice">'+esc(e.message)+'</p>';}}
+async function enrolFree(id,button){button.disabled=true;button.textContent='Please wait...';try{const d=await api('/api/student/courses/'+id+'/enrol',{method:'POST'});alert(d.message||'Enrolment successful');await Promise.all([loadEnrolled(),loadAvailable(),loadProgress(),loadUpcoming()]);}catch(e){alert(e.message);button.disabled=false;button.textContent='Enrol Free';}}
 document.getElementById('availableList').addEventListener('click',e=>{const b=e.target.closest('button[data-enrol]');if(b)enrolFree(b.dataset.enrol,b)});document.getElementById('logoutBtn').onclick=async()=>{if(window.EDBSession)return window.EDBSession.signOut();sessionStorage.removeItem('edb_token');try{await fetch('/api/logout',{method:'POST',headers,keepalive:true})}catch{}location.replace('/');};
 </script>
 <script src="/assets/global-chrome.js?v=20261231-messages"></script>

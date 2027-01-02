@@ -825,6 +825,26 @@ body.edb-ocean-course #edbMaterialPreview .mp-body{background:#e7f1eb}
 
 </script>
 <script defer data-edb-popup src="/assets/community-popup.js?v=20261231-messages"></script>
+<style id="edb-upcoming-content-style">
+/* Upcoming course releases — metadata only, no playable file links. */
+.edb-upcoming-card{display:grid;gap:5px;min-width:0;border:1px solid #d4e4df;background:#f7fcfa;border-radius:12px;padding:13px;overflow-wrap:anywhere}
+.edb-upcoming-head{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
+.edb-upcoming-kind{font-size:12px;color:#416865;font-weight:650}
+.edb-upcoming-badge{display:inline-flex;align-items:center;gap:4px;background:#fff1d4;color:#80521b;font-size:11px;line-height:1.35;font-weight:750;padding:4px 8px;border-radius:20px;white-space:nowrap}
+.edb-upcoming-title{font-weight:750;line-height:1.4;color:#183f3c;font-size:15px}
+.edb-upcoming-meta{font-size:12px;color:#516e69;line-height:1.5}
+.edb-upcoming-date{font-size:13px;font-weight:660;color:#31534e;line-height:1.5}
+.edb-upcoming-clock{font-size:12px;font-weight:750;color:#80521b;font-variant-numeric:tabular-nums;line-height:1.4}
+.edb-upcoming-card.release-reached{border-color:#89bdae}
+.edb-upcoming-card.release-reached .edb-upcoming-clock{color:#0a7761}
+
+body.edb-ocean-course .upcoming-module-list{display:grid;gap:9px;margin:8px 0 4px}
+body.edb-ocean-course .upcoming-module-heading{color:#95641b;font-size:13px;font-weight:750;margin:12px 0 7px}
+body.edb-ocean-course #upcomingRefresh{margin-top:12px;width:100%;font-size:13px}
+body.edb-ocean-course .edb-upcoming-card{border-left:3px solid #e7b95b}
+body.edb-ocean-course .edb-upcoming-card.release-reached{border-left-color:#38a68b}
+@media(max-width:900px){body.edb-ocean-course .layout[data-upcoming-only="true"] .oc-content-panel{order:-1}}
+</style>
 </head>
 
 <body class="edb-ocean-course">
@@ -889,6 +909,7 @@ body.edb-ocean-course #edbMaterialPreview .mp-body{background:#e7f1eb}
         <progress id="lessonProgressBar" max="100" value="0" aria-label="Completed lessons" hidden></progress>
       </div>
       <div id="playlist" class="empty">Loading lessons…</div>
+      <button type="button" id="upcomingRefresh" class="secondary" hidden>Refresh content</button>
     </aside>
 
   </div>
@@ -945,6 +966,51 @@ let completionLoading=true;
 let savingCompletion=false;
 
 const $=id=>document.getElementById(id);
+let upcomingServerTime=Date.now(),upcomingClockStart=performance.now();
+function syncUpcomingClock(serverNow){
+  upcomingServerTime=Number.isFinite(serverNow)?serverNow:Date.now();
+  upcomingClockStart=performance.now();
+}
+function upcomingRemaining(iso){
+  return Date.parse(iso)-(upcomingServerTime+performance.now()-upcomingClockStart);
+}
+function upcomingDate(iso){
+  return new Intl.DateTimeFormat('en-IN',{timeZone:'Asia/Kolkata',day:'numeric',month:'short',year:'numeric',hour:'numeric',minute:'2-digit',hour12:true}).format(new Date(iso))+' IST';
+}
+function upcomingCountdown(ms){
+  if(!(ms>0))return 'Release time reached';
+  const seconds=Math.ceil(ms/1000),days=Math.floor(seconds/86400),hours=Math.floor(seconds%86400/3600),minutes=Math.floor(seconds%3600/60);
+  if(days)return 'Opens in '+days+'d '+hours+'h '+minutes+'m';
+  if(hours)return 'Opens in '+hours+'h '+minutes+'m';
+  return 'Opens in '+minutes+'m '+String(seconds%60).padStart(2,'0')+'s';
+}
+function paintUpcomingCountdowns(){
+  document.querySelectorAll('[data-upcoming-at]').forEach(el=>{
+    const remaining=upcomingRemaining(el.dataset.upcomingAt);
+    const text=upcomingCountdown(remaining);
+    if(el.textContent!==text)el.textContent=text;
+    el.closest('.edb-upcoming-card')?.classList.toggle('release-reached',remaining<=0);
+  });
+}
+function upcomingValid(item){
+  return item&&['video','material'].includes(item.kind)&&typeof item.title==='string'&&Number.isFinite(Date.parse(item.publish_at));
+}
+function upcomingNode(tag,cls,text){
+  const n=document.createElement(tag);if(cls)n.className=cls;if(text!=null)n.textContent=text;return n;
+}
+function upcomingCard(item,withCourse=false){
+  const card=upcomingNode('article','edb-upcoming-card');
+  const head=upcomingNode('div','edb-upcoming-head');
+  head.append(upcomingNode('span','edb-upcoming-kind',item.kind==='video'?'Video lesson':'PDF / Notes'),upcomingNode('span','edb-upcoming-badge','🔒 Upcoming'));
+  const title=upcomingNode('strong','edb-upcoming-title',item.title);
+  card.append(head,title);
+  if(withCourse)card.append(upcomingNode('div','edb-upcoming-meta',[item.course_name,item.module_title].filter(Boolean).join(' · ')));
+  const date=upcomingNode('time','edb-upcoming-date',upcomingDate(item.publish_at));date.dateTime=item.publish_at;card.append(date);
+  const countdown=upcomingNode('div','edb-upcoming-clock');countdown.dataset.upcomingAt=item.publish_at;card.append(countdown);
+  return card;
+}
+
+let upcomingCount=0;
 
 async function load(){
 
@@ -966,7 +1032,7 @@ async function load(){
 
     const r=await fetch(
       '/api/student/courses/'+encodeURIComponent(courseId)+'/content',
-      {headers}
+      {headers,cache:"no-store"}
     );
 
     const d=await r.json();
@@ -981,7 +1047,11 @@ async function load(){
     $('courseDesc').textContent=d.course.description||'';
     const count=(d.modules||[]).reduce((n,m)=>n+(m.lessons||[]).length,0);
     const materials=(d.modules||[]).reduce((n,m)=>n+(m.materials||[]).length,0);
-    $('ocCourseStats').textContent=count+' video lesson'+(count===1?'':'s')+' · '+materials+' study material'+(materials===1?'':'s');
+    syncUpcomingClock(d.server_now);
+    upcomingCount=(d.modules||[]).reduce((n,m)=>n+(Array.isArray(m.upcoming)?m.upcoming.filter(upcomingValid).length:0),0);
+    $('ocCourseStats').textContent=count+' video lesson'+(count===1?'':'s')+' · '+materials+' study material'+(materials===1?'':'s')+(upcomingCount?' · '+upcomingCount+' upcoming':'');
+    $('upcomingRefresh').hidden=!upcomingCount;
+    document.querySelector('main .layout').dataset.upcomingOnly=String(!count&&!materials&&upcomingCount>0);
     $('communityLink').href='/course-community.html?course_id='+encodeURIComponent(courseId);
     $('community').hidden=false;
     $('playlist').innerHTML='';
@@ -1038,17 +1108,25 @@ async function load(){
           row.append(name,action);section.appendChild(row);
         }
       }
+      const upcoming=(Array.isArray(m.upcoming)?m.upcoming:[]).filter(upcomingValid);
+      if(upcoming.length){
+        const label=upcomingNode('h4','upcoming-module-heading','Upcoming ('+upcoming.length+')');
+        const list=upcomingNode('div','upcoming-module-list');
+        for(const item of upcoming)list.append(upcomingCard(item));
+        section.append(label,list);
+      }
       $('playlist').appendChild(section);
     }
 
     if(!lessons.length){
       if(!(d.modules||[]).length)$('playlist').textContent='No published course content is available yet.';
       $('watchVideo').disabled=true;
-      $('watchDetail').textContent='No published video lessons yet. Study materials, if available, are listed here.';
+      $('watchDetail').textContent=upcomingCount?'Upcoming content is listed under Course Content. It will be locked until its release time.':'No published video lessons yet. Study materials, if available, are listed here.';
       $('prev').disabled=true;$('next').disabled=true;
     }else{
       selectLesson(0);
     }
+    paintUpcomingCountdowns();
     await loadCourseProgress();
 
   }catch(e){
@@ -1294,7 +1372,7 @@ function renderCompletion(){
   const completed=lessons.filter(l=>completedLessonIds.has(String(l.id))).length;
   const total=lessons.length;
   const percent=total?Math.round(completed*100/total):0;
-  $('lessonProgressText').textContent=completionReady?(total?completed+' of '+total+' lessons complete · '+percent+'%':'No published lessons yet'):completionLoading?'Loading progress…':'Progress unavailable';
+  $('lessonProgressText').textContent=completionReady?(total?completed+' of '+total+' lessons complete · '+percent+'%':(upcomingCount?'No published lessons yet · '+upcomingCount+' upcoming':'No published lessons yet')):completionLoading?'Loading progress…':'Progress unavailable';
   const bar=$('lessonProgressBar');bar.hidden=!completionReady||!total;bar.value=percent;
   const marked=current>=0&&completedLessonIds.has(String(lessons[current]?.id));
   for(const id of ['markComplete','vpComplete']){
@@ -1338,6 +1416,8 @@ async function toggleLessonCompletion(){
   finally{savingCompletion=false;renderCompletion();}
 }
 
+$('upcomingRefresh').onclick=()=>location.reload();
+window.setInterval(paintUpcomingCountdowns,1000);
 $('markComplete').onclick=toggleLessonCompletion;
 $('prev').onclick=()=>showVideo(current-1);
 $('next').onclick=()=>showVideo(current+1);
