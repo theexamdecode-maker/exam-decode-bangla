@@ -1491,9 +1491,54 @@ async function ensureCourseAssetSchema(env) {
   }
   await task;
 }
+// Scheduled content is stored as small UTC timestamps, never as copies of media.
+// Both asset kinds use the same logical ID as the student-facing content.
+const courseScheduleSchema=new WeakMap();
+async function ensureCourseScheduleSchema(env){
+  let task=courseScheduleSchema.get(env.DB);
+  if(!task){
+    task=env.DB.prepare(`CREATE TABLE IF NOT EXISTS edb_course_content_schedule (
+      kind TEXT NOT NULL CHECK(kind IN ('video','material')),
+      content_id TEXT NOT NULL,
+      publish_at INTEGER NOT NULL CHECK(publish_at>0),
+      PRIMARY KEY(kind,content_id)
+    )`).run().catch(e=>{courseScheduleSchema.delete(env.DB);throw e});
+    courseScheduleSchema.set(env.DB,task);
+  }
+  await task;
+}
+function courseReleasePlan(rawStatus,publishAt){
+  const status=String(rawStatus||"draft").trim();
+  if(status==="scheduled"){
+    if(typeof publishAt!=="string"||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/.test(publishAt))
+      courseFileError("Choose a valid publish date and time (IST).");
+    const ms=Date.parse(publishAt);
+    if(!Number.isSafeInteger(ms)||new Date(ms).toISOString()!==publishAt.replace(/Z$/,publishAt.includes(".")?"Z":".000Z")||
+       ms<=Date.now()||ms>=Date.UTC(2101,0,1))
+      courseFileError("Choose a future publish date and time (IST), up to 2100.");
+    // Keep the original row draft as a fail-closed sentinel. The schedule
+    // overrides visibility only in this updated backend; rolling back to an
+    // older API cannot prematurely expose a newly scheduled item.
+    return {status:"draft",publish_at:ms};
+  }
+  if(!["draft","published"].includes(status))courseFileError("Select draft, publish now or schedule.");
+  if(publishAt!==undefined&&publishAt!==null&&publishAt!=="")courseFileError("Use Schedule to set a publish time.");
+  // A legacy admin client that omits the new field must NOT accidentally
+  // release an existing scheduled item. Explicit null means publish now.
+  return {status,publish_at:status==="published"&&publishAt===undefined?undefined:null};
+}
+function courseScheduleStatement(env,kind,id,publishAt){
+  if(publishAt===undefined)return null;
+  if(publishAt===null)return env.DB.prepare("DELETE FROM edb_course_content_schedule WHERE kind=? AND content_id=?").bind(kind,id);
+  return env.DB.prepare(`INSERT INTO edb_course_content_schedule(kind,content_id,publish_at) VALUES (?,?,?)
+    ON CONFLICT(kind,content_id) DO UPDATE SET publish_at=excluded.publish_at`).bind(kind,id,publishAt);
+}
+function courseScheduleInfo(row,now=Date.now()){
+  const ms=row.publish_at==null?null:Number(row.publish_at);
+  return {publish_at:ms===null?null:new Date(ms).toISOString(),release_state:ms!==null?(ms>now?"scheduled":"published"):row.status==="published"?"published":"draft"};
+}
 function courseFileError(message,status=400){const e=Error(message);e.courseStatus=status;throw e;}
 function courseFileTitle(value){const title=String(value||"").trim();if(!title||title.length>200)courseFileError("Enter a title (1–200 characters).");return title;}
-function courseFileStatus(value){const status=String(value||"draft");if(!["draft","published"].includes(status))courseFileError("Select draft or published.");return status;}
 function courseFileOrder(value){const n=Number(value||0);if(!Number.isSafeInteger(n)||n<0||n>1000000)courseFileError("Enter a valid display order.");return n;}
 function courseDriveFile(value){
   try{const url=new URL(String(value||"").trim());if(url.protocol!=="https:"||url.hostname!=="drive.google.com"||url.username||url.password)return null;
@@ -1501,9 +1546,9 @@ function courseDriveFile(value){
     return /^[A-Za-z0-9_-]{10,128}$/.test(id||"")?"https://drive.google.com/file/d/"+encodeURIComponent(id)+"/view":null;
   }catch{return null;}
 }
-function courseAssetPublic(asset){const privateDrive=!!driveStoredId(asset);return {id:asset.id,module_id:asset.module_id,title:asset.title,source:privateDrive?"drive_private":asset.source,file_name:asset.file_name,
-  mime_type:asset.mime_type,size_bytes:Number(asset.size_bytes)||0,status:asset.status,sort_order:asset.sort_order,
-  url:asset.source==="drive"&&!privateDrive?asset.external_url:"/api/course-media/file/"+encodeURIComponent(asset.id)};}
+function courseAssetPublic(asset,admin=false){const privateDrive=!!driveStoredId(asset);return {id:asset.id,module_id:asset.module_id,title:asset.title,source:privateDrive?"drive_private":asset.source,file_name:asset.file_name,
+  mime_type:asset.mime_type,size_bytes:Number(asset.size_bytes)||0,status:admin?asset.status:"published",sort_order:asset.sort_order,
+  ...(admin?courseScheduleInfo(asset):{}),url:asset.source==="drive"&&!privateDrive?asset.external_url:"/api/course-media/file/"+encodeURIComponent(asset.id)};}
 async function getCourseFolder(env,moduleId){const m=await env.DB.prepare("SELECT id,course_id,title FROM modules WHERE id=?").bind(moduleId).first();
   if(!m)courseFileError("Folder not found.",404);return m;}
 function courseFileReply(error){if(error.courseStatus||error.workspaceStatus)return json({success:false,error:error.message},error.courseStatus||error.workspaceStatus);
@@ -1512,18 +1557,18 @@ async function handleAdminCourseLibrary(request,env,courseId){
   const auth=await requireVideoAdmin(request,env);if(auth.error)return auth.error;
   if(request.method!=="GET")return json({success:false,error:"Method not allowed."},405);
   try{
-    await ensureCourseAssetSchema(env);
+    await ensureCourseAssetSchema(env);await ensureCourseScheduleSchema(env);
     const course=await env.DB.prepare("SELECT id,name,status,description,fee FROM courses WHERE id=?").bind(courseId).first();
     if(!course)courseFileError("Course not found.",404);
     const [folders,lessons,files]=await Promise.all([
       env.DB.prepare("SELECT id,course_id,title,sort_order FROM modules WHERE course_id=? ORDER BY sort_order,rowid").bind(courseId).all(),
-      env.DB.prepare("SELECT l.* FROM lessons l JOIN modules m ON m.id=l.module_id WHERE m.course_id=? ORDER BY l.sort_order,l.rowid").bind(courseId).all(),
-      env.DB.prepare("SELECT * FROM edb_course_assets WHERE course_id=? AND kind='material' ORDER BY sort_order,created_at,id").bind(courseId).all()
+      env.DB.prepare("SELECT l.*,s.publish_at FROM lessons l JOIN modules m ON m.id=l.module_id LEFT JOIN edb_course_content_schedule s ON s.kind='video' AND s.content_id=l.id WHERE m.course_id=? ORDER BY l.sort_order,l.rowid").bind(courseId).all(),
+      env.DB.prepare("SELECT a.*,s.publish_at FROM edb_course_assets a LEFT JOIN edb_course_content_schedule s ON s.kind='material' AND s.content_id=a.id WHERE a.course_id=? AND a.kind='material' ORDER BY a.sort_order,a.created_at,a.id").bind(courseId).all()
     ]);
     const byId=new Map((folders.results||[]).map(m=>[m.id,{...m,lessons:[],materials:[]}]));
-    for(const l of lessons.results||[])byId.get(l.module_id)?.lessons.push({id:l.id,module_id:l.module_id,title:l.title,youtube_video_id:l.youtube_video_id,duration:l.duration,sort_order:l.sort_order,status:l.status});
-    for(const a of files.results||[])byId.get(a.module_id)?.materials.push(courseAssetPublic(a));
-    return json({success:true,course,upload_enabled:courseDriveConfigured(env),upload_provider:"google_drive",modules:[...byId.values()]});
+    for(const l of lessons.results||[])byId.get(l.module_id)?.lessons.push({id:l.id,module_id:l.module_id,title:l.title,youtube_video_id:l.youtube_video_id,duration:l.duration,sort_order:l.sort_order,status:l.status,...courseScheduleInfo(l)});
+    for(const a of files.results||[])byId.get(a.module_id)?.materials.push(courseAssetPublic(a,true));
+    return json({success:true,course,schedule_api_version:"2027-01-02.2",upload_enabled:courseDriveConfigured(env),upload_provider:"google_drive",modules:[...byId.values()]});
   }catch(e){return courseFileReply(e);}
 }
 const COURSE_FILE_TYPES={
@@ -1689,9 +1734,9 @@ async function handleAdminCourseFileUpload(request,env,moduleId){
   if(request.method!=="POST")return json({success:false,error:"Method not allowed."},405);
   if(!courseDriveConfigured(env))return json({success:false,error:"Google Drive connection is not configured. Add the Apps Script connector URL and secret, or use a Drive link."},503);
   try{
-    await ensureCourseAssetSchema(env);
+    await ensureCourseAssetSchema(env);await ensureCourseScheduleSchema(env);
     const module=await getCourseFolder(env,moduleId),params=new URL(request.url).searchParams;
-    const title=courseFileTitle(params.get("title")),status=courseFileStatus(params.get("status")),order=courseFileOrder(params.get("sort_order"));
+    const title=courseFileTitle(params.get("title")),release=courseReleasePlan(params.get("status"),params.get("publish_at")),status=release.status,order=courseFileOrder(params.get("sort_order"));
     const filename=String(params.get("filename")||"").replace(/[\x00-\x1f\x7f\\/]/g,"_").trim();
     if(!filename||filename.length>180)courseFileError("Choose a valid file name.");
     const ext=filename.split(".").pop().toLowerCase(),type=Object.hasOwn(COURSE_FILE_TYPES,ext)?COURSE_FILE_TYPES[ext]:null;
@@ -1708,46 +1753,56 @@ async function handleAdminCourseFileUpload(request,env,moduleId){
       VALUES (?,?,?,?,'drive',?,?,?,?,?,?,?,?)`).bind(id,module.course_id,module.id,type.kind,title,filename,type.mime,size,key,status,order,now)];
     if(type.kind==="video")statements.push(env.DB.prepare("INSERT INTO lessons (id,module_id,title,youtube_video_id,duration,sort_order,status) VALUES (?,?,?,?,?,?,?)")
       .bind(id,module.id,title,"gdrive:"+id,duration||null,order,status));
+    const schedule=courseScheduleStatement(env,type.kind,id,release.publish_at);
+    if(schedule)statements.push(schedule);
     try{await env.DB.batch(statements);}catch(error){
       // Keep the uploaded file in the owner's Drive even if the D1 save fails.
       // Never remove a file from personal Drive on an ambiguous write result.
       console.error("Course Drive metadata save failed.");
       courseFileError("File reached Google Drive but the course save could not be confirmed. Check Drive and refresh the course before retrying.",502);
     }
-    return json({success:true,id,kind:type.kind,message:"File uploaded privately to Google Drive and saved to this course."},201);
+    return json({success:true,id,kind:type.kind,...courseScheduleInfo(release),message:release.publish_at?"File uploaded privately to Google Drive. Publication scheduled.":"File uploaded privately to Google Drive and saved to this course."},201);
   }catch(e){return courseFileReply(e);}
 }
 async function handleAdminDriveMaterial(request,env,moduleId){
   const auth=await requireVideoAdmin(request,env);if(auth.error)return auth.error;
   if(request.method!=="POST")return json({success:false,error:"Method not allowed."},405);
   try{
-    await ensureCourseAssetSchema(env);
+    await ensureCourseAssetSchema(env);await ensureCourseScheduleSchema(env);
     const module=await getCourseFolder(env,moduleId),data=await workspaceBody(request);
-    const title=courseFileTitle(data.title),status=courseFileStatus(data.status),order=courseFileOrder(data.sort_order),url=courseDriveFile(data.url);
+    const title=courseFileTitle(data.title),release=courseReleasePlan(data.status,data.publish_at),status=release.status,order=courseFileOrder(data.sort_order),url=courseDriveFile(data.url);
     if(!url)courseFileError("Enter a valid Google Drive file share link (not a folder).");
     const id=randomHex(16);
-    await env.DB.prepare(`INSERT INTO edb_course_assets (id,course_id,module_id,kind,source,title,external_url,status,sort_order,created_at)
-      VALUES (?,?,?,'material','drive',?,?,?,?,?)`).bind(id,module.course_id,module.id,title,url,status,order,new Date().toISOString()).run();
-    return json({success:true,id,message:"Drive material added."},201);
+    const statements=[env.DB.prepare(`INSERT INTO edb_course_assets (id,course_id,module_id,kind,source,title,external_url,status,sort_order,created_at)
+      VALUES (?,?,?,'material','drive',?,?,?,?,?)`).bind(id,module.course_id,module.id,title,url,status,order,new Date().toISOString())];
+    const schedule=courseScheduleStatement(env,"material",id,release.publish_at);
+    if(schedule)statements.push(schedule);
+    await env.DB.batch(statements);
+    return json({success:true,id,...courseScheduleInfo(release),message:release.publish_at?"Material publication scheduled.":"Drive material added."},201);
   }catch(e){return courseFileReply(e);}
 }
 async function handleAdminCourseMaterial(request,env,id){
   const auth=await requireVideoAdmin(request,env);if(auth.error)return auth.error;
   if(!["PUT","DELETE"].includes(request.method))return json({success:false,error:"Method not allowed."},405);
   try{
-    await ensureCourseAssetSchema(env);
+    await ensureCourseAssetSchema(env);await ensureCourseScheduleSchema(env);
     const a=await env.DB.prepare("SELECT * FROM edb_course_assets WHERE id=? AND kind='material'").bind(id).first();
     if(!a)courseFileError("Material not found.",404);
     if(request.method==="PUT"){
       const d=await workspaceBody(request);
-      const title=courseFileTitle(d.title),status=courseFileStatus(d.status),order=courseFileOrder(d.sort_order);
+      const title=courseFileTitle(d.title),release=courseReleasePlan(d.status,d.publish_at),status=release.status,order=courseFileOrder(d.sort_order);
       const linked=a.source==="drive"&&!driveStoredId(a);
       const url=linked?courseDriveFile(d.url||a.external_url):null;
       if(linked&&!url)courseFileError("Enter a valid Google Drive file link.");
-      await env.DB.prepare("UPDATE edb_course_assets SET title=?,status=?,sort_order=?,external_url=? WHERE id=? AND kind='material'").bind(title,status,order,url,id).run();
-      return json({success:true,message:"Material updated."});
+      const statements=[env.DB.prepare(`UPDATE edb_course_assets SET title=?,status=CASE WHEN ?=1 AND EXISTS
+        (SELECT 1 FROM edb_course_content_schedule s WHERE s.kind='material' AND s.content_id=edb_course_assets.id) THEN 'draft' ELSE ? END,
+        sort_order=?,external_url=? WHERE id=? AND kind='material'`).bind(title,release.publish_at===undefined?1:0,status,order,url,id)];
+      const schedule=courseScheduleStatement(env,"material",id,release.publish_at);
+      if(schedule)statements.push(schedule);
+      await env.DB.batch(statements);
+      return json({success:true,message:release.publish_at?"Material publication scheduled.":"Material updated."});
     }
-    await env.DB.prepare("DELETE FROM edb_course_assets WHERE id=? AND kind='material'").bind(id).run();
+    await env.DB.batch([env.DB.prepare("DELETE FROM edb_course_assets WHERE id=? AND kind='material'").bind(id),courseScheduleStatement(env,"material",id,null)]);
     if(driveStoredId(a))return json({success:true,message:"Material removed from the course. The original Google Drive file was kept."});
     let retained=false;if(a.storage_key){try{if(!env.COURSE_MEDIA)throw Error("Missing bucket");await env.COURSE_MEDIA.delete(a.storage_key);}catch{retained=true;}}
     return json({success:true,message:retained?"Material removed from course; its private storage object may need cleanup.":"Material removed."});
@@ -1785,15 +1840,17 @@ async function handleCourseMediaFile(request,env,id){
       if(token)user=await authenticateUser(new Request(request.url,{headers:{Authorization:"Bearer "+token}}),env);
     }
     if(!user)return json({success:false,error:"Please login again."},401);
-    await ensureCourseAssetSchema(env);
-    const a=await env.DB.prepare(`SELECT a.*,c.status AS course_status,l.status AS lesson_status
+    await ensureCourseAssetSchema(env);await ensureCourseScheduleSchema(env);
+    const a=await env.DB.prepare(`SELECT a.*,c.status AS course_status,l.status AS lesson_status,s.publish_at
        FROM edb_course_assets a JOIN modules m ON m.id=a.module_id AND m.course_id=a.course_id
        JOIN courses c ON c.id=a.course_id LEFT JOIN lessons l ON l.id=a.id AND l.module_id=a.module_id
+       LEFT JOIN edb_course_content_schedule s ON s.kind=a.kind AND s.content_id=a.id
        WHERE a.id=? AND (a.source='r2' OR (a.source='drive' AND a.storage_key LIKE 'gdrive:%'))`).bind(id).first();
     if(!a)courseFileError("File not found.",404);
     if(!["admin","super_admin"].includes(user.role)){
+      const released=a.publish_at!=null?Number(a.publish_at)<=Date.now():(a.kind==="video"?a.lesson_status:a.status)==="published";
       if(user.role!=="student"||a.course_status!=="published"||
-        (a.kind==="video"?a.lesson_status!=="published":a.status!=="published"))courseFileError("Course access required.",403);
+        (a.kind==="video"&&!a.lesson_status)||!released)courseFileError("Course access required.",403);
       const granted=await env.DB.prepare("SELECT id FROM enrollments WHERE course_id=? AND student_id=? AND status='active' LIMIT 1").bind(a.course_id,user.id).first();
       if(!granted)courseFileError("Course access required.",403);
     }
@@ -1892,66 +1949,74 @@ async function handleAdminDeleteModule(request, env, moduleId) {
 async function handleAdminGetLessons(request, env, moduleId) {
   const auth = await requireVideoAdmin(request, env);
   if (auth.error) return auth.error;
-  const module = await env.DB.prepare("SELECT id, course_id, title FROM modules WHERE id = ?").bind(moduleId).first();
-  if (!module) return json({ success: false, error: "Module not found." }, 404);
-  const result = await env.DB.prepare(
-    "SELECT id, module_id, title, youtube_video_id, duration, sort_order, status FROM lessons WHERE module_id = ? ORDER BY sort_order, rowid"
-  ).bind(moduleId).all();
-  return json({ success: true, module, lessons: result.results || [] });
+  try{
+    await ensureCourseScheduleSchema(env);
+    const module = await env.DB.prepare("SELECT id, course_id, title FROM modules WHERE id = ?").bind(moduleId).first();
+    if (!module) return json({ success: false, error: "Module not found." }, 404);
+    const result = await env.DB.prepare(
+      "SELECT l.id,l.module_id,l.title,l.youtube_video_id,l.duration,l.sort_order,l.status,s.publish_at FROM lessons l LEFT JOIN edb_course_content_schedule s ON s.kind='video' AND s.content_id=l.id WHERE l.module_id=? ORDER BY l.sort_order,l.rowid"
+    ).bind(moduleId).all();
+    return json({ success: true, module, lessons: (result.results||[]).map(l=>({...l,...courseScheduleInfo(l)})) });
+  }catch(e){return courseFileReply(e)}
 }
 
 async function handleAdminCreateLesson(request, env, moduleId) {
   const auth = await requireVideoAdmin(request, env);
   if (auth.error) return auth.error;
-  const module = await env.DB.prepare("SELECT id FROM modules WHERE id = ?").bind(moduleId).first();
-  if (!module) return json({ success: false, error: "Module not found." }, 404);
-  const data = await request.json();
-  const title = String(data.title || "").trim();
-  const videoId = getYouTubeVideoId(data.youtube_url || data.youtube_video_id);
-  const duration = String(data.duration || "").trim();
-  const status = String(data.status || "draft").trim();
-  const sortOrder = Number.isInteger(Number(data.sort_order)) ? Number(data.sort_order) : 0;
-  if (!title || title.length > 200) return json({ success: false, error: "Enter a lesson title (1–200 characters)." }, 400);
-  if (!videoId) return json({ success: false, error: "Enter a valid YouTube video URL or Google Drive video link." }, 400);
-  if (!["draft", "published"].includes(status)) return json({ success: false, error: "Status must be draft or published." }, 400);
-  const id = randomHex(16);
-  await env.DB.prepare(
-    "INSERT INTO lessons (id, module_id, title, youtube_video_id, duration, sort_order, status) VALUES (?, ?, ?, ?, ?, ?, ?)"
-  ).bind(id, moduleId, title, videoId, duration || null, sortOrder, status).run();
-  return json({ success: true, lesson: { id, module_id: moduleId, title, youtube_video_id: videoId, duration: duration || null, sort_order: sortOrder, status } }, 201);
+  try{
+    await ensureCourseScheduleSchema(env);
+    const module = await env.DB.prepare("SELECT id FROM modules WHERE id = ?").bind(moduleId).first();
+    if (!module) return json({ success: false, error: "Module not found." }, 404);
+    const data = await workspaceBody(request);
+    const title = courseFileTitle(data.title),videoId = getYouTubeVideoId(data.youtube_url || data.youtube_video_id);
+    const duration = String(data.duration || "").trim().slice(0,60);
+    const release=courseReleasePlan(data.status,data.publish_at),status=release.status;
+    const sortOrder = courseFileOrder(data.sort_order);
+    if (!videoId) courseFileError("Enter a valid YouTube video URL or Google Drive video link.");
+    const id = randomHex(16);
+    const statements=[env.DB.prepare("INSERT INTO lessons (id,module_id,title,youtube_video_id,duration,sort_order,status) VALUES (?,?,?,?,?,?,?)")
+      .bind(id,moduleId,title,videoId,duration||null,sortOrder,status)];
+    const schedule=courseScheduleStatement(env,"video",id,release.publish_at);
+    if(schedule)statements.push(schedule);
+    await env.DB.batch(statements);
+    return json({success:true,lesson:{id,module_id:moduleId,title,youtube_video_id:videoId,duration:duration||null,sort_order:sortOrder,status,...courseScheduleInfo(release)},
+      message:release.publish_at?"Video publication scheduled.":"Lesson added."},201);
+  }catch(e){return courseFileReply(e)}
 }
 
 async function handleAdminUpdateLesson(request, env, lessonId) {
-  const auth = await requireVideoAdmin(request, env);
-  if (auth.error) return auth.error;
-  const existing = await env.DB.prepare("SELECT id,youtube_video_id FROM lessons WHERE id = ?").bind(lessonId).first();
-  if (!existing) return json({ success: false, error: "Lesson not found." }, 404);
-  const data = await request.json();
-  const title = String(data.title || "").trim();
-  const videoId = privateCourseVideo(existing.youtube_video_id) ? existing.youtube_video_id : getYouTubeVideoId(data.youtube_url || data.youtube_video_id);
-  const duration = String(data.duration || "").trim();
-  const status = String(data.status || "draft").trim();
-  const sortOrder = Number.isInteger(Number(data.sort_order)) ? Number(data.sort_order) : 0;
-  if (!title || title.length > 200) return json({ success: false, error: "Enter a valid lesson title." }, 400);
-  if (!videoId) return json({ success: false, error: "Enter a valid YouTube video URL or Google Drive video link." }, 400);
-  if (!["draft", "published"].includes(status)) return json({ success: false, error: "Status must be draft or published." }, 400);
-  await env.DB.prepare(
-    "UPDATE lessons SET title = ?, youtube_video_id = ?, duration = ?, sort_order = ?, status = ? WHERE id = ?"
-  ).bind(title, videoId, duration || null, sortOrder, status, lessonId).run();
-  return json({ success: true, message: "Lesson updated." });
+  const auth=await requireVideoAdmin(request,env);if(auth.error)return auth.error;
+  try{
+    await ensureCourseScheduleSchema(env);
+    const existing=await env.DB.prepare("SELECT id,youtube_video_id FROM lessons WHERE id=?").bind(lessonId).first();
+    if(!existing)return json({success:false,error:"Lesson not found."},404);
+    const data=await workspaceBody(request),title=courseFileTitle(data.title);
+    const videoId=privateCourseVideo(existing.youtube_video_id)?existing.youtube_video_id:getYouTubeVideoId(data.youtube_url||data.youtube_video_id);
+    if(!videoId)courseFileError("Enter a valid YouTube video URL or Google Drive video link.");
+    const duration=String(data.duration||"").trim().slice(0,60),sortOrder=courseFileOrder(data.sort_order);
+    const release=courseReleasePlan(data.status,data.publish_at),status=release.status;
+    const statements=[env.DB.prepare(`UPDATE lessons SET title=?,youtube_video_id=?,duration=?,sort_order=?,
+      status=CASE WHEN ?=1 AND EXISTS (SELECT 1 FROM edb_course_content_schedule s WHERE s.kind='video' AND s.content_id=lessons.id) THEN 'draft' ELSE ? END WHERE id=?`)
+      .bind(title,videoId,duration||null,sortOrder,release.publish_at===undefined?1:0,status,lessonId)];
+    const schedule=courseScheduleStatement(env,"video",lessonId,release.publish_at);
+    if(schedule)statements.push(schedule);
+    await env.DB.batch(statements);
+    return json({success:true,message:release.publish_at?"Video publication scheduled.":"Lesson updated."});
+  }catch(e){return courseFileReply(e)}
 }
 
 async function handleAdminDeleteLesson(request, env, lessonId) {
   const auth=await requireVideoAdmin(request,env);if(auth.error)return auth.error;
   const existing=await env.DB.prepare("SELECT id,youtube_video_id FROM lessons WHERE id=?").bind(lessonId).first();
   if(!existing)return json({success:false,error:"Lesson not found."},404);
+  await ensureCourseScheduleSchema(env);
   if(privateCourseVideo(existing.youtube_video_id)){
     await ensureCourseAssetSchema(env);
     const asset=await env.DB.prepare("SELECT storage_key FROM edb_course_assets WHERE id=? AND kind='video'").bind(lessonId).first();
-    await env.DB.batch([env.DB.prepare("DELETE FROM lessons WHERE id=?").bind(lessonId),env.DB.prepare("DELETE FROM edb_course_assets WHERE id=? AND kind='video'").bind(lessonId)]);
+    await env.DB.batch([env.DB.prepare("DELETE FROM lessons WHERE id=?").bind(lessonId),env.DB.prepare("DELETE FROM edb_course_assets WHERE id=? AND kind='video'").bind(lessonId),courseScheduleStatement(env,"video",lessonId,null)]);
     if(asset&&driveStoredId(asset))return json({success:true,message:"Lesson removed from the course. The original Google Drive file was kept."});
     if(asset?.storage_key){try{if(!env.COURSE_MEDIA)throw Error("Missing bucket");await env.COURSE_MEDIA.delete(asset.storage_key);}catch{return json({success:true,message:"Lesson removed; private storage object may need cleanup."});}}
-  }else await env.DB.prepare("DELETE FROM lessons WHERE id=?").bind(lessonId).run();
+  }else await env.DB.batch([env.DB.prepare("DELETE FROM lessons WHERE id=?").bind(lessonId),courseScheduleStatement(env,"video",lessonId,null)]);
   return json({success:true,message:"Lesson deleted."});
 }
 
@@ -1987,18 +2052,20 @@ async function handleStudentProgress(request,env){
   const auth=await requireProgressStudent(request,env);
   if(auth.error)return auth.error;
   const studentId=auth.user.id;
-  await ensureStudentProgressSchema(env);
+  await ensureStudentProgressSchema(env);await ensureCourseScheduleSchema(env);
+  const now=Date.now();
   const [courseRows,testStats,latest]=await Promise.all([
     env.DB.prepare(`
       SELECT c.id AS course_id,COUNT(l.id) AS total_lessons,
         COUNT(p.lesson_id) AS completed_lessons
       FROM enrollments e JOIN courses c ON c.id=e.course_id
       LEFT JOIN modules m ON m.course_id=c.id
-      LEFT JOIN lessons l ON l.module_id=m.id AND l.status='published'
+      LEFT JOIN lessons l ON l.module_id=m.id
+        AND COALESCE((SELECT s.publish_at<=? FROM edb_course_content_schedule s WHERE s.kind='video' AND s.content_id=l.id),l.status='published')
       LEFT JOIN edb_lesson_progress p ON p.lesson_id=l.id AND p.student_id=e.student_id
       WHERE e.student_id=? AND e.status='active' AND c.status='published'
       GROUP BY c.id
-    `).bind(studentId).all(),
+    `).bind(now,studentId).all(),
     env.DB.prepare(`
       SELECT COUNT(a.id) AS tests_completed,
         AVG(CASE WHEN r.total_marks>0 THEN 100.0*r.marks_obtained/r.total_marks END) AS average_score_percent
@@ -2033,13 +2100,14 @@ async function handleStudentCourseProgress(request,env,courseId){
     WHERE c.id=? AND c.status='published' AND e.student_id=? AND e.status='active' LIMIT 1
   `).bind(courseId,studentId).first();
   if(!access)return json({success:false,error:"You do not have active access to this course."},403);
-  await ensureStudentProgressSchema(env);
+  await ensureStudentProgressSchema(env);await ensureCourseScheduleSchema(env);
   const rows=await env.DB.prepare(`
     SELECT l.id AS lesson_id,CASE WHEN p.lesson_id IS NULL THEN 0 ELSE 1 END AS completed
-    FROM modules m JOIN lessons l ON l.module_id=m.id AND l.status='published'
+    FROM modules m JOIN lessons l ON l.module_id=m.id
     LEFT JOIN edb_lesson_progress p ON p.lesson_id=l.id AND p.student_id=?
-    WHERE m.course_id=?
-  `).bind(studentId,courseId).all();
+    WHERE m.course_id=? AND COALESCE((SELECT s.publish_at<=? FROM edb_course_content_schedule s
+      WHERE s.kind='video' AND s.content_id=l.id),l.status='published')
+  `).bind(studentId,courseId,Date.now()).all();
   const lessons=rows.results||[];
   return json({success:true,completed_lesson_ids:lessons.filter(l=>Number(l.completed)===1).map(l=>l.lesson_id),total_lessons:lessons.length});
 }
@@ -2051,14 +2119,17 @@ async function handleStudentMarkLesson(request,env,courseId,lessonId){
   try{data=await request.json()}catch{return json({success:false,error:"Invalid request."},400)}
   if(typeof data?.completed!=="boolean")return json({success:false,error:"completed must be true or false."},400);
   const studentId=auth.user.id;
-  // Only an actively enrolled student can change their own published lesson completion.
+  await ensureCourseScheduleSchema(env);
+  const now=Date.now();
+  // Only an actively enrolled student can change their own released lesson completion.
   const accessibleLesson=`
     SELECT l.id FROM lessons l JOIN modules m ON m.id=l.module_id
     JOIN courses c ON c.id=m.course_id JOIN enrollments e ON e.course_id=c.id
     WHERE l.id=? AND c.id=? AND e.student_id=? AND e.status='active'
-      AND c.status='published' AND l.status='published'
+      AND c.status='published'
+      AND COALESCE((SELECT s.publish_at<=? FROM edb_course_content_schedule s WHERE s.kind='video' AND s.content_id=l.id),l.status='published')
   `;
-  const lesson=await env.DB.prepare(accessibleLesson).bind(lessonId,courseId,studentId).first();
+  const lesson=await env.DB.prepare(accessibleLesson).bind(lessonId,courseId,studentId,now).first();
   if(!lesson)return json({success:false,error:"Lesson is not available for your course."},403);
   await ensureStudentProgressSchema(env);
   if(data.completed){
@@ -2066,11 +2137,11 @@ async function handleStudentMarkLesson(request,env,courseId,lessonId){
       INSERT INTO edb_lesson_progress (student_id,lesson_id)
       SELECT ?,accessible.id FROM (${accessibleLesson}) accessible WHERE 1=1
       ON CONFLICT(student_id,lesson_id) DO NOTHING
-    `).bind(studentId,lessonId,courseId,studentId).run();
+    `).bind(studentId,lessonId,courseId,studentId,now).run();
   }else{
     await env.DB.prepare(`
       DELETE FROM edb_lesson_progress WHERE student_id=? AND lesson_id=? AND EXISTS (${accessibleLesson})
-    `).bind(studentId,lessonId,lessonId,courseId,studentId).run();
+    `).bind(studentId,lessonId,lessonId,courseId,studentId,now).run();
   }
   const row=await env.DB.prepare("SELECT 1 AS completed FROM edb_lesson_progress WHERE student_id=? AND lesson_id=?").bind(studentId,lessonId).first();
   return json({success:true,lesson_id:lessonId,completed:Boolean(row)});
@@ -3017,15 +3088,18 @@ async function handleStudentCourseContent(request, env, courseId) {
     "SELECT c.id, c.name, c.description, c.thumbnail_url FROM courses c JOIN enrollments e ON e.course_id = c.id WHERE c.id = ? AND e.student_id = ? AND e.status = 'active' AND c.status='published' LIMIT 1"
   ).bind(courseId, user.id).first();
   if (!course) return json({ success: false, error: "You do not have active access to this course." }, 403);
+  await ensureCourseAssetSchema(env);await ensureCourseScheduleSchema(env);
+  const now=Date.now();
   const result = await env.DB.prepare(`
     SELECT m.id AS module_id, m.title AS module_title, m.sort_order AS module_sort_order,
            l.id AS lesson_id, l.title AS lesson_title, l.youtube_video_id, l.duration,
            l.sort_order AS lesson_sort_order
     FROM modules m
-    LEFT JOIN lessons l ON l.module_id = m.id AND l.status = 'published'
+    LEFT JOIN lessons l ON l.module_id = m.id
+      AND COALESCE((SELECT s.publish_at<=? FROM edb_course_content_schedule s WHERE s.kind='video' AND s.content_id=l.id),l.status='published')
     WHERE m.course_id = ?
     ORDER BY m.sort_order, m.rowid, l.sort_order, l.rowid
-  `).bind(courseId).all();
+  `).bind(now,courseId).all();
   const modules = [];
   const byId = new Map();
   for (const row of (result.results || [])) {
@@ -3044,8 +3118,7 @@ async function handleStudentCourseContent(request, env, courseId) {
       media_url: privateCourseVideo(row.youtube_video_id) ? "/api/course-media/file/"+encodeURIComponent(row.lesson_id) : null
     });
   }
-  await ensureCourseAssetSchema(env);
-  const materials=await env.DB.prepare("SELECT a.* FROM edb_course_assets a JOIN modules m ON m.id=a.module_id AND m.course_id=a.course_id WHERE a.course_id=? AND a.kind='material' AND a.status='published' ORDER BY a.sort_order,a.created_at,a.id").bind(courseId).all();
+  const materials=await env.DB.prepare("SELECT a.* FROM edb_course_assets a JOIN modules m ON m.id=a.module_id AND m.course_id=a.course_id WHERE a.course_id=? AND a.kind='material' AND COALESCE((SELECT s.publish_at<=? FROM edb_course_content_schedule s WHERE s.kind='material' AND s.content_id=a.id),a.status='published') ORDER BY a.sort_order,a.created_at,a.id").bind(courseId,now).all();
   for(const m of modules)m.materials=[];
   for(const a of materials.results||[])byId.get(a.module_id)?.materials.push(courseAssetPublic(a));
   return json({ success: true, course, modules });
