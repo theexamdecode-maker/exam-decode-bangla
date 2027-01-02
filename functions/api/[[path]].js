@@ -3081,6 +3081,49 @@ async function handleMessagingMigration(request,env){
   workspaceFail("Unknown migration action.");
 }
 
+// Future releases are metadata-only: no lesson/asset IDs, Drive IDs, URLs,
+// filenames or storage keys are returned. Only active enrolments in published
+// courses are eligible. The existing media/content/progress gates remain intact.
+async function listStudentUpcoming(env,studentId,now,courseId=null){
+  await ensureCourseAssetSchema(env);
+  await ensureCourseScheduleSchema(env);
+  const result=await env.DB.prepare(`
+    WITH future_items AS (
+      SELECT m.course_id,m.id AS module_id,m.title AS module_title,
+             'video' AS kind,l.title,s.publish_at
+      FROM edb_course_content_schedule s
+      JOIN lessons l ON l.id=s.content_id
+      JOIN modules m ON m.id=l.module_id
+      WHERE s.kind='video' AND s.publish_at>?
+      UNION ALL
+      SELECT a.course_id,m.id,m.title,'material',a.title,s.publish_at
+      FROM edb_course_content_schedule s
+      JOIN edb_course_assets a ON a.id=s.content_id AND a.kind='material'
+      JOIN modules m ON m.id=a.module_id AND m.course_id=a.course_id
+      WHERE s.kind='material' AND s.publish_at>?
+    )
+    SELECT f.course_id,c.name AS course_name,f.module_id,f.module_title,
+           f.kind,f.title,f.publish_at
+    FROM future_items f JOIN courses c ON c.id=f.course_id
+    WHERE c.status='published' AND (? IS NULL OR c.id=?)
+      AND EXISTS (SELECT 1 FROM enrollments e WHERE e.course_id=c.id
+                  AND e.student_id=? AND e.status='active')
+    ORDER BY f.publish_at ASC,c.name,f.module_title,f.title,f.kind
+  `).bind(now,now,courseId,courseId,studentId).all();
+  return (result.results||[]).map(row=>({
+    course_id:row.course_id,course_name:row.course_name,
+    module_id:row.module_id,module_title:row.module_title,
+    kind:row.kind,title:row.title,publish_at:new Date(Number(row.publish_at)).toISOString()
+  }));
+}
+async function handleStudentUpcoming(request,env){
+  const auth=await requireProgressStudent(request,env);
+  if(auth.error)return auth.error;
+  const now=Date.now();
+  const upcoming=await listStudentUpcoming(env,auth.user.id,now);
+  return json({success:true,server_now:now,upcoming});
+}
+
 async function handleStudentCourseContent(request, env, courseId) {
   const user = await authenticateUser(request, env);
   if (!user) return json({ success: false, error: "Please login to access course lessons." }, 401);
@@ -3119,9 +3162,12 @@ async function handleStudentCourseContent(request, env, courseId) {
     });
   }
   const materials=await env.DB.prepare("SELECT a.* FROM edb_course_assets a JOIN modules m ON m.id=a.module_id AND m.course_id=a.course_id WHERE a.course_id=? AND a.kind='material' AND COALESCE((SELECT s.publish_at<=? FROM edb_course_content_schedule s WHERE s.kind='material' AND s.content_id=a.id),a.status='published') ORDER BY a.sort_order,a.created_at,a.id").bind(courseId,now).all();
-  for(const m of modules)m.materials=[];
+  for(const m of modules){m.materials=[];m.upcoming=[];}
   for(const a of materials.results||[])byId.get(a.module_id)?.materials.push(courseAssetPublic(a));
-  return json({ success: true, course, modules });
+  for(const item of await listStudentUpcoming(env,user.id,now,courseId)){
+    byId.get(item.module_id)?.upcoming.push({kind:item.kind,title:item.title,publish_at:item.publish_at});
+  }
+  return json({ success: true, course, modules,server_now:now });
 }
 
 // =====================================================
@@ -4653,6 +4699,7 @@ export async function onRequest(context) {
     if (paymentReview && request.method === "POST") return await handleAdminVerifyPayment(request, env, paymentReview[1], paymentReview[2].toLowerCase());
 
     if (path === "/student/progress" && request.method === "GET") return await handleStudentProgress(request, env);
+    if (path === "/student/upcoming-content" && request.method === "GET") return await handleStudentUpcoming(request,env);
     const studentCourseProgress = path.match(/^\/student\/courses\/([a-f0-9]+)\/progress$/i);
     if (studentCourseProgress && request.method === "GET") return await handleStudentCourseProgress(request, env, studentCourseProgress[1]);
     const studentLessonProgress = path.match(/^\/student\/courses\/([a-f0-9]+)\/lessons\/([a-f0-9]+)\/progress$/i);
